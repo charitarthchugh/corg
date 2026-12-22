@@ -2,6 +2,7 @@ pub mod documents;
 pub mod kept;
 pub mod memberships;
 pub mod online_orders;
+pub mod price_adjustments;
 pub mod products;
 pub mod purchases;
 pub mod returns;

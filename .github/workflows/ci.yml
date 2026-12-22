@@ -50,9 +50,23 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked
 
+  # The photo reader's own tests run the real models, so they are downloaded
+  # first and the tests are kept out of the jobs above.
+  test-photo-reader:
+    runs-on: ubuntu-latest
+    env:
+      CORG_PHOTO_MODELS: photo-models
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/download-photo-models.sh photo-models
+      - run: cargo test --locked --test photo_reader -- --ignored
+
   image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: docker build --tag corg .
-      - run: scripts/test-image.sh corg
+      - run: scripts/download-photo-models.sh photo-models
+      - run: scripts/test-image.sh corg photo-models

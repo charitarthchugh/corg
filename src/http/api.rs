@@ -3,6 +3,7 @@ mod documents;
 mod kept;
 mod memberships;
 mod online_orders;
+mod price_adjustments;
 mod purchases;
 mod returns;
 
@@ -42,6 +43,7 @@ pub fn router() -> Router<AppState> {
         .merge(kept::router())
         .merge(memberships::router())
         .merge(online_orders::router())
+        .merge(price_adjustments::router())
         .merge(purchases::router())
         .merge(returns::router())
 }
