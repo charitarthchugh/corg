@@ -4,11 +4,14 @@ use std::{env, net::SocketAddr, path::PathBuf};
 #[derive(Debug)]
 pub struct Config {
     pub database_url: String,
+    /// The folder for the installation's data that is not in the database.
+    pub data_dir: PathBuf,
     pub listen: SocketAddr,
     /// Mark cookies as HTTPS-only.
     pub secure_cookies: bool,
-    /// The folder holding the photo-reading models.
-    pub photo_models: PathBuf,
+    /// A folder of photo-reading models for `corg read-photo` to use in
+    /// place of the installation's.
+    pub photo_models: Option<PathBuf>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -22,9 +25,10 @@ impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         Ok(Self {
             database_url: read("CORG_DATABASE_URL", "sqlite://corg.db?mode=rwc")?,
+            data_dir: read("CORG_DATA_DIR", "data")?,
             listen: read("CORG_LISTEN", "127.0.0.1:3000")?,
             secure_cookies: read("CORG_SECURE_COOKIES", "false")?,
-            photo_models: read("CORG_PHOTO_MODELS", "photo-models")?,
+            photo_models: env::var_os("CORG_PHOTO_MODELS").map(PathBuf::from),
         })
     }
 }

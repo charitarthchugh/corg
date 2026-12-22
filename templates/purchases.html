@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Purchases{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Purchases</h1>
+  <p><a href="/purchases/new">Record a Warehouse Purchase</a></p>
+  <p><a href="/online-orders/new">Record an Online Order</a></p>
+  {% if purchases.is_empty() %}
+  <p>No purchase is recorded yet.</p>
+  {% else %}
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Warehouse or order</th><th>Membership</th><th class="money">Total</th></tr>
+    </thead>
+    <tbody>
+      {% for purchase in purchases %}
+      <tr>
+        <td><a href="/purchases/{{ purchase.id }}">{{ purchase.purchased_on }}</a></td>
+        <td>{{ purchase.bought }}</td>
+        <td>{{ purchase.membership }}</td>
+        <td class="money">${{ purchase.total }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</main>
+{% endblock %}

@@ -1,4 +1,11 @@
-use std::sync::Arc;
+pub mod documents;
+pub mod kept;
+pub mod memberships;
+pub mod online_orders;
+pub mod products;
+pub mod purchases;
+
+use std::{path::Path, sync::Arc};
 
 use argon2::{
     Argon2,
@@ -18,6 +25,7 @@ use crate::{
         person::{self, Role},
         session,
     },
+    photo_models::{self, PhotoModels},
 };
 
 pub const MIN_PASSWORD_LENGTH: usize = 8;
@@ -33,6 +41,9 @@ pub const SESSION_LENGTH: TimeDelta = TimeDelta::days(30);
 pub struct Corg {
     db: DatabaseConnection,
     clock: Arc<dyn Clock>,
+    /// The folder that holds the files of the documents.
+    documents: Arc<Path>,
+    photo_models: PhotoModels,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -57,8 +68,27 @@ pub enum Error {
     NoSuchPerson,
     #[error("You cannot remove yourself: the installation would have no Owner.")]
     CannotRemoveYourself,
+    /// An order number belongs to one Online Order: the purchase that has it.
+    #[error("Online Order {order_number} is already recorded.")]
+    OrderAlreadyRecorded {
+        order_number: String,
+        purchase_id: i32,
+    },
+    /// Something a person entered cannot be recorded. The message says what to change.
+    #[error("{0}")]
+    Invalid(String),
+    #[error("There is no such {0}.")]
+    NotFound(&'static str),
+    #[error("That file is too large. A document can be at most {} MB.", documents::MAX_DOCUMENT_BYTES / (1024 * 1024))]
+    DocumentTooLarge,
+    #[error(
+        "That file is not a PDF, a JPEG or a PNG, whatever its name says. Only those can be documents."
+    )]
+    UnsupportedDocument,
     #[error(transparent)]
     Database(#[from] DbErr),
+    #[error("could not use the document folder: {0}")]
+    DocumentFolder(#[from] std::io::Error),
     #[error("could not hash a password: {0}")]
     PasswordHash(#[from] password_hash::Error),
     #[error("a password hashing task failed: {0}")]
@@ -86,8 +116,20 @@ pub struct SignIn {
 }
 
 impl Corg {
-    pub fn new(db: DatabaseConnection, clock: Arc<dyn Clock>) -> Self {
-        Self { db, clock }
+    /// `documents` is the folder to keep the files of the documents in. It
+    /// is created when the first document is attached.
+    pub fn new(
+        db: DatabaseConnection,
+        clock: Arc<dyn Clock>,
+        photo_models: PhotoModels,
+        documents: &Path,
+    ) -> Self {
+        Self {
+            db,
+            clock,
+            photo_models,
+            documents: documents.into(),
+        }
     }
 
     /// Whether the installation is still waiting for its Owner.
@@ -230,6 +272,23 @@ impl Corg {
         Ok(Settings {
             household_name: installation.household_name,
         })
+    }
+
+    /// Whether the photo-reading models are installed, and how a download
+    /// of them is going.
+    pub fn photo_models(&self, actor: &person::Model) -> Result<photo_models::Status, Error> {
+        owner_only(actor)?;
+        Ok(self.photo_models.status())
+    }
+
+    /// Starts downloading the photo-reading models, unless they are
+    /// installed or already on their way.
+    pub fn download_photo_models(
+        &self,
+        actor: &person::Model,
+    ) -> Result<photo_models::Status, Error> {
+        owner_only(actor)?;
+        Ok(self.photo_models.start_download())
     }
 
     /// What the household calls itself, for everyone in it to see. Empty

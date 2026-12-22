@@ -1,4 +1,5 @@
 /target
 /photo-models
+/data
 *.db
 *.db-journal

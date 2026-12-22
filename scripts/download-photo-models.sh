@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Downloads the photo-reading models for developers and CI, and checks each
-# file against its known checksum. (An installation gets them from its Owner
-# in setup or settings instead.)
+# file against its known checksum. The folder is laid out as an installation
+# keeps them, for CORG_PHOTO_MODELS. (An installation gets its own from its
+# Owner, in setup or settings.)
 # Usage: scripts/download-photo-models.sh FOLDER [small|medium]
 set -euo pipefail
 
 folder=${1:?Usage: scripts/download-photo-models.sh FOLDER [small|medium]}
 size=${2:-small}
 
-# Each line: the folder Corg reads it from, the file, the revision of
+# Each line: the name Corg keeps it under, the model, the file, the revision of
 # huggingface.co/PaddlePaddle/PP-OCRv6_<size>_<det|rec>_onnx, and its SHA-256.
 case $size in
   small) files='
@@ -26,8 +27,8 @@ esac
 
 while read -r part model file revision checksum; do
   [[ -n $part ]] || continue
-  mkdir -p "$folder/$part"
-  target=$folder/$part/$file
+  mkdir -p "$folder"
+  target=$folder/$part.${file##*.}
   if ! echo "$checksum  $target" | sha256sum --check --status 2>/dev/null; then
     curl --silent --show-error --fail --location --retry 3 --output "$target.part" \
       "https://huggingface.co/PaddlePaddle/PP-OCRv6_${size}_${model}_onnx/resolve/$revision/$file"

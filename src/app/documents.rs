@@ -1,0 +1,200 @@
+use std::{collections::HashMap, io::ErrorKind};
+
+use sea_orm::{ActiveValue::Set, ConnectionTrait, QueryOrder, prelude::*};
+use serde::Serialize;
+use tokio::fs;
+
+use super::{Corg, Error};
+use crate::db::{
+    document::{self, MediaType},
+    person, purchase,
+};
+
+/// The largest file that can be a document.
+pub const MAX_DOCUMENT_BYTES: usize = 20 * 1024 * 1024;
+
+/// The longest name a document keeps, in characters.
+const MAX_NAME_LENGTH: usize = 200;
+
+/// A document as people see it. Its file is read separately.
+#[derive(Serialize)]
+pub struct Document {
+    pub id: i32,
+    pub purchase_id: i32,
+    /// What the file was called when it was attached.
+    pub name: String,
+    pub media_type: MediaType,
+    pub size_bytes: i64,
+    /// Empty once the person who attached the document has lost access.
+    pub added_by: Option<String>,
+}
+
+/// A document with the contents of its file, exactly as they were attached.
+pub struct DocumentFile {
+    pub document: Document,
+    pub contents: Vec<u8>,
+}
+
+impl MediaType {
+    /// What a file is, judged by how its contents begin. Its name plays no part.
+    fn of(contents: &[u8]) -> Option<Self> {
+        if contents.starts_with(b"%PDF-") {
+            Some(Self::Pdf)
+        } else if contents.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            Some(Self::Jpeg)
+        } else if contents.starts_with(b"\x89PNG\r\n\x1a\n") {
+            Some(Self::Png)
+        } else {
+            None
+        }
+    }
+}
+
+/// The name to keep for a file: the last part of a path, without characters
+/// that cannot be shown.
+fn tidy_name(name: &str) -> String {
+    let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let name: String = name
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(MAX_NAME_LENGTH)
+        .collect();
+    match name.trim() {
+        "" => "document".to_owned(),
+        name => name.to_owned(),
+    }
+}
+
+impl Corg {
+    /// Attaches a file to a purchase as a document.
+    pub async fn attach_document(
+        &self,
+        added_by: &person::Model,
+        purchase_id: i32,
+        name: &str,
+        contents: Vec<u8>,
+    ) -> Result<Document, Error> {
+        require_purchase(&self.db, purchase_id).await?;
+        if contents.is_empty() {
+            return Err(Error::Invalid("Choose a file to attach.".to_owned()));
+        }
+        if contents.len() > MAX_DOCUMENT_BYTES {
+            return Err(Error::DocumentTooLarge);
+        }
+        let media_type = MediaType::of(&contents).ok_or(Error::UnsupportedDocument)?;
+
+        let stored_as = hex::encode(rand::random::<[u8; 16]>());
+        let path = self.documents.join(&stored_as);
+        fs::create_dir_all(&*self.documents).await?;
+        fs::write(&path, &contents).await?;
+        let document = document::ActiveModel {
+            purchase_id: Set(purchase_id),
+            name: Set(tidy_name(name)),
+            media_type: Set(media_type),
+            size_bytes: Set(contents.len() as i64),
+            stored_as: Set(stored_as),
+            added_by_person_id: Set(Some(added_by.id)),
+            added_at: Set(self.clock.now()),
+            ..Default::default()
+        }
+        .insert(&self.db)
+        .await;
+        let document = match document {
+            Ok(document) => document,
+            Err(error) => {
+                // Without its record, nothing would ever remove the file.
+                let _ = fs::remove_file(&path).await;
+                return Err(error.into());
+            }
+        };
+        Ok(Document {
+            id: document.id,
+            purchase_id,
+            name: document.name,
+            media_type,
+            size_bytes: document.size_bytes,
+            added_by: Some(added_by.name.clone()),
+        })
+    }
+
+    /// The documents attached to a purchase, in the order they were attached.
+    pub async fn purchase_documents(&self, purchase_id: i32) -> Result<Vec<Document>, Error> {
+        require_purchase(&self.db, purchase_id).await?;
+        let documents = document::Entity::find()
+            .filter(document::Column::PurchaseId.eq(purchase_id))
+            .order_by_asc(document::Column::Id)
+            .all(&self.db)
+            .await?;
+        let people = documents
+            .iter()
+            .filter_map(|document| document.added_by_person_id);
+        let people: HashMap<i32, String> = person::Entity::find()
+            .filter(person::Column::Id.is_in(people))
+            .all(&self.db)
+            .await?
+            .into_iter()
+            .map(|person| (person.id, person.name))
+            .collect();
+        Ok(documents
+            .into_iter()
+            .map(|document| {
+                let added_by = document.added_by_person_id;
+                let added_by = added_by.and_then(|id| people.get(&id).cloned());
+                described(document, added_by)
+            })
+            .collect())
+    }
+
+    /// A document and the contents of its file.
+    pub async fn document_file(&self, id: i32) -> Result<DocumentFile, Error> {
+        let document = self.find_document(id).await?;
+        let contents = fs::read(self.documents.join(&document.stored_as)).await?;
+        let added_by = match document.added_by_person_id {
+            Some(person) => person::Entity::find_by_id(person).one(&self.db).await?,
+            None => None,
+        };
+        Ok(DocumentFile {
+            document: described(document, added_by.map(|person| person.name)),
+            contents,
+        })
+    }
+
+    /// Removes a document and its file, and returns what it was.
+    pub async fn remove_document(&self, id: i32) -> Result<Document, Error> {
+        let document = self.find_document(id).await?;
+        let removed = document::Entity::delete_by_id(id).exec(&self.db).await?;
+        if removed.rows_affected == 0 {
+            return Err(Error::NotFound("document"));
+        }
+        match fs::remove_file(self.documents.join(&document.stored_as)).await {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+        Ok(described(document, None))
+    }
+
+    async fn find_document(&self, id: i32) -> Result<document::Model, Error> {
+        document::Entity::find_by_id(id)
+            .one(&self.db)
+            .await?
+            .ok_or(Error::NotFound("document"))
+    }
+}
+
+fn described(document: document::Model, added_by: Option<String>) -> Document {
+    Document {
+        id: document.id,
+        purchase_id: document.purchase_id,
+        name: document.name,
+        media_type: document.media_type,
+        size_bytes: document.size_bytes,
+        added_by,
+    }
+}
+
+async fn require_purchase(db: &impl ConnectionTrait, id: i32) -> Result<(), Error> {
+    match purchase::Entity::find_by_id(id).one(db).await? {
+        Some(_) => Ok(()),
+        None => Err(Error::NotFound("purchase")),
+    }
+}

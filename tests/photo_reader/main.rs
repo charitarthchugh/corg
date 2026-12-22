@@ -191,9 +191,15 @@ fn reads_a_photo_turned_sideways_the_right_way_up() {
 }
 
 #[test]
-fn says_when_the_models_are_not_installed() {
-    let folder = tempfile::tempdir().unwrap();
-    let output = command(&sample("warehouse_receipt_photo.jpg"), folder.path());
+fn says_when_the_installation_has_no_models() {
+    let data = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_corg"))
+        .arg("read-photo")
+        .arg(sample("warehouse_receipt_photo.jpg"))
+        .env("CORG_DATA_DIR", data.path())
+        .env_remove("CORG_PHOTO_MODELS")
+        .output()
+        .unwrap();
     assert!(!output.status.success());
     let message = String::from_utf8_lossy(&output.stderr);
     assert!(

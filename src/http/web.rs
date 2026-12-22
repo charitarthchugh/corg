@@ -1,12 +1,18 @@
+mod documents;
+mod kept;
+mod products;
+mod purchases;
+
 use askama::Template;
 use axum::{
     Form, Router,
-    extract::{FromRequestParts, Path, State},
+    extract::{FromRequestParts, Path, Query, State},
     http::{StatusCode, header::CONTENT_TYPE, request::Parts},
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
 use axum_extra::extract::cookie::CookieJar;
+use serde::Deserialize;
 
 use super::{
     AppState,
@@ -17,6 +23,7 @@ use crate::{
         Corg, Credentials, Error, MAX_HOUSEHOLD_NAME_LENGTH, MIN_PASSWORD_LENGTH, Settings, SignIn,
     },
     db::person::{self, Role},
+    photo_models,
 };
 
 pub fn router() -> Router<AppState> {
@@ -28,6 +35,13 @@ pub fn router() -> Router<AppState> {
         .route("/people", get(people_page).post(add_member))
         .route("/people/{id}/remove", post(remove_person))
         .route("/settings", get(settings_page).post(change_settings))
+        .merge(documents::router())
+        .route("/setup/photo-reading", get(setup_photo_reading_page))
+        .route("/photo-models", get(photo_models_part))
+        .route("/photo-models/download", post(download_photo_models))
+        .merge(kept::router())
+        .merge(products::router())
+        .merge(purchases::router())
 }
 
 pub fn assets() -> Router<AppState> {
@@ -92,6 +106,85 @@ struct SettingsPage {
     error: Option<String>,
     household_name: String,
     max_household_name_length: usize,
+    models: PhotoModels,
+}
+
+#[derive(Template)]
+#[template(path = "setup_photo_reading.html")]
+struct SetupPhotoReadingPage {
+    models: PhotoModels,
+}
+
+/// The part of a page about the photo-reading models. It refreshes itself
+/// during a download.
+#[derive(Template)]
+#[template(path = "photo_models.html")]
+struct PhotoModelsPart {
+    models: PhotoModels,
+}
+
+struct PhotoModels {
+    installed: bool,
+    downloading: bool,
+    size: String,
+    downloaded: String,
+    percent: u64,
+    error: Option<String>,
+    /// The page this is part of, for the address to go back to.
+    from: &'static str,
+    in_setup: bool,
+}
+
+impl PhotoModels {
+    fn new(status: photo_models::Status, origin: Origin) -> Self {
+        Self {
+            installed: status.state == photo_models::State::Installed,
+            downloading: status.state == photo_models::State::Downloading,
+            size: human_size(status.size_bytes),
+            downloaded: human_size(status.downloaded_bytes),
+            percent: (status.downloaded_bytes * 100)
+                .checked_div(status.size_bytes)
+                .unwrap_or(100),
+            error: status.error,
+            from: match origin {
+                Origin::Setup => "setup",
+                Origin::Settings => "settings",
+            },
+            in_setup: origin == Origin::Setup,
+        }
+    }
+}
+
+fn human_size(bytes: u64) -> String {
+    match bytes {
+        0..1_000 => format!("{bytes} bytes"),
+        1_000..1_000_000 => format!("{:.1} kB", bytes as f64 / 1e3),
+        _ => format!("{:.1} MB", bytes as f64 / 1e6),
+    }
+}
+
+/// The page that shows the photo-reading models.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Origin {
+    Setup,
+    #[default]
+    Settings,
+}
+
+impl Origin {
+    fn path(self) -> &'static str {
+        match self {
+            Self::Setup => "/setup/photo-reading",
+            Self::Settings => "/settings",
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct FromPage {
+    #[serde(default)]
+    from: Origin,
 }
 
 #[derive(Template)]
@@ -142,10 +235,10 @@ impl FromRequestParts<AppState> for SignedIn {
     }
 }
 
-/// Takes a person who has just signed in to the home page.
-fn enter(sign_in: SignIn, secure_cookies: bool) -> Response {
+/// Takes a person who has just signed in to `path`.
+fn enter(sign_in: SignIn, secure_cookies: bool, path: &str) -> Response {
     let cookies = session::start(sign_in.token, secure_cookies);
-    (cookies, Redirect::to("/")).into_response()
+    (cookies, Redirect::to(path)).into_response()
 }
 
 async fn home(State(corg): State<Corg>, SignedIn(session): SignedIn) -> Result<Response, WebError> {
@@ -175,7 +268,7 @@ async fn set_up(
 ) -> Result<Response, WebError> {
     let name = owner.name.clone();
     match state.corg.set_up(owner).await {
-        Ok(sign_in) => Ok(enter(sign_in, state.secure_cookies)),
+        Ok(sign_in) => Ok(enter(sign_in, state.secure_cookies, Origin::Setup.path())),
         Err(error @ (Error::NameMissing | Error::PasswordTooShort)) => {
             let (status, message) = super::describe(&error);
             let template = SetupPage {
@@ -207,7 +300,7 @@ async fn sign_in(
 ) -> Result<Response, WebError> {
     let name = credentials.name.clone();
     match state.corg.sign_in(credentials).await {
-        Ok(sign_in) => Ok(enter(sign_in, state.secure_cookies)),
+        Ok(sign_in) => Ok(enter(sign_in, state.secure_cookies, "/")),
         Err(error @ Error::WrongCredentials) => {
             let (status, message) = super::describe(&error);
             let error = Some(message);
@@ -291,6 +384,7 @@ async fn settings_page(
         error: None,
         household_name: settings.household_name,
         max_household_name_length: MAX_HOUSEHOLD_NAME_LENGTH,
+        models: PhotoModels::new(corg.photo_models(&session.person)?, Origin::Settings),
     };
     Ok(page(StatusCode::OK, template))
 }
@@ -309,9 +403,38 @@ async fn change_settings(
                 error: Some(message),
                 household_name,
                 max_household_name_length: MAX_HOUSEHOLD_NAME_LENGTH,
+                models: PhotoModels::new(corg.photo_models(&session.person)?, Origin::Settings),
             };
             Ok(page(status, template))
         }
         Err(error) => Err(error.into()),
     }
+}
+
+/// The last step of setup, which the Owner can skip.
+async fn setup_photo_reading_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Response, WebError> {
+    let status = corg.photo_models(&session.person)?;
+    let models = PhotoModels::new(status, Origin::Setup);
+    Ok(page(StatusCode::OK, SetupPhotoReadingPage { models }))
+}
+
+async fn photo_models_part(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Query(FromPage { from }): Query<FromPage>,
+) -> Result<Response, WebError> {
+    let models = PhotoModels::new(corg.photo_models(&session.person)?, from);
+    Ok(page(StatusCode::OK, PhotoModelsPart { models }))
+}
+
+async fn download_photo_models(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Form(FromPage { from }): Form<FromPage>,
+) -> Result<Redirect, WebError> {
+    corg.download_photo_models(&session.person)?;
+    Ok(Redirect::to(from.path()))
 }

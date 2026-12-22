@@ -24,12 +24,38 @@ main form {
   max-width: 20rem;
 }
 
+main form.purchase {
+  max-width: none;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+caption,
+th,
+td {
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+}
+
+td input {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.money {
+  text-align: right;
+}
+
 label {
   display: grid;
   gap: 0.25rem;
 }
 
 input,
+select,
 button {
   font: inherit;
   padding: 0.5rem;
@@ -45,16 +71,31 @@ nav {
   gap: 1rem;
 }
 
-.people {
+.people,
+.documents {
   display: grid;
   gap: 0.5rem;
   list-style: none;
   padding: 0;
 }
 
-.people li {
+.people li,
+.documents li {
   align-items: center;
   display: flex;
   gap: 1rem;
   justify-content: space-between;
+}
+
+label.tick {
+  align-items: start;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.service {
+  border: 1px solid;
+  border-radius: 0.25rem;
+  font-size: 0.85em;
+  padding: 0 0.25rem;
 }

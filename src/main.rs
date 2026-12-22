@@ -5,6 +5,7 @@ use corg::{
     clock::SystemClock,
     config::Config,
     db, http,
+    photo_models::{HttpSource, ModelSet, PhotoModels},
     photo_reader::{PaddleReader, PhotoReader},
 };
 use tokio::{
@@ -41,7 +42,11 @@ fn run() -> Result<(), Box<dyn Error>> {
 /// left, top right, bottom right, bottom left, in pixels), the confidence
 /// and the text, separated by tabs.
 fn read_photo(config: &Config, photo: &Path) -> Result<(), Box<dyn Error>> {
-    let reader = PaddleReader::from_folder(&config.photo_models)?;
+    let models = match &config.photo_models {
+        Some(models) => models.clone(),
+        None => ModelSet::pp_ocrv6_small().folder(&config.data_dir),
+    };
+    let reader = PaddleReader::from_folder(&models)?;
     let photo = fs::read(photo).map_err(|error| format!("{}: {error}", photo.display()))?;
     let mut out = std::io::stdout().lock();
     for line in reader.read(&photo)? {
@@ -68,7 +73,14 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
         .init();
 
     let db = db::connect(&config.database_url).await?;
-    let router = http::router(Corg::new(db, Arc::new(SystemClock)), config.secure_cookies);
+    let photo_models = PhotoModels::open(
+        &config.data_dir,
+        ModelSet::pp_ocrv6_small(),
+        Arc::new(HttpSource::new()?),
+    )?;
+    let documents = config.data_dir.join("documents");
+    let corg = Corg::new(db, Arc::new(SystemClock), photo_models, &documents);
+    let router = http::router(corg, config.secure_cookies);
 
     // Docker stops a container with SIGTERM.
     let mut terminate = signal(SignalKind::terminate())?;

@@ -48,12 +48,12 @@ pub struct PaddleReader {
 }
 
 impl PaddleReader {
-    /// Loads the models from a folder holding `detection/inference.onnx`,
-    /// `detection/inference.yml` and the same two files under
-    /// `recognition`, as PaddleOCR publishes them.
+    /// Loads the models from a folder holding `detection.onnx`,
+    /// `recognition.onnx` and, for each, the `.yml` file PaddleOCR publishes
+    /// beside it as `inference.yml`. This is how an installation keeps them.
     pub fn from_folder(models: &Path) -> Result<Self, PhotoReadError> {
-        let file = |model: &str, name: &str| -> Result<PathBuf, PhotoReadError> {
-            let path = models.join(model).join(name);
+        let file = |name: &str| -> Result<PathBuf, PhotoReadError> {
+            let path = models.join(name);
             if path.is_file() {
                 Ok(path)
             } else {
@@ -67,13 +67,11 @@ impl PaddleReader {
                 .map(Mutex::new)
                 .map_err(|error| PhotoReadError::Models(format!("{}: {error}", path.display())))
         };
-        let detection_settings =
-            DetectionSettings::from_file(&file("detection", "inference.yml")?)?;
-        let recognition_settings =
-            RecognitionSettings::from_file(&file("recognition", "inference.yml")?)?;
+        let detection_settings = DetectionSettings::from_file(&file("detection.yml")?)?;
+        let recognition_settings = RecognitionSettings::from_file(&file("recognition.yml")?)?;
         Ok(Self {
-            detection: session(file("detection", "inference.onnx")?)?,
-            recognition: session(file("recognition", "inference.onnx")?)?,
+            detection: session(file("detection.onnx")?)?,
+            recognition: session(file("recognition.onnx")?)?,
             detection_settings,
             recognition_settings,
         })

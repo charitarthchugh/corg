@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>{{ heading }}</h1>
+  {% include "error.html" %}
+  {% if let Some(purchase_id) = already_recorded %}
+  <p><a href="/purchases/{{ purchase_id }}">Open the purchase with this order number</a></p>
+  {% endif %}
+  {% if memberships.is_empty() %}
+  <p>A purchase is made on a membership. <a href="/memberships">Add a membership</a> first.</p>
+  {% else %}
+  <form class="purchase" method="post" action="{{ action }}">
+    {% if online %}
+    <label>Order number
+      <input name="order_number" value="{{ entered.order_number }}" required>
+    </label>
+    {% endif %}
+    <label>Date
+      <input name="purchased_on" type="date" value="{{ entered.purchased_on }}" required>
+    </label>
+    {% if !online %}
+    <label>Warehouse
+      <input name="warehouse" value="{{ entered.warehouse }}" required>
+    </label>
+    {% endif %}
+    <label>Membership
+      <select name="membership_id">
+        {% for membership in memberships %}
+        <option value="{{ membership.id }}"{% if membership.chosen %} selected{% endif %}>{{ membership.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <table>
+      <caption>Purchase lines. The price is for the whole quantity, before its discount and tax. Leave a line empty to leave it out.</caption>
+      <thead>
+        <tr><th>Item number</th><th>Product name</th><th>Quantity</th><th>Price</th><th>Discount</th></tr>
+      </thead>
+      <tbody>
+        {% for line in entered.lines %}
+        <tr>
+          <td>
+            <input name="line_id" type="hidden" value="{{ line.id }}">
+            <input name="item_number" value="{{ line.item_number }}" inputmode="numeric" aria-label="Item number">
+          </td>
+          <td><input name="product_name" value="{{ line.product_name }}" aria-label="Product name"></td>
+          <td><input name="quantity" value="{{ line.quantity }}" inputmode="numeric" size="4" placeholder="1" aria-label="Quantity"></td>
+          <td><input name="price" value="{{ line.price }}" inputmode="decimal" size="8" aria-label="Price"></td>
+          <td><input name="discount" value="{{ line.discount }}" inputmode="decimal" size="8" aria-label="Discount"></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p>A product name is used only the first time its item number is recorded.</p>
+    <button name="more" value="lines" formnovalidate>More lines</button>
+    {% if online %}
+    <label>Shipping
+      <input name="shipping" value="{{ entered.shipping }}" inputmode="decimal">
+    </label>
+    <label>Fees
+      <input name="fees" value="{{ entered.fees }}" inputmode="decimal">
+    </label>
+    {% endif %}
+    <label>Order-wide discount, shared between the lines
+      <input name="order_discount" value="{{ entered.order_discount }}" inputmode="decimal">
+    </label>
+    <label>Tax
+      <input name="tax" value="{{ entered.tax }}" inputmode="decimal">
+    </label>
+    <label>Total
+      <input name="total" value="{{ entered.total }}" inputmode="decimal" required>
+    </label>
+    <button>{{ button }}</button>
+  </form>
+  {% endif %}
+</main>
+{% endblock %}

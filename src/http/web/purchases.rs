@@ -1,0 +1,759 @@
+use askama::Template;
+use axum::{
+    Form, Router,
+    extract::{Path, State},
+    http::StatusCode,
+    response::{IntoResponse, Redirect, Response},
+    routing::{get, post},
+};
+
+use super::{SignedIn, WebError, page};
+use crate::{
+    app::{
+        Corg, Error,
+        documents::MAX_DOCUMENT_BYTES,
+        memberships::MembershipDetails,
+        online_orders::{OnlineOrderDetails, Progress},
+        purchases::{
+            Purchase, PurchaseLineDetails, WarehousePurchaseDetails,
+            only_a_warehouse_purchase_is_corrected,
+        },
+    },
+    db::{document::MediaType, membership, purchase::Kind},
+    http::AppState,
+    money,
+};
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/memberships", get(memberships_page).post(add_membership))
+        .route("/memberships/{id}", post(rename_membership))
+        .route("/purchases", get(purchases_page).post(record_purchase))
+        .route("/purchases/new", get(new_purchase_page))
+        .route("/purchases/{id}", get(purchase_page).post(correct_purchase))
+        .route("/purchases/{id}/edit", get(correct_purchase_page))
+        .route(
+            "/purchases/{id}/lines/{line_id}/progress",
+            post(change_progress),
+        )
+        .route("/online-orders", post(record_online_order))
+        .route("/online-orders/new", get(new_online_order_page))
+}
+
+/// The form fields as the browser sent them, in the order of the page.
+type Fields = Vec<(String, String)>;
+
+/// How many empty lines a purchase form offers, and how many "More lines" adds.
+const EMPTY_LINES: usize = 5;
+
+#[derive(Template)]
+#[template(path = "memberships.html")]
+struct MembershipsPage {
+    signed_in_as: String,
+    error: Option<String>,
+    memberships: Vec<membership::Model>,
+}
+
+#[derive(Template)]
+#[template(path = "purchases.html")]
+struct PurchasesPage {
+    signed_in_as: String,
+    purchases: Vec<PurchaseRow>,
+}
+
+struct PurchaseRow {
+    id: i32,
+    purchased_on: String,
+    /// The warehouse, or the order number of an Online Order.
+    bought: String,
+    membership: String,
+    total: String,
+}
+
+#[derive(Template)]
+#[template(path = "purchase.html")]
+struct PurchasePage {
+    signed_in_as: String,
+    error: Option<String>,
+    id: i32,
+    purchased_on: String,
+    /// Only a Warehouse Purchase has one.
+    warehouse: Option<String>,
+    /// Only an Online Order has one, and shipping, fees and progress.
+    order_number: Option<String>,
+    membership: String,
+    added_by: Option<String>,
+    lines: Vec<LineRow>,
+    shipping: String,
+    fees: String,
+    /// Empty for a purchase without an order-wide discount.
+    order_discount: String,
+    tax: String,
+    total: String,
+    documents: Vec<DocumentRow>,
+    max_document_megabytes: usize,
+}
+
+struct DocumentRow {
+    id: i32,
+    name: String,
+    kind: &'static str,
+    size: String,
+}
+
+/// A size as people say it, such as "340 KB".
+fn readable_size(bytes: i64) -> String {
+    match bytes {
+        ..1024 => format!("{bytes} bytes"),
+        1024..1_048_576 => format!("{} KB", bytes / 1024),
+        _ => format!(
+            "{}.{} MB",
+            bytes / 1_048_576,
+            bytes % 1_048_576 * 10 / 1_048_576
+        ),
+    }
+}
+
+struct LineRow {
+    id: i32,
+    item_number: String,
+    product_id: i32,
+    product_name: String,
+    is_service: bool,
+    /// Empty for a product without a category.
+    category: String,
+    quantity: i32,
+    price: String,
+    progress: Progress,
+    /// The progress in words, such as `1 Ordered, 2 Shipped`.
+    progress_in_words: String,
+    /// Empty for a line without a discount.
+    discount: String,
+    price_paid: String,
+}
+
+/// The progress as a person reads it. A line wholly at one stage needs no
+/// quantities.
+fn in_words(progress: &Progress, quantity: i32) -> String {
+    let stages = [
+        (progress.ordered, "Ordered"),
+        (progress.shipped, "Shipped"),
+        (progress.delivered, "Delivered"),
+        (progress.cancelled, "Cancelled"),
+    ];
+    let reached: Vec<_> = stages.iter().filter(|(part, _)| *part != 0).collect();
+    match reached.as_slice() {
+        [(part, stage)] if *part == quantity => (*stage).to_owned(),
+        _ => {
+            let parts: Vec<_> = reached
+                .iter()
+                .map(|(part, stage)| format!("{part} {stage}"))
+                .collect();
+            parts.join(", ")
+        }
+    }
+}
+
+/// Where a purchase was made: its warehouse, or its order number.
+pub(super) fn bought(warehouse: Option<String>, order_number: Option<String>) -> String {
+    match (warehouse, order_number) {
+        (Some(warehouse), _) => warehouse,
+        (None, Some(order_number)) => format!("Online Order {order_number}"),
+        (None, None) => String::new(),
+    }
+}
+
+/// The quantities a person typed to change a line's progress.
+#[derive(serde::Deserialize)]
+struct EnteredProgress {
+    #[serde(default)]
+    ordered: String,
+    #[serde(default)]
+    shipped: String,
+    #[serde(default)]
+    delivered: String,
+    #[serde(default)]
+    cancelled: String,
+}
+
+impl EnteredProgress {
+    /// Reads what was typed. An empty quantity is none.
+    fn progress(&self) -> Result<Progress, Error> {
+        let quantity = |entered: &str| match entered.trim() {
+            "" => Ok(0),
+            entered => entered
+                .parse()
+                .map_err(|_| Error::Invalid("Enter each quantity as a whole number.".to_owned())),
+        };
+        Ok(Progress {
+            ordered: quantity(&self.ordered)?,
+            shipped: quantity(&self.shipped)?,
+            delivered: quantity(&self.delivered)?,
+            cancelled: quantity(&self.cancelled)?,
+        })
+    }
+}
+
+#[derive(Template)]
+#[template(path = "purchase_form.html")]
+struct PurchaseFormPage {
+    signed_in_as: String,
+    error: Option<String>,
+    /// The purchase that already has the order number a person entered.
+    already_recorded: Option<i32>,
+    online: bool,
+    heading: &'static str,
+    button: &'static str,
+    action: String,
+    memberships: Vec<MembershipChoice>,
+    entered: Entered,
+}
+
+struct MembershipChoice {
+    id: i32,
+    name: String,
+    chosen: bool,
+}
+
+/// What a purchase form holds: what a person typed, or what is recorded.
+#[derive(Default)]
+struct Entered {
+    purchased_on: String,
+    warehouse: String,
+    order_number: String,
+    membership_id: String,
+    lines: Vec<EnteredLine>,
+    shipping: String,
+    fees: String,
+    order_discount: String,
+    tax: String,
+    total: String,
+}
+
+#[derive(Default)]
+struct EnteredLine {
+    id: String,
+    item_number: String,
+    product_name: String,
+    quantity: String,
+    price: String,
+    discount: String,
+}
+
+/// A discount as a form or page holds it: nothing when there is none.
+fn discount(cents: i64) -> String {
+    match cents {
+        0 => String::new(),
+        cents => money::dollars(cents),
+    }
+}
+
+impl EnteredLine {
+    fn is_empty(&self) -> bool {
+        [&self.item_number, &self.product_name, &self.price]
+            .iter()
+            .all(|field| field.trim().is_empty())
+    }
+}
+
+impl Entered {
+    fn from_fields(fields: Fields) -> Self {
+        let mut entered = Self::default();
+        for (name, value) in fields {
+            let line = entered.lines.last_mut();
+            match (name.as_str(), line) {
+                ("purchased_on", _) => entered.purchased_on = value,
+                ("warehouse", _) => entered.warehouse = value,
+                ("order_number", _) => entered.order_number = value,
+                ("shipping", _) => entered.shipping = value,
+                ("fees", _) => entered.fees = value,
+                ("membership_id", _) => entered.membership_id = value,
+                ("order_discount", _) => entered.order_discount = value,
+                ("tax", _) => entered.tax = value,
+                ("total", _) => entered.total = value,
+                // Each line of the form starts with its id.
+                ("line_id", _) => entered.lines.push(EnteredLine {
+                    id: value,
+                    ..Default::default()
+                }),
+                ("item_number", Some(line)) => line.item_number = value,
+                ("product_name", Some(line)) => line.product_name = value,
+                ("quantity", Some(line)) => line.quantity = value,
+                ("price", Some(line)) => line.price = value,
+                ("discount", Some(line)) => line.discount = value,
+                _ => {}
+            }
+        }
+        entered
+    }
+
+    fn from_purchase(purchase: &Purchase) -> Self {
+        Self {
+            purchased_on: purchase.purchased_on.clone(),
+            warehouse: purchase.warehouse.clone().unwrap_or_default(),
+            order_number: String::new(),
+            shipping: String::new(),
+            fees: String::new(),
+            membership_id: purchase.membership.id.to_string(),
+            lines: purchase
+                .lines
+                .iter()
+                .map(|line| EnteredLine {
+                    id: line.id.to_string(),
+                    item_number: line.product.item_number.clone(),
+                    product_name: line.product.name.clone(),
+                    quantity: line.quantity.to_string(),
+                    price: money::dollars(line.price_cents),
+                    discount: discount(line.discount_cents),
+                })
+                .collect(),
+            order_discount: discount(purchase.order_discount_cents),
+            tax: money::dollars(purchase.tax_cents),
+            total: money::dollars(purchase.total_cents),
+        }
+    }
+
+    fn with_empty_lines(mut self) -> Self {
+        self.lines
+            .extend((0..EMPTY_LINES).map(|_| EnteredLine::default()));
+        self
+    }
+
+    /// Reads what was typed. Empty lines are left out, which also removes a
+    /// recorded line that a person emptied.
+    fn details(&self) -> Result<WarehousePurchaseDetails, Error> {
+        Ok(WarehousePurchaseDetails {
+            purchased_on: self.purchased_on.clone(),
+            warehouse: self.warehouse.clone(),
+            membership_id: self.membership()?,
+            lines: self.line_details()?,
+            order_discount_cents: optional_amount(
+                &self.order_discount,
+                "order-wide discount",
+                "10.00",
+            )?,
+            tax_cents: optional_amount(&self.tax, "tax", "2.05")?,
+            total_cents: self.total_cents()?,
+        })
+    }
+
+    /// Reads what was typed about an Online Order.
+    fn online_order_details(&self) -> Result<OnlineOrderDetails, Error> {
+        Ok(OnlineOrderDetails {
+            order_number: self.order_number.clone(),
+            purchased_on: self.purchased_on.clone(),
+            membership_id: self.membership()?,
+            lines: self.line_details()?,
+            order_discount_cents: optional_amount(
+                &self.order_discount,
+                "order-wide discount",
+                "10.00",
+            )?,
+            shipping_cents: optional_amount(&self.shipping, "shipping", "5.99")?,
+            fees_cents: optional_amount(&self.fees, "fees", "2.50")?,
+            tax_cents: optional_amount(&self.tax, "tax", "2.05")?,
+            total_cents: self.total_cents()?,
+        })
+    }
+
+    fn membership(&self) -> Result<i32, Error> {
+        self.membership_id
+            .parse()
+            .map_err(|_| Error::Invalid("Choose one of the household's memberships.".to_owned()))
+    }
+
+    fn total_cents(&self) -> Result<i64, Error> {
+        money::cents(&self.total).ok_or_else(|| {
+            Error::Invalid("Enter the total in dollars and cents, like 56.02.".to_owned())
+        })
+    }
+
+    fn line_details(&self) -> Result<Vec<PurchaseLineDetails>, Error> {
+        let invalid = |message: String| Error::Invalid(message);
+        let mut lines = Vec::new();
+        for line in self.lines.iter().filter(|line| !line.is_empty()) {
+            let item_number = line.item_number.trim();
+            let id = match line.id.as_str() {
+                "" => None,
+                id => Some(id.parse().map_err(|_| {
+                    invalid("A purchase line does not belong to this purchase.".to_owned())
+                })?),
+            };
+            let quantity = match line.quantity.trim() {
+                "" => 1,
+                quantity => quantity.parse().map_err(|_| {
+                    invalid(format!(
+                        "Enter the quantity of item {item_number} as a whole number."
+                    ))
+                })?,
+            };
+            let price_cents = money::cents(&line.price).ok_or_else(|| {
+                invalid(format!(
+                    "Enter the price of item {item_number} in dollars and cents, like 12.99."
+                ))
+            })?;
+            let discount_cents = match line.discount.trim() {
+                "" => 0,
+                discount => money::cents(discount).ok_or_else(|| {
+                    invalid(format!(
+                        "Enter the discount on item {item_number} in dollars and cents, like 4.00."
+                    ))
+                })?,
+            };
+            lines.push(PurchaseLineDetails {
+                id,
+                item_number: item_number.to_owned(),
+                name: line.product_name.clone(),
+                quantity,
+                price_cents,
+                discount_cents,
+            });
+        }
+        Ok(lines)
+    }
+}
+
+/// The cents in an amount that may be left empty, which is none.
+fn optional_amount(entered: &str, amount: &str, example: &str) -> Result<i64, Error> {
+    match entered.trim() {
+        "" => Ok(0),
+        entered => money::cents(entered).ok_or_else(|| {
+            Error::Invalid(format!(
+                "Enter the {amount} in dollars and cents, like {example}."
+            ))
+        }),
+    }
+}
+
+/// Which purchase a form is for.
+enum FormFor {
+    NewPurchase,
+    NewOnlineOrder,
+    Correction(i32),
+}
+
+async fn purchase_form(
+    corg: &Corg,
+    signed_in_as: String,
+    form_for: &FormFor,
+    entered: Entered,
+    error: Option<Error>,
+) -> Result<Response, WebError> {
+    let memberships = corg.memberships().await?;
+    let memberships = memberships
+        .into_iter()
+        .map(|membership| MembershipChoice {
+            chosen: membership.id.to_string() == entered.membership_id,
+            id: membership.id,
+            name: membership.name,
+        })
+        .collect();
+    let (heading, button, action) = match form_for {
+        FormFor::NewPurchase => (
+            "Record a Warehouse Purchase",
+            "Record purchase",
+            "/purchases".to_owned(),
+        ),
+        FormFor::NewOnlineOrder => (
+            "Record an Online Order",
+            "Record order",
+            "/online-orders".to_owned(),
+        ),
+        FormFor::Correction(id) => (
+            "Correct a Warehouse Purchase",
+            "Save corrections",
+            format!("/purchases/{id}"),
+        ),
+    };
+    let already_recorded = match error {
+        Some(Error::OrderAlreadyRecorded { purchase_id, .. }) => Some(purchase_id),
+        _ => None,
+    };
+    let (status, error) = match &error {
+        Some(error) => {
+            let (status, message) = crate::http::describe(error);
+            (status, Some(message))
+        }
+        None => (StatusCode::OK, None),
+    };
+    let template = PurchaseFormPage {
+        signed_in_as,
+        error,
+        already_recorded,
+        online: matches!(form_for, FormFor::NewOnlineOrder),
+        heading,
+        button,
+        action,
+        memberships,
+        entered,
+    };
+    Ok(page(status, template))
+}
+
+/// Records or corrects a purchase from a sent form, and shows the form again
+/// when it asks for more lines or cannot be recorded.
+async fn save_purchase(
+    corg: &Corg,
+    session: super::Session,
+    form_for: FormFor,
+    fields: Fields,
+) -> Result<Response, WebError> {
+    let more_lines = fields.iter().any(|(name, _)| name == "more");
+    let entered = Entered::from_fields(fields);
+    let signed_in_as = session.person.name.clone();
+    if more_lines {
+        let entered = entered.with_empty_lines();
+        return purchase_form(corg, signed_in_as, &form_for, entered, None).await;
+    }
+    let saved = match &form_for {
+        FormFor::NewPurchase => match entered.details() {
+            Ok(details) => {
+                corg.record_warehouse_purchase(&session.person, details)
+                    .await
+            }
+            Err(error) => Err(error),
+        },
+        FormFor::NewOnlineOrder => match entered.online_order_details() {
+            Ok(details) => corg.record_online_order(&session.person, details).await,
+            Err(error) => Err(error),
+        },
+        FormFor::Correction(id) => match entered.details() {
+            Ok(details) => corg.correct_purchase(*id, details).await,
+            Err(error) => Err(error),
+        },
+    };
+    match saved {
+        Ok(purchase) => Ok(Redirect::to(&format!("/purchases/{}", purchase.id)).into_response()),
+        Err(error @ (Error::Invalid(_) | Error::OrderAlreadyRecorded { .. })) => {
+            purchase_form(corg, signed_in_as, &form_for, entered, Some(error)).await
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn memberships_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Response, WebError> {
+    let template = MembershipsPage {
+        signed_in_as: session.person.name,
+        error: None,
+        memberships: corg.memberships().await?,
+    };
+    Ok(page(StatusCode::OK, template))
+}
+
+/// Goes back to the memberships, or shows them with what was wrong.
+async fn after_membership_change(
+    corg: &Corg,
+    session: super::Session,
+    changed: Result<membership::Model, Error>,
+) -> Result<Response, WebError> {
+    match changed {
+        Ok(_) => Ok(Redirect::to("/memberships").into_response()),
+        Err(Error::Invalid(message)) => {
+            let template = MembershipsPage {
+                signed_in_as: session.person.name,
+                error: Some(message),
+                memberships: corg.memberships().await?,
+            };
+            Ok(page(StatusCode::UNPROCESSABLE_ENTITY, template))
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn add_membership(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Form(details): Form<MembershipDetails>,
+) -> Result<Response, WebError> {
+    let added = corg.add_membership(details).await;
+    after_membership_change(&corg, session, added).await
+}
+
+async fn rename_membership(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+    Form(details): Form<MembershipDetails>,
+) -> Result<Response, WebError> {
+    let renamed = corg.rename_membership(id, details).await;
+    after_membership_change(&corg, session, renamed).await
+}
+
+async fn purchases_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Response, WebError> {
+    let purchases = corg.purchases().await?;
+    let purchases = purchases
+        .into_iter()
+        .map(|purchase| PurchaseRow {
+            id: purchase.id,
+            purchased_on: purchase.purchased_on,
+            bought: bought(purchase.warehouse, purchase.order_number),
+            membership: purchase.membership.name,
+            total: money::dollars(purchase.total_cents),
+        })
+        .collect();
+    let template = PurchasesPage {
+        signed_in_as: session.person.name,
+        purchases,
+    };
+    Ok(page(StatusCode::OK, template))
+}
+
+async fn new_purchase_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Response, WebError> {
+    let entered = Entered::default().with_empty_lines();
+    let name = session.person.name;
+    purchase_form(&corg, name, &FormFor::NewPurchase, entered, None).await
+}
+
+async fn record_purchase(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Form(fields): Form<Fields>,
+) -> Result<Response, WebError> {
+    save_purchase(&corg, session, FormFor::NewPurchase, fields).await
+}
+
+async fn new_online_order_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Response, WebError> {
+    let entered = Entered::default().with_empty_lines();
+    let name = session.person.name;
+    purchase_form(&corg, name, &FormFor::NewOnlineOrder, entered, None).await
+}
+
+async fn record_online_order(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Form(fields): Form<Fields>,
+) -> Result<Response, WebError> {
+    save_purchase(&corg, session, FormFor::NewOnlineOrder, fields).await
+}
+
+async fn purchase_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+) -> Result<Response, WebError> {
+    show_purchase(&corg, session.person.name, id, StatusCode::OK, None).await
+}
+
+/// The page of a purchase, with what was wrong with a change to it or with a
+/// file sent to attach to it.
+pub(super) async fn show_purchase(
+    corg: &Corg,
+    signed_in_as: String,
+    id: i32,
+    status: StatusCode,
+    error: Option<String>,
+) -> Result<Response, WebError> {
+    let purchase = corg.purchase(id).await?;
+    let documents = corg.purchase_documents(id).await?;
+    let documents = documents
+        .into_iter()
+        .map(|document| DocumentRow {
+            id: document.id,
+            name: document.name,
+            kind: match document.media_type {
+                MediaType::Pdf => "PDF",
+                MediaType::Jpeg => "JPEG",
+                MediaType::Png => "PNG",
+            },
+            size: readable_size(document.size_bytes),
+        })
+        .collect();
+    let lines = purchase
+        .lines
+        .into_iter()
+        .map(|line| {
+            let progress = line.progress.unwrap_or_default();
+            LineRow {
+                id: line.id,
+                item_number: line.product.item_number,
+                product_id: line.product.id,
+                product_name: line.product.name,
+                is_service: line.product.is_service,
+                category: line
+                    .product
+                    .category
+                    .map_or_else(String::new, |category| category.name),
+                quantity: line.quantity,
+                price: money::dollars(line.price_cents),
+                discount: discount(line.discount_cents),
+                price_paid: money::dollars(line.price_paid_cents),
+                progress_in_words: in_words(&progress, line.quantity),
+                progress,
+            }
+        })
+        .collect();
+    let template = PurchasePage {
+        signed_in_as,
+        error,
+        id: purchase.id,
+        purchased_on: purchase.purchased_on,
+        warehouse: purchase.warehouse,
+        order_number: purchase.order_number,
+        membership: purchase.membership.name,
+        added_by: purchase.added_by,
+        lines,
+        shipping: money::dollars(purchase.shipping_cents.unwrap_or_default()),
+        fees: money::dollars(purchase.fees_cents.unwrap_or_default()),
+        order_discount: discount(purchase.order_discount_cents),
+        tax: money::dollars(purchase.tax_cents),
+        total: money::dollars(purchase.total_cents),
+        documents,
+        max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+    };
+    Ok(page(status, template))
+}
+
+async fn change_progress(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path((id, line_id)): Path<(i32, i32)>,
+    Form(entered): Form<EnteredProgress>,
+) -> Result<Response, WebError> {
+    let changed = match entered.progress() {
+        Ok(progress) => corg.change_progress(id, line_id, progress).await,
+        Err(error) => Err(error),
+    };
+    match changed {
+        Ok(_) => Ok(Redirect::to(&format!("/purchases/{id}")).into_response()),
+        Err(Error::Invalid(message)) => {
+            let status = StatusCode::UNPROCESSABLE_ENTITY;
+            show_purchase(&corg, session.person.name, id, status, Some(message)).await
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn correct_purchase_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+) -> Result<Response, WebError> {
+    let purchase = corg.purchase(id).await?;
+    if purchase.kind != Kind::Warehouse {
+        return Err(only_a_warehouse_purchase_is_corrected().into());
+    }
+    let entered = Entered::from_purchase(&purchase).with_empty_lines();
+    let name = session.person.name;
+    purchase_form(&corg, name, &FormFor::Correction(id), entered, None).await
+}
+
+async fn correct_purchase(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+    Form(fields): Form<Fields>,
+) -> Result<Response, WebError> {
+    save_purchase(&corg, session, FormFor::Correction(id), fields).await
+}

@@ -1,4 +1,5 @@
 mod api;
+mod documents;
 mod session;
 mod web;
 
@@ -43,16 +44,20 @@ async fn do_not_store(mut response: Response) -> Response {
 /// The status and message that tell a person what went wrong.
 fn describe(error: &Error) -> (StatusCode, String) {
     let status = match error {
-        Error::AlreadySetUp | Error::NameTaken | Error::CannotRemoveYourself => {
-            StatusCode::CONFLICT
-        }
-        Error::NoSuchPerson => StatusCode::NOT_FOUND,
+        Error::AlreadySetUp
+        | Error::NameTaken
+        | Error::CannotRemoveYourself
+        | Error::OrderAlreadyRecorded { .. } => StatusCode::CONFLICT,
+        Error::NoSuchPerson | Error::NotFound(_) => StatusCode::NOT_FOUND,
         Error::OwnerOnly => StatusCode::FORBIDDEN,
-        Error::NameMissing | Error::PasswordTooShort | Error::HouseholdNameTooLong => {
-            StatusCode::UNPROCESSABLE_ENTITY
-        }
+        Error::NameMissing
+        | Error::PasswordTooShort
+        | Error::HouseholdNameTooLong
+        | Error::Invalid(_) => StatusCode::UNPROCESSABLE_ENTITY,
         Error::WrongCredentials | Error::NotSignedIn => StatusCode::UNAUTHORIZED,
-        Error::Database(_) | Error::PasswordHash(_) | Error::Task(_) => {
+        Error::DocumentTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        Error::UnsupportedDocument => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        Error::Database(_) | Error::DocumentFolder(_) | Error::PasswordHash(_) | Error::Task(_) => {
             tracing::error!("{error}");
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,

@@ -1,0 +1,552 @@
+use std::collections::{HashMap, HashSet};
+
+use chrono::NaiveDate;
+use sea_orm::{
+    ActiveValue::Set, ConnectionTrait, DbErr, QueryOrder, TransactionTrait, prelude::*,
+    sea_query::OnConflict,
+};
+use serde::{Deserialize, Serialize};
+
+use super::{
+    Corg, Error,
+    online_orders::Progress,
+    products::{self, Product},
+};
+use crate::db::{
+    membership, person, product,
+    purchase::{self, Kind},
+    purchase_line,
+};
+use crate::money;
+
+/// What a person enters about a Warehouse Purchase, to record or correct it.
+#[derive(Deserialize)]
+pub struct WarehousePurchaseDetails {
+    /// The date on the receipt, as `2026-01-15`.
+    pub purchased_on: String,
+    pub warehouse: String,
+    pub membership_id: i32,
+    pub lines: Vec<PurchaseLineDetails>,
+    /// A discount on the purchase as a whole. Its lines share it.
+    #[serde(default)]
+    pub order_discount_cents: i64,
+    pub tax_cents: i64,
+    pub total_cents: i64,
+}
+
+#[derive(Deserialize)]
+pub struct PurchaseLineDetails {
+    /// The purchase line to correct. Without it, the line is new.
+    #[serde(default)]
+    pub id: Option<i32>,
+    pub item_number: String,
+    /// Names the product the first time its item number is recorded.
+    #[serde(default)]
+    pub name: String,
+    pub quantity: i32,
+    /// The price of the whole quantity, before its discounts and tax.
+    pub price_cents: i64,
+    /// What the line's own discounts take off its price, in all.
+    #[serde(default)]
+    pub discount_cents: i64,
+}
+
+#[derive(Serialize)]
+pub struct Purchase {
+    pub id: i32,
+    pub kind: Kind,
+    pub purchased_on: String,
+    /// Only a Warehouse Purchase has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warehouse: Option<String>,
+    /// Only an Online Order has one, and shipping and fees.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_number: Option<String>,
+    pub membership: membership::Model,
+    pub lines: Vec<PurchaseLine>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shipping_cents: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fees_cents: Option<i64>,
+    pub order_discount_cents: i64,
+    pub tax_cents: i64,
+    pub total_cents: i64,
+    /// Empty once the person who added the purchase has lost access.
+    pub added_by: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct PurchaseLine {
+    pub id: i32,
+    pub product: Product,
+    pub quantity: i32,
+    pub price_cents: i64,
+    /// Only a line of an Online Order has progress.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<Progress>,
+    pub discount_cents: i64,
+    /// The line's share of the order-wide discount.
+    pub order_discount_share_cents: i64,
+    /// What the line cost after its discounts and its share of any
+    /// order-wide discount, before tax, shipping and fees.
+    pub price_paid_cents: i64,
+}
+
+/// A purchase as it appears in the list of purchases.
+#[derive(Serialize)]
+pub struct PurchaseSummary {
+    pub id: i32,
+    pub kind: Kind,
+    pub purchased_on: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warehouse: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_number: Option<String>,
+    pub membership: membership::Model,
+    pub total_cents: i64,
+}
+
+/// A product with every purchase line for it.
+#[derive(Serialize)]
+pub struct ProductHistory {
+    #[serde(flatten)]
+    pub product: Product,
+    pub purchase_lines: Vec<ProductPurchaseLine>,
+}
+
+#[derive(Serialize)]
+pub struct ProductPurchaseLine {
+    pub id: i32,
+    pub purchase: PurchaseOfLine,
+    pub quantity: i32,
+    pub price_cents: i64,
+}
+
+#[derive(Serialize)]
+pub struct PurchaseOfLine {
+    pub id: i32,
+    pub purchased_on: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warehouse: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_number: Option<String>,
+}
+
+/// The warehouse of a Warehouse Purchase. An Online Order has none.
+pub(super) fn warehouse_of(purchase: &purchase::Model) -> Option<String> {
+    (purchase.kind == Kind::Warehouse).then(|| purchase.warehouse.clone())
+}
+
+pub(super) fn invalid<T>(message: impl Into<String>) -> Result<T, Error> {
+    Err(Error::Invalid(message.into()))
+}
+
+impl WarehousePurchaseDetails {
+    /// Tidies what was entered and refuses what cannot be a purchase.
+    fn checked(mut self) -> Result<(NaiveDate, Self), Error> {
+        let purchased_on = date_of_purchase(&self.purchased_on)?;
+        self.warehouse = self.warehouse.trim().to_owned();
+        if self.warehouse.is_empty() {
+            return invalid("Enter the warehouse.");
+        }
+        check_lines(&mut self.lines)?;
+        check_order_discount(self.order_discount_cents, &self.lines)?;
+        if self.tax_cents < 0 {
+            return invalid("The tax cannot be less than zero.");
+        }
+        if self.total_cents < 0 {
+            return invalid("The total cannot be less than zero.");
+        }
+        Ok((purchased_on, self))
+    }
+}
+
+/// Why an Online Order is refused where a Warehouse Purchase is corrected.
+pub fn only_a_warehouse_purchase_is_corrected() -> Error {
+    Error::Invalid(
+        "Only a Warehouse Purchase can be corrected this way. Change an Online Order's progress on its lines."
+            .to_owned(),
+    )
+}
+
+/// The date a person entered for a purchase.
+pub(super) fn date_of_purchase(entered: &str) -> Result<NaiveDate, Error> {
+    NaiveDate::parse_from_str(entered.trim(), "%Y-%m-%d")
+        .or_else(|_| invalid("Enter the date of the purchase, like 2026-01-15."))
+}
+
+/// Tidies the purchase lines a person entered and refuses what cannot be one.
+pub(super) fn check_lines(lines: &mut [PurchaseLineDetails]) -> Result<(), Error> {
+    if lines.is_empty() {
+        return invalid("Enter at least one purchase line.");
+    }
+    for line in lines {
+        line.item_number = line.item_number.trim().to_owned();
+        line.name = line.name.trim().to_owned();
+        if line.item_number.is_empty() {
+            return invalid("Enter an item number for every purchase line.");
+        }
+        if line.quantity < 1 {
+            return invalid(format!(
+                "Enter a quantity of at least 1 for item {}.",
+                line.item_number
+            ));
+        }
+        if line.price_cents < 0 {
+            return invalid(format!(
+                "The price of item {} cannot be less than zero.",
+                line.item_number
+            ));
+        }
+        if line.discount_cents < 0 {
+            return invalid(format!(
+                "The discount on item {} cannot be less than zero.",
+                line.item_number
+            ));
+        }
+        if line.discount_cents > line.price_cents {
+            return invalid(format!(
+                "The discount on item {} cannot be more than its price of ${}.",
+                line.item_number,
+                money::dollars(line.price_cents)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuses an order-wide discount that its checked lines cannot share.
+pub(super) fn check_order_discount(
+    order_discount_cents: i64,
+    lines: &[PurchaseLineDetails],
+) -> Result<(), Error> {
+    if order_discount_cents < 0 {
+        return invalid("The order-wide discount cannot be less than zero.");
+    }
+    // The sum of many amounts of cents can be too large for 64 bits.
+    let after_line_discounts: i128 = lines
+        .iter()
+        .map(|line| i128::from(line.price_cents - line.discount_cents))
+        .sum();
+    if i128::from(order_discount_cents) > after_line_discounts {
+        return invalid(format!(
+            "The order-wide discount cannot be more than ${}, what the purchase lines cost after their own discounts.",
+            money::dollars(i64::try_from(after_line_discounts).unwrap_or(i64::MAX))
+        ));
+    }
+    Ok(())
+}
+
+impl Corg {
+    /// Records a Warehouse Purchase that `added_by` entered by hand.
+    pub async fn record_warehouse_purchase(
+        &self,
+        added_by: &person::Model,
+        details: WarehousePurchaseDetails,
+    ) -> Result<Purchase, Error> {
+        let (purchased_on, details) = details.checked()?;
+        let transaction = self.db.begin().await?;
+        require_membership(&transaction, details.membership_id).await?;
+        let purchase = purchase::ActiveModel {
+            kind: Set(Kind::Warehouse),
+            purchased_on: Set(purchased_on),
+            warehouse: Set(details.warehouse),
+            membership_id: Set(details.membership_id),
+            order_discount_cents: Set(details.order_discount_cents),
+            tax_cents: Set(details.tax_cents),
+            total_cents: Set(details.total_cents),
+            added_by_person_id: Set(Some(added_by.id)),
+            added_at: Set(self.clock.now()),
+            ..Default::default()
+        }
+        .insert(&transaction)
+        .await?;
+        for (position, line) in details.lines.iter().enumerate() {
+            if line.id.is_some() {
+                return invalid("A new purchase cannot contain an existing purchase line.");
+            }
+            let product = product_for(&transaction, line).await?;
+            new_line(purchase.id, product.id, position, line)
+                .insert(&transaction)
+                .await?;
+        }
+        let purchase = load_purchase(&transaction, purchase.id).await?;
+        transaction.commit().await?;
+        Ok(purchase)
+    }
+
+    /// Replaces what is recorded about a purchase. Lines given with their id
+    /// stay the same purchase lines, lines without one are added, and lines
+    /// left out are removed.
+    pub async fn correct_purchase(
+        &self,
+        id: i32,
+        details: WarehousePurchaseDetails,
+    ) -> Result<Purchase, Error> {
+        let (purchased_on, details) = details.checked()?;
+        let transaction = self.db.begin().await?;
+        let purchase = purchase::Entity::find_by_id(id)
+            .one(&transaction)
+            .await?
+            .ok_or(Error::NotFound("purchase"))?;
+        if purchase.kind != Kind::Warehouse {
+            return Err(only_a_warehouse_purchase_is_corrected());
+        }
+        require_membership(&transaction, details.membership_id).await?;
+        let mut purchase: purchase::ActiveModel = purchase.into();
+        purchase.purchased_on = Set(purchased_on);
+        purchase.warehouse = Set(details.warehouse);
+        purchase.membership_id = Set(details.membership_id);
+        purchase.order_discount_cents = Set(details.order_discount_cents);
+        purchase.tax_cents = Set(details.tax_cents);
+        purchase.total_cents = Set(details.total_cents);
+        purchase.update(&transaction).await?;
+
+        let mut removed: HashSet<i32> = purchase_line::Entity::find()
+            .filter(purchase_line::Column::PurchaseId.eq(id))
+            .all(&transaction)
+            .await?
+            .into_iter()
+            .map(|line| line.id)
+            .collect();
+        for (position, line) in details.lines.iter().enumerate() {
+            let product = product_for(&transaction, line).await?;
+            let mut corrected = new_line(id, product.id, position, line);
+            match line.id {
+                Some(line_id) => {
+                    if !removed.remove(&line_id) {
+                        return invalid("A purchase line does not belong to this purchase.");
+                    }
+                    corrected.id = Set(line_id);
+                    corrected.update(&transaction).await?;
+                }
+                None => {
+                    corrected.insert(&transaction).await?;
+                }
+            }
+        }
+        if !removed.is_empty() {
+            purchase_line::Entity::delete_many()
+                .filter(purchase_line::Column::Id.is_in(removed))
+                .exec(&transaction)
+                .await?;
+        }
+        let purchase = load_purchase(&transaction, id).await?;
+        transaction.commit().await?;
+        Ok(purchase)
+    }
+
+    /// Every purchase in the household, newest first.
+    pub async fn purchases(&self) -> Result<Vec<PurchaseSummary>, Error> {
+        let memberships: HashMap<i32, membership::Model> = membership::Entity::find()
+            .all(&self.db)
+            .await?
+            .into_iter()
+            .map(|membership| (membership.id, membership))
+            .collect();
+        let purchases = purchase::Entity::find()
+            .order_by_desc(purchase::Column::PurchasedOn)
+            .order_by_desc(purchase::Column::Id)
+            .all(&self.db)
+            .await?;
+        Ok(purchases
+            .into_iter()
+            .filter_map(|purchase| {
+                Some(PurchaseSummary {
+                    id: purchase.id,
+                    kind: purchase.kind,
+                    purchased_on: purchase.purchased_on.to_string(),
+                    warehouse: warehouse_of(&purchase),
+                    order_number: purchase.order_number,
+                    membership: memberships.get(&purchase.membership_id)?.clone(),
+                    total_cents: purchase.total_cents,
+                })
+            })
+            .collect())
+    }
+
+    pub async fn purchase(&self, id: i32) -> Result<Purchase, Error> {
+        load_purchase(&self.db, id).await
+    }
+
+    /// A product and every purchase line for it, newest purchase first.
+    pub async fn product(&self, id: i32) -> Result<ProductHistory, Error> {
+        let product = product::Entity::find_by_id(id)
+            .one(&self.db)
+            .await?
+            .ok_or(Error::NotFound("product"))?;
+        let product = products::described(&self.db, vec![product])
+            .await?
+            .remove(&id)
+            .ok_or(Error::NotFound("product"))?;
+        let lines = purchase_line::Entity::find()
+            .filter(purchase_line::Column::ProductId.eq(id))
+            .all(&self.db)
+            .await?;
+        let purchases: HashMap<i32, purchase::Model> = purchase::Entity::find()
+            .filter(purchase::Column::Id.is_in(lines.iter().map(|line| line.purchase_id)))
+            .all(&self.db)
+            .await?
+            .into_iter()
+            .map(|purchase| (purchase.id, purchase))
+            .collect();
+        let mut lines: Vec<_> = lines
+            .into_iter()
+            .filter_map(|line| Some((purchases.get(&line.purchase_id)?, line)))
+            .collect();
+        lines.sort_by(|(purchase, line), (other_purchase, other_line)| {
+            (other_purchase.purchased_on, other_purchase.id)
+                .cmp(&(purchase.purchased_on, purchase.id))
+                .then(line.position.cmp(&other_line.position))
+        });
+        let purchase_lines = lines
+            .into_iter()
+            .map(|(purchase, line)| ProductPurchaseLine {
+                id: line.id,
+                purchase: PurchaseOfLine {
+                    id: purchase.id,
+                    purchased_on: purchase.purchased_on.to_string(),
+                    warehouse: warehouse_of(purchase),
+                    order_number: purchase.order_number.clone(),
+                },
+                quantity: line.quantity,
+                price_cents: line.price_cents,
+            })
+            .collect();
+        Ok(ProductHistory {
+            product,
+            purchase_lines,
+        })
+    }
+}
+
+pub(super) async fn require_membership(db: &impl ConnectionTrait, id: i32) -> Result<(), Error> {
+    match membership::Entity::find_by_id(id).one(db).await? {
+        Some(_) => Ok(()),
+        None => invalid("Choose one of the household's memberships."),
+    }
+}
+
+/// The product with the line's item number, added if this is the first
+/// purchase line for it.
+pub(super) async fn product_for(
+    db: &impl ConnectionTrait,
+    line: &PurchaseLineDetails,
+) -> Result<product::Model, Error> {
+    let find = || {
+        product::Entity::find()
+            .filter(product::Column::ItemNumber.eq(line.item_number.as_str()))
+            .one(db)
+    };
+    if let Some(product) = find().await? {
+        return Ok(product);
+    }
+    if line.name.is_empty() {
+        return invalid(format!("Enter a name for item {}.", line.item_number));
+    }
+    // Someone else may add the same product at this moment. Their product
+    // then serves both.
+    let added = product::Entity::insert(product::ActiveModel {
+        item_number: Set(line.item_number.clone()),
+        name: Set(line.name.clone()),
+        receipt_name: Set(line.name.clone()),
+        ..Default::default()
+    })
+    .on_conflict(
+        OnConflict::column(product::Column::ItemNumber)
+            .do_nothing()
+            .to_owned(),
+    )
+    .exec_without_returning(db)
+    .await;
+    match added {
+        Ok(_) | Err(DbErr::RecordNotInserted) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(find()
+        .await?
+        .ok_or_else(|| DbErr::RecordNotFound(format!("product {}", line.item_number)))?)
+}
+
+pub(super) fn new_line(
+    purchase_id: i32,
+    product_id: i32,
+    position: usize,
+    line: &PurchaseLineDetails,
+) -> purchase_line::ActiveModel {
+    purchase_line::ActiveModel {
+        purchase_id: Set(purchase_id),
+        product_id: Set(product_id),
+        position: Set(position as i32),
+        quantity: Set(line.quantity),
+        price_cents: Set(line.price_cents),
+        discount_cents: Set(line.discount_cents),
+        ..Default::default()
+    }
+}
+
+pub(super) async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Purchase, Error> {
+    let purchase = purchase::Entity::find_by_id(id)
+        .one(db)
+        .await?
+        .ok_or(Error::NotFound("purchase"))?;
+    let membership = membership::Entity::find_by_id(purchase.membership_id)
+        .one(db)
+        .await?
+        .ok_or(Error::NotFound("membership"))?;
+    let added_by = match purchase.added_by_person_id {
+        Some(person_id) => person::Entity::find_by_id(person_id)
+            .one(db)
+            .await?
+            .map(|person| person.name),
+        None => None,
+    };
+    let lines = purchase_line::Entity::find()
+        .filter(purchase_line::Column::PurchaseId.eq(id))
+        .order_by_asc(purchase_line::Column::Position)
+        .order_by_asc(purchase_line::Column::Id)
+        .all(db)
+        .await?;
+    let products = product::Entity::find()
+        .filter(product::Column::Id.is_in(lines.iter().map(|line| line.product_id)))
+        .all(db)
+        .await?;
+    let products = products::described(db, products).await?;
+    let online = purchase.kind == Kind::Online;
+    let after_line_discounts: Vec<i64> = lines
+        .iter()
+        .map(|line| line.price_cents - line.discount_cents)
+        .collect();
+    let shares = money::shares(purchase.order_discount_cents, &after_line_discounts);
+    let lines = lines
+        .into_iter()
+        .zip(shares)
+        .filter_map(|(line, share)| {
+            Some(PurchaseLine {
+                id: line.id,
+                product: products.get(&line.product_id)?.clone(),
+                quantity: line.quantity,
+                price_cents: line.price_cents,
+                progress: online.then(|| Progress::of(&line)),
+                discount_cents: line.discount_cents,
+                order_discount_share_cents: share,
+                price_paid_cents: line.price_cents - line.discount_cents - share,
+            })
+        })
+        .collect();
+    Ok(Purchase {
+        id: purchase.id,
+        kind: purchase.kind,
+        purchased_on: purchase.purchased_on.to_string(),
+        warehouse: warehouse_of(&purchase),
+        order_number: purchase.order_number,
+        membership,
+        lines,
+        shipping_cents: online.then_some(purchase.shipping_cents),
+        fees_cents: online.then_some(purchase.fees_cents),
+        order_discount_cents: purchase.order_discount_cents,
+        tax_cents: purchase.tax_cents,
+        total_cents: purchase.total_cents,
+        added_by,
+    })
+}

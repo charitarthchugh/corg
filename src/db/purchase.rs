@@ -1,0 +1,41 @@
+use sea_orm::entity::prelude::*;
+use serde::Serialize;
+
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[sea_orm(table_name = "purchase")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i32,
+    pub kind: Kind,
+    pub purchased_on: Date,
+    /// Empty for an Online Order.
+    pub warehouse: String,
+    /// Only an Online Order has one.
+    #[sea_orm(unique)]
+    pub order_number: Option<String>,
+    pub membership_id: i32,
+    pub shipping_cents: i64,
+    pub fees_cents: i64,
+    /// The discount on the purchase as a whole, shared between its lines.
+    pub order_discount_cents: i64,
+    pub tax_cents: i64,
+    pub total_cents: i64,
+    /// Empty once the person who added the purchase has lost access.
+    pub added_by_person_id: Option<i32>,
+    pub added_at: DateTimeUtc,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize)]
+#[sea_orm(rs_type = "String", db_type = "Text")]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    #[sea_orm(string_value = "warehouse")]
+    Warehouse,
+    #[sea_orm(string_value = "online")]
+    Online,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}

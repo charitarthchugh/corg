@@ -1,15 +1,24 @@
 use std::{
+    collections::HashMap,
     env,
     sync::{Arc, Mutex},
 };
 
 use chrono::{DateTime, TimeDelta, Utc};
-use corg::{app::Corg, clock::Clock, db, http};
+use corg::{
+    app::Corg,
+    clock::Clock,
+    db, http,
+    photo_models::{
+        BoxFuture, Download, ModelFile, ModelSet, ModelSource, PhotoModels, SourceError,
+    },
+};
 use reqwest::{Client, RequestBuilder, Response};
 use sea_orm::{ConnectionTrait, Database};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tempfile::TempDir;
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::watch};
 
 pub const NAME: &str = "Robin";
 pub const PASSWORD: &str = "correct horse battery";
@@ -18,8 +27,11 @@ pub const PASSWORD: &str = "correct horse battery";
 /// `CORG_TEST_POSTGRES_URL` is set.
 pub struct Installation {
     url: String,
+    database_url: String,
     clock: Arc<TestClock>,
     pub data: TempDir,
+    /// Where this installation downloads the photo-reading models from.
+    pub model_source: Arc<TestModelSource>,
 }
 
 impl Installation {
@@ -30,12 +42,38 @@ impl Installation {
             Err(_) => format!("sqlite://{}/corg.db?mode=rwc", data.path().display()),
         };
         let clock = Arc::new(TestClock::new());
+        let model_source = Arc::new(TestModelSource::new());
+        Self::start(data, database_url, clock, model_source).await
+    }
+
+    async fn start(
+        data: TempDir,
+        database_url: String,
+        clock: Arc<TestClock>,
+        model_source: Arc<TestModelSource>,
+    ) -> Self {
         let db = db::connect(&database_url).await.unwrap();
-        let router = http::router(Corg::new(db, clock.clone()), false);
+        let photo_models =
+            PhotoModels::open(data.path(), test_model_set(), model_source.clone()).unwrap();
+        let documents = data.path().join("documents");
+        let corg = Corg::new(db, clock.clone(), photo_models, &documents);
+        let router = http::router(corg, false);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-        Self { url, clock, data }
+        Self {
+            url,
+            database_url,
+            clock,
+            data,
+            model_source,
+        }
+    }
+
+    /// The same installation after Corg has been stopped and started again,
+    /// with its database and data folder as they were.
+    pub async fn restart(self) -> Self {
+        Self::start(self.data, self.database_url, self.clock, self.model_source).await
     }
 
     /// An installation whose Owner is [`NAME`] with [`PASSWORD`].
@@ -64,6 +102,10 @@ impl Installation {
 
     /// Someone with their own browser, not signed in.
     pub fn visitor(&self) -> Visitor {
+        // Corg's own downloads use HTTPS, which makes every client in this
+        // build need a provider, even one that only speaks plain HTTP.
+        #[expect(deprecated, reason = "the same provider as Corg itself")]
+        let _ = rustls::crypto::ring::default_provider().install_default();
         Visitor {
             url: self.url.clone(),
             client: Client::builder().cookie_store(true).build().unwrap(),
@@ -83,6 +125,147 @@ async fn create_postgres_database(server: &str) -> String {
         .unwrap();
     let (server, _) = server.rsplit_once('/').unwrap();
     format!("{server}/{name}")
+}
+
+/// The stand-in models are small: 1,000 and 3,000 bytes.
+pub const MODELS_SIZE: u64 = 4_000;
+pub const DETECTION: &str = "detection.onnx";
+pub const RECOGNITION: &str = "recognition.onnx";
+
+/// The source hands out a file in pieces of this many bytes.
+pub const PIECE: usize = 500;
+
+fn model_content(name: &str) -> Vec<u8> {
+    match name {
+        DETECTION => vec![b'd'; 1_000],
+        RECOGNITION => vec![b'r'; 3_000],
+        _ => panic!("no model file called {name}"),
+    }
+}
+
+/// The fixed version the tests expect: the checksums are those of the
+/// content that [`TestModelSource`] serves until a test tells it otherwise.
+fn test_model_set() -> ModelSet {
+    let file = |name: &str| {
+        let content = model_content(name);
+        ModelFile {
+            name: name.to_owned(),
+            url: name.to_owned(),
+            size: content.len() as u64,
+            sha256: hex::encode(Sha256::digest(&content)),
+        }
+    };
+    ModelSet {
+        version: "test-models-1".to_owned(),
+        files: vec![file(DETECTION), file(RECOGNITION)],
+    }
+}
+
+enum Served {
+    Content(Vec<u8>),
+    /// The source cannot be reached.
+    Unreachable,
+    /// The connection drops after the first piece.
+    CutOff,
+}
+
+/// Replaces the download source, so that no test needs the network.
+pub struct TestModelSource {
+    served: Mutex<HashMap<String, Served>>,
+    requests: Mutex<Vec<String>>,
+    held: watch::Sender<bool>,
+}
+
+impl TestModelSource {
+    fn new() -> Self {
+        Self {
+            served: Mutex::new(HashMap::new()),
+            requests: Mutex::new(Vec::new()),
+            held: watch::Sender::new(false),
+        }
+    }
+
+    fn serve(&self, name: &str, served: Served) {
+        self.served.lock().unwrap().insert(name.to_owned(), served);
+    }
+
+    /// Serves the content the checksums were made from. This is what happens
+    /// unless a test says otherwise.
+    pub fn serve_right(&self, name: &str) {
+        self.served.lock().unwrap().remove(name);
+    }
+
+    /// Serves content of the right size that is not what Corg expects.
+    pub fn serve_wrong(&self, name: &str) {
+        let wrong = vec![b'?'; model_content(name).len()];
+        self.serve(name, Served::Content(wrong));
+    }
+
+    pub fn be_unreachable(&self, name: &str) {
+        self.serve(name, Served::Unreachable);
+    }
+
+    pub fn cut_off(&self, name: &str) {
+        self.serve(name, Served::CutOff);
+    }
+
+    /// Stops every download after its first piece until [`Self::release`].
+    pub fn hold(&self) {
+        self.held.send_replace(true);
+    }
+
+    pub fn release(&self) {
+        self.held.send_replace(false);
+    }
+
+    /// The files Corg has asked for, in order.
+    pub fn requests(&self) -> Vec<String> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
+impl ModelSource for TestModelSource {
+    fn open<'a>(&'a self, url: &'a str) -> BoxFuture<'a, Result<Box<dyn Download>, SourceError>> {
+        Box::pin(async move {
+            self.requests.lock().unwrap().push(url.to_owned());
+            let (content, cut_off) = match self.served.lock().unwrap().get(url) {
+                None => (model_content(url), false),
+                Some(Served::Content(content)) => (content.clone(), false),
+                Some(Served::CutOff) => (model_content(url), true),
+                Some(Served::Unreachable) => return Err("the source is unreachable".into()),
+            };
+            let download = TestDownload {
+                pieces: content.chunks(PIECE).map(<[u8]>::to_vec).collect(),
+                sent: 0,
+                cut_off,
+                held: self.held.subscribe(),
+            };
+            Ok(Box::new(download) as Box<dyn Download>)
+        })
+    }
+}
+
+struct TestDownload {
+    pieces: Vec<Vec<u8>>,
+    sent: usize,
+    cut_off: bool,
+    held: watch::Receiver<bool>,
+}
+
+impl Download for TestDownload {
+    fn next(&mut self) -> BoxFuture<'_, Result<Option<Vec<u8>>, SourceError>> {
+        Box::pin(async move {
+            if self.sent > 0 {
+                self.held.wait_for(|held| !held).await?;
+                if self.cut_off {
+                    return Err("the connection was cut off".into());
+                }
+            }
+            let piece = self.pieces.get(self.sent).cloned();
+            self.sent += 1;
+            Ok(piece)
+        })
+    }
 }
 
 struct TestClock(Mutex<DateTime<Utc>>);
@@ -117,6 +300,10 @@ impl Visitor {
         self.client.put(format!("{}{path}", self.url))
     }
 
+    pub fn patch(&self, path: &str) -> RequestBuilder {
+        self.client.patch(format!("{}{path}", self.url))
+    }
+
     pub fn delete(&self, path: &str) -> RequestBuilder {
         self.client.delete(format!("{}{path}", self.url))
     }
@@ -134,6 +321,20 @@ impl Visitor {
             .json(&json!({ "name": name, "password": password }))
             .send()
             .await
+            .unwrap()
+    }
+
+    /// Adds a membership and returns its id.
+    pub async fn add_membership(&self, name: &str) -> i64 {
+        let response = self
+            .post("/api/memberships")
+            .json(&json!({ "name": name }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 201);
+        response.json::<Value>().await.unwrap()["id"]
+            .as_i64()
             .unwrap()
     }
 

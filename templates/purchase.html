@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}{% if let Some(order_number) = order_number %}Online Order {{ order_number }}{% else %}Warehouse Purchase of {{ purchased_on }}{% endif %}{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>{% if order_number.is_some() %}Online Order{% else %}Warehouse Purchase{% endif %}</h1>
+  {% include "error.html" %}
+  <dl>
+    {% if let Some(order_number) = order_number %}
+    <dt>Order number</dt><dd>{{ order_number }}</dd>
+    {% endif %}
+    <dt>Date</dt><dd>{{ purchased_on }}</dd>
+    {% if let Some(warehouse) = warehouse %}
+    <dt>Warehouse</dt><dd>{{ warehouse }}</dd>
+    {% endif %}
+    <dt>Membership</dt><dd>{{ membership }}</dd>
+    {% if let Some(added_by) = added_by %}
+    <dt>Added by</dt><dd>{{ added_by }}</dd>
+    {% endif %}
+  </dl>
+  {% if order_number.is_some() %}
+  <table>
+    <thead>
+      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th>Progress</th><th class="money">Price</th><th class="money">Discount</th><th class="money">Price Paid</th></tr>
+    </thead>
+    <tbody>
+      {% for line in lines %}
+      <tr>
+        <td>{{ line.item_number }}</td>
+        <td><a href="/products/{{ line.product_id }}">{{ line.product_name }}</a>{% if line.is_service %} <span class="service">Service</span>{% endif %}</td>
+        <td>{{ line.category }}</td>
+        <td>{{ line.quantity }}</td>
+        <td>{{ line.progress_in_words }}</td>
+        <td class="money">${{ line.price }}</td>
+        <td class="money">{% if !line.discount.is_empty() %}${{ line.discount }}{% endif %}</td>
+        <td class="money">${{ line.price_paid }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      {% if !order_discount.is_empty() %}
+      <tr><th colspan="7">Order-wide discount</th><td class="money">${{ order_discount }}</td></tr>
+      {% endif %}
+      <tr><th colspan="7">Shipping</th><td class="money">${{ shipping }}</td></tr>
+      <tr><th colspan="7">Fees</th><td class="money">${{ fees }}</td></tr>
+      <tr><th colspan="7">Tax</th><td class="money">${{ tax }}</td></tr>
+      <tr><th colspan="7">Total</th><td class="money">${{ total }}</td></tr>
+    </tfoot>
+  </table>
+  <p>Price Paid is what a purchase line cost after its discounts and its share of any order-wide discount, before tax, shipping and fees.</p>
+  <h2>Progress</h2>
+  <p>Say how much of each line's quantity is Ordered, Shipped, Delivered and Cancelled. For a split shipment, divide the quantity between them.</p>
+  {% for line in lines %}
+  <form class="progress" method="post" action="/purchases/{{ id }}/lines/{{ line.id }}/progress">
+    <fieldset>
+      <legend>{{ line.product_name }}, quantity {{ line.quantity }}</legend>
+      <label>Ordered <input name="ordered" type="number" min="0" max="{{ line.quantity }}" value="{{ line.progress.ordered }}"></label>
+      <label>Shipped <input name="shipped" type="number" min="0" max="{{ line.quantity }}" value="{{ line.progress.shipped }}"></label>
+      <label>Delivered <input name="delivered" type="number" min="0" max="{{ line.quantity }}" value="{{ line.progress.delivered }}"></label>
+      <label>Cancelled <input name="cancelled" type="number" min="0" max="{{ line.quantity }}" value="{{ line.progress.cancelled }}"></label>
+      <button>Save progress</button>
+    </fieldset>
+  </form>
+  {% endfor %}
+  {% else %}
+  <table>
+    <thead>
+      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th class="money">Price</th><th class="money">Discount</th><th class="money">Price Paid</th></tr>
+    </thead>
+    <tbody>
+      {% for line in lines %}
+      <tr>
+        <td>{{ line.item_number }}</td>
+        <td><a href="/products/{{ line.product_id }}">{{ line.product_name }}</a>{% if line.is_service %} <span class="service">Service</span>{% endif %}</td>
+        <td>{{ line.category }}</td>
+        <td>{{ line.quantity }}</td>
+        <td class="money">${{ line.price }}</td>
+        <td class="money">{% if !line.discount.is_empty() %}${{ line.discount }}{% endif %}</td>
+        <td class="money">${{ line.price_paid }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      {% if !order_discount.is_empty() %}
+      <tr><th colspan="6">Order-wide discount</th><td class="money">${{ order_discount }}</td></tr>
+      {% endif %}
+      <tr><th colspan="6">Tax</th><td class="money">${{ tax }}</td></tr>
+      <tr><th colspan="6">Total</th><td class="money">${{ total }}</td></tr>
+    </tfoot>
+  </table>
+  <p>Price Paid is what a purchase line cost after its discounts and its share of any order-wide discount, before tax.</p>
+  <p><a href="/purchases/{{ id }}/edit">Correct this purchase</a></p>
+  {% endif %}
+  <h2>Documents</h2>
+  {% if documents.is_empty() %}
+  <p>No document is attached to this purchase.</p>
+  {% else %}
+  <ul class="documents">
+    {% for document in documents %}
+    <li>
+      <a href="/documents/{{ document.id }}/file">{{ document.name }}</a>
+      <span>{{ document.kind }}, {{ document.size }}</span>
+      <a href="/documents/{{ document.id }}/download" download>Download</a>
+      <form method="post" action="/documents/{{ document.id }}/remove"><button>Remove</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" action="/purchases/{{ id }}/documents" enctype="multipart/form-data">
+    <label>Attach a PDF, a photo or a screenshot
+      <input type="file" name="file" accept="application/pdf,image/jpeg,image/png" required>
+    </label>
+    <p>The file must be a PDF, a JPEG or a PNG of at most {{ max_document_megabytes }} MB.</p>
+    <button>Attach document</button>
+  </form>
+</main>
+{% endblock %}
