@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Kept{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Kept</h1>
+  {% if products.is_empty() %}
+  <p>Nothing is Kept yet.</p>
+  {% else %}
+  <p>The goods the household received and has not returned.</p>
+  {% for product in products %}
+  <section>
+    <h2><a href="/products/{{ product.id }}">{{ product.name }}</a>: {{ product.kept_quantity }} Kept</h2>
+    <table>
+      <thead>
+        <tr><th>Date</th><th>Warehouse or order</th><th>Bought</th><th>Kept</th></tr>
+      </thead>
+      <tbody>
+        {% for line in product.lines %}
+        <tr>
+          <td><a href="/purchases/{{ line.purchase_id }}">{{ line.purchased_on }}</a></td>
+          <td>{{ line.bought }}</td>
+          <td>{{ line.quantity }}</td>
+          <td>{{ line.kept_quantity }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endfor %}
+  {% endif %}
+</main>
+{% endblock %}
