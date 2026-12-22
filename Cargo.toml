@@ -13,6 +13,8 @@ axum-extra = { version = "0.12", features = ["cookie"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 hex = "0.4"
 rand = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 sea-orm = { version = "2.0", default-features = false, features = ["macros", "runtime-tokio-rustls", "sqlx-postgres", "sqlx-sqlite", "with-chrono"] }
 sea-orm-migration = { version = "2.0", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-sqlite"] }
 serde = { version = "1", features = ["derive"] }
@@ -20,7 +22,7 @@ serde_json = "1"
 sha2 = "0.11"
 thiserror = "2"
 time = { version = "0.3", default-features = false }
-tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
@@ -34,3 +36,5 @@ tempfile = "3"
 [profile.dev.package]
 argon2 = { opt-level = 3 }
 blake2 = { opt-level = 3 }
+# So is checking the photo-reading models against their checksums at startup.
+sha2 = { opt-level = 3 }

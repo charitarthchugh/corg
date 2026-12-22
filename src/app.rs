@@ -1,5 +1,6 @@
 pub mod documents;
 pub mod memberships;
+pub mod online_orders;
 pub mod products;
 pub mod purchases;
 
@@ -23,6 +24,7 @@ use crate::{
         person::{self, Role},
         session,
     },
+    photo_models::{self, PhotoModels},
 };
 
 pub const MIN_PASSWORD_LENGTH: usize = 8;
@@ -40,6 +42,7 @@ pub struct Corg {
     clock: Arc<dyn Clock>,
     /// The folder that holds the files of the documents.
     documents: Arc<Path>,
+    photo_models: PhotoModels,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -64,6 +67,12 @@ pub enum Error {
     NoSuchPerson,
     #[error("You cannot remove yourself: the installation would have no Owner.")]
     CannotRemoveYourself,
+    /// An order number belongs to one Online Order: the purchase that has it.
+    #[error("Online Order {order_number} is already recorded.")]
+    OrderAlreadyRecorded {
+        order_number: String,
+        purchase_id: i32,
+    },
     /// Something a person entered cannot be recorded. The message says what to change.
     #[error("{0}")]
     Invalid(String),
@@ -108,10 +117,16 @@ pub struct SignIn {
 impl Corg {
     /// `documents` is the folder to keep the files of the documents in. It
     /// is created when the first document is attached.
-    pub fn new(db: DatabaseConnection, clock: Arc<dyn Clock>, documents: &Path) -> Self {
+    pub fn new(
+        db: DatabaseConnection,
+        clock: Arc<dyn Clock>,
+        photo_models: PhotoModels,
+        documents: &Path,
+    ) -> Self {
         Self {
             db,
             clock,
+            photo_models,
             documents: documents.into(),
         }
     }
@@ -256,6 +271,23 @@ impl Corg {
         Ok(Settings {
             household_name: installation.household_name,
         })
+    }
+
+    /// Whether the photo-reading models are installed, and how a download
+    /// of them is going.
+    pub fn photo_models(&self, actor: &person::Model) -> Result<photo_models::Status, Error> {
+        owner_only(actor)?;
+        Ok(self.photo_models.status())
+    }
+
+    /// Starts downloading the photo-reading models, unless they are
+    /// installed or already on their way.
+    pub fn download_photo_models(
+        &self,
+        actor: &person::Model,
+    ) -> Result<photo_models::Status, Error> {
+        owner_only(actor)?;
+        Ok(self.photo_models.start_download())
     }
 
     /// What the household calls itself, for everyone in it to see. Empty

@@ -44,9 +44,10 @@ async fn do_not_store(mut response: Response) -> Response {
 /// The status and message that tell a person what went wrong.
 fn describe(error: &Error) -> (StatusCode, String) {
     let status = match error {
-        Error::AlreadySetUp | Error::NameTaken | Error::CannotRemoveYourself => {
-            StatusCode::CONFLICT
-        }
+        Error::AlreadySetUp
+        | Error::NameTaken
+        | Error::CannotRemoveYourself
+        | Error::OrderAlreadyRecorded { .. } => StatusCode::CONFLICT,
         Error::NoSuchPerson | Error::NotFound(_) => StatusCode::NOT_FOUND,
         Error::OwnerOnly => StatusCode::FORBIDDEN,
         Error::NameMissing

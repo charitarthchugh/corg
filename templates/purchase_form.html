@@ -5,16 +5,26 @@
 <main>
   <h1>{{ heading }}</h1>
   {% include "error.html" %}
+  {% if let Some(purchase_id) = already_recorded %}
+  <p><a href="/purchases/{{ purchase_id }}">Open the purchase with this order number</a></p>
+  {% endif %}
   {% if memberships.is_empty() %}
   <p>A purchase is made on a membership. <a href="/memberships">Add a membership</a> first.</p>
   {% else %}
   <form class="purchase" method="post" action="{{ action }}">
+    {% if online %}
+    <label>Order number
+      <input name="order_number" value="{{ entered.order_number }}" required>
+    </label>
+    {% endif %}
     <label>Date
       <input name="purchased_on" type="date" value="{{ entered.purchased_on }}" required>
     </label>
+    {% if !online %}
     <label>Warehouse
       <input name="warehouse" value="{{ entered.warehouse }}" required>
     </label>
+    {% endif %}
     <label>Membership
       <select name="membership_id">
         {% for membership in memberships %}
@@ -43,6 +53,14 @@
     </table>
     <p>A product name is used only the first time its item number is recorded.</p>
     <button name="more" value="lines" formnovalidate>More lines</button>
+    {% if online %}
+    <label>Shipping
+      <input name="shipping" value="{{ entered.shipping }}" inputmode="decimal">
+    </label>
+    <label>Fees
+      <input name="fees" value="{{ entered.fees }}" inputmode="decimal">
+    </label>
+    {% endif %}
     <label>Tax
       <input name="tax" value="{{ entered.tax }}" inputmode="decimal">
     </label>

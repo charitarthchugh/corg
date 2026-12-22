@@ -4,8 +4,8 @@ use std::{env, net::SocketAddr, path::PathBuf};
 #[derive(Debug)]
 pub struct Config {
     pub database_url: String,
-    /// The folder that holds the files of the documents.
-    pub documents_dir: PathBuf,
+    /// The folder for the installation's data that is not in the database.
+    pub data_dir: PathBuf,
     pub listen: SocketAddr,
     /// Mark cookies as HTTPS-only.
     pub secure_cookies: bool,
@@ -22,7 +22,7 @@ impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         Ok(Self {
             database_url: read("CORG_DATABASE_URL", "sqlite://corg.db?mode=rwc")?,
-            documents_dir: read("CORG_DOCUMENTS_DIR", "documents")?,
+            data_dir: read("CORG_DATA_DIR", "data")?,
             listen: read("CORG_LISTEN", "127.0.0.1:3000")?,
             secure_cookies: read("CORG_SECURE_COOKIES", "false")?,
         })

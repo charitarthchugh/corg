@@ -32,13 +32,13 @@
   <table>
     <caption>Every purchase line for this product</caption>
     <thead>
-      <tr><th>Date</th><th>Warehouse</th><th>Quantity</th><th class="money">Price</th></tr>
+      <tr><th>Date</th><th>Warehouse or order</th><th>Quantity</th><th class="money">Price</th></tr>
     </thead>
     <tbody>
       {% for line in lines %}
       <tr>
         <td><a href="/purchases/{{ line.purchase_id }}">{{ line.purchased_on }}</a></td>
-        <td>{{ line.warehouse }}</td>
+        <td>{{ line.bought }}</td>
         <td>{{ line.quantity }}</td>
         <td class="money">${{ line.price }}</td>
       </tr>

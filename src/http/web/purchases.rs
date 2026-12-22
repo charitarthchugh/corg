@@ -13,9 +13,13 @@ use crate::{
         Corg, Error,
         documents::MAX_DOCUMENT_BYTES,
         memberships::MembershipDetails,
-        purchases::{Purchase, PurchaseLineDetails, WarehousePurchaseDetails},
+        online_orders::{OnlineOrderDetails, Progress},
+        purchases::{
+            Purchase, PurchaseLineDetails, WarehousePurchaseDetails,
+            only_a_warehouse_purchase_is_corrected,
+        },
     },
-    db::{document::MediaType, membership},
+    db::{document::MediaType, membership, purchase::Kind},
     http::AppState,
     money,
 };
@@ -28,6 +32,12 @@ pub fn router() -> Router<AppState> {
         .route("/purchases/new", get(new_purchase_page))
         .route("/purchases/{id}", get(purchase_page).post(correct_purchase))
         .route("/purchases/{id}/edit", get(correct_purchase_page))
+        .route(
+            "/purchases/{id}/lines/{line_id}/progress",
+            post(change_progress),
+        )
+        .route("/online-orders", post(record_online_order))
+        .route("/online-orders/new", get(new_online_order_page))
 }
 
 /// The form fields as the browser sent them, in the order of the page.
@@ -54,7 +64,8 @@ struct PurchasesPage {
 struct PurchaseRow {
     id: i32,
     purchased_on: String,
-    warehouse: String,
+    /// The warehouse, or the order number of an Online Order.
+    bought: String,
     membership: String,
     total: String,
 }
@@ -63,18 +74,22 @@ struct PurchaseRow {
 #[template(path = "purchase.html")]
 struct PurchasePage {
     signed_in_as: String,
+    error: Option<String>,
     id: i32,
     purchased_on: String,
-    warehouse: String,
+    /// Only a Warehouse Purchase has one.
+    warehouse: Option<String>,
+    /// Only an Online Order has one, and shipping, fees and progress.
+    order_number: Option<String>,
     membership: String,
     added_by: Option<String>,
     lines: Vec<LineRow>,
+    shipping: String,
+    fees: String,
     tax: String,
     total: String,
     documents: Vec<DocumentRow>,
     max_document_megabytes: usize,
-    /// Why a file could not be attached.
-    error: Option<String>,
 }
 
 struct DocumentRow {
@@ -98,6 +113,7 @@ fn readable_size(bytes: i64) -> String {
 }
 
 struct LineRow {
+    id: i32,
     item_number: String,
     product_id: i32,
     product_name: String,
@@ -106,6 +122,71 @@ struct LineRow {
     category: String,
     quantity: i32,
     price: String,
+    progress: Progress,
+    /// The progress in words, such as `1 Ordered, 2 Shipped`.
+    progress_in_words: String,
+}
+
+/// The progress as a person reads it. A line wholly at one stage needs no
+/// quantities.
+fn in_words(progress: &Progress, quantity: i32) -> String {
+    let stages = [
+        (progress.ordered, "Ordered"),
+        (progress.shipped, "Shipped"),
+        (progress.delivered, "Delivered"),
+        (progress.cancelled, "Cancelled"),
+    ];
+    let reached: Vec<_> = stages.iter().filter(|(part, _)| *part != 0).collect();
+    match reached.as_slice() {
+        [(part, stage)] if *part == quantity => (*stage).to_owned(),
+        _ => {
+            let parts: Vec<_> = reached
+                .iter()
+                .map(|(part, stage)| format!("{part} {stage}"))
+                .collect();
+            parts.join(", ")
+        }
+    }
+}
+
+/// Where a purchase was made: its warehouse, or its order number.
+pub(super) fn bought(warehouse: Option<String>, order_number: Option<String>) -> String {
+    match (warehouse, order_number) {
+        (Some(warehouse), _) => warehouse,
+        (None, Some(order_number)) => format!("Online Order {order_number}"),
+        (None, None) => String::new(),
+    }
+}
+
+/// The quantities a person typed to change a line's progress.
+#[derive(serde::Deserialize)]
+struct EnteredProgress {
+    #[serde(default)]
+    ordered: String,
+    #[serde(default)]
+    shipped: String,
+    #[serde(default)]
+    delivered: String,
+    #[serde(default)]
+    cancelled: String,
+}
+
+impl EnteredProgress {
+    /// Reads what was typed. An empty quantity is none.
+    fn progress(&self) -> Result<Progress, Error> {
+        let quantity = |entered: &str| match entered.trim() {
+            "" => Ok(0),
+            entered => entered
+                .parse()
+                .map_err(|_| Error::Invalid("Enter each quantity as a whole number.".to_owned())),
+        };
+        Ok(Progress {
+            ordered: quantity(&self.ordered)?,
+            shipped: quantity(&self.shipped)?,
+            delivered: quantity(&self.delivered)?,
+            cancelled: quantity(&self.cancelled)?,
+        })
+    }
 }
 
 #[derive(Template)]
@@ -113,6 +194,9 @@ struct LineRow {
 struct PurchaseFormPage {
     signed_in_as: String,
     error: Option<String>,
+    /// The purchase that already has the order number a person entered.
+    already_recorded: Option<i32>,
+    online: bool,
     heading: &'static str,
     button: &'static str,
     action: String,
@@ -131,8 +215,11 @@ struct MembershipChoice {
 struct Entered {
     purchased_on: String,
     warehouse: String,
+    order_number: String,
     membership_id: String,
     lines: Vec<EnteredLine>,
+    shipping: String,
+    fees: String,
     tax: String,
     total: String,
 }
@@ -162,6 +249,9 @@ impl Entered {
             match (name.as_str(), line) {
                 ("purchased_on", _) => entered.purchased_on = value,
                 ("warehouse", _) => entered.warehouse = value,
+                ("order_number", _) => entered.order_number = value,
+                ("shipping", _) => entered.shipping = value,
+                ("fees", _) => entered.fees = value,
                 ("membership_id", _) => entered.membership_id = value,
                 ("tax", _) => entered.tax = value,
                 ("total", _) => entered.total = value,
@@ -183,7 +273,10 @@ impl Entered {
     fn from_purchase(purchase: &Purchase) -> Self {
         Self {
             purchased_on: purchase.purchased_on.clone(),
-            warehouse: purchase.warehouse.clone(),
+            warehouse: purchase.warehouse.clone().unwrap_or_default(),
+            order_number: String::new(),
+            shipping: String::new(),
+            fees: String::new(),
             membership_id: purchase.membership.id.to_string(),
             lines: purchase
                 .lines
@@ -210,11 +303,44 @@ impl Entered {
     /// Reads what was typed. Empty lines are left out, which also removes a
     /// recorded line that a person emptied.
     fn details(&self) -> Result<WarehousePurchaseDetails, Error> {
-        let invalid = |message: String| Error::Invalid(message);
-        let membership_id = self
-            .membership_id
+        Ok(WarehousePurchaseDetails {
+            purchased_on: self.purchased_on.clone(),
+            warehouse: self.warehouse.clone(),
+            membership_id: self.membership()?,
+            lines: self.line_details()?,
+            tax_cents: optional_amount(&self.tax, "tax", "2.05")?,
+            total_cents: self.total_cents()?,
+        })
+    }
+
+    /// Reads what was typed about an Online Order.
+    fn online_order_details(&self) -> Result<OnlineOrderDetails, Error> {
+        Ok(OnlineOrderDetails {
+            order_number: self.order_number.clone(),
+            purchased_on: self.purchased_on.clone(),
+            membership_id: self.membership()?,
+            lines: self.line_details()?,
+            shipping_cents: optional_amount(&self.shipping, "shipping", "5.99")?,
+            fees_cents: optional_amount(&self.fees, "fees", "2.50")?,
+            tax_cents: optional_amount(&self.tax, "tax", "2.05")?,
+            total_cents: self.total_cents()?,
+        })
+    }
+
+    fn membership(&self) -> Result<i32, Error> {
+        self.membership_id
             .parse()
-            .map_err(|_| invalid("Choose one of the household's memberships.".to_owned()))?;
+            .map_err(|_| Error::Invalid("Choose one of the household's memberships.".to_owned()))
+    }
+
+    fn total_cents(&self) -> Result<i64, Error> {
+        money::cents(&self.total).ok_or_else(|| {
+            Error::Invalid("Enter the total in dollars and cents, like 56.02.".to_owned())
+        })
+    }
+
+    fn line_details(&self) -> Result<Vec<PurchaseLineDetails>, Error> {
+        let invalid = |message: String| Error::Invalid(message);
         let mut lines = Vec::new();
         for line in self.lines.iter().filter(|line| !line.is_empty()) {
             let item_number = line.item_number.trim();
@@ -245,29 +371,26 @@ impl Entered {
                 price_cents,
             });
         }
-        let tax_cents = match self.tax.trim() {
-            "" => 0,
-            tax => money::cents(tax).ok_or_else(|| {
-                invalid("Enter the tax in dollars and cents, like 2.05.".to_owned())
-            })?,
-        };
-        let total_cents = money::cents(&self.total).ok_or_else(|| {
-            invalid("Enter the total in dollars and cents, like 56.02.".to_owned())
-        })?;
-        Ok(WarehousePurchaseDetails {
-            purchased_on: self.purchased_on.clone(),
-            warehouse: self.warehouse.clone(),
-            membership_id,
-            lines,
-            tax_cents,
-            total_cents,
-        })
+        Ok(lines)
+    }
+}
+
+/// The cents in an amount that may be left empty, which is none.
+fn optional_amount(entered: &str, amount: &str, example: &str) -> Result<i64, Error> {
+    match entered.trim() {
+        "" => Ok(0),
+        entered => money::cents(entered).ok_or_else(|| {
+            Error::Invalid(format!(
+                "Enter the {amount} in dollars and cents, like {example}."
+            ))
+        }),
     }
 }
 
 /// Which purchase a form is for.
 enum FormFor {
     NewPurchase,
+    NewOnlineOrder,
     Correction(i32),
 }
 
@@ -276,7 +399,7 @@ async fn purchase_form(
     signed_in_as: String,
     form_for: &FormFor,
     entered: Entered,
-    error: Option<String>,
+    error: Option<Error>,
 ) -> Result<Response, WebError> {
     let memberships = corg.memberships().await?;
     let memberships = memberships
@@ -293,19 +416,33 @@ async fn purchase_form(
             "Record purchase",
             "/purchases".to_owned(),
         ),
+        FormFor::NewOnlineOrder => (
+            "Record an Online Order",
+            "Record order",
+            "/online-orders".to_owned(),
+        ),
         FormFor::Correction(id) => (
             "Correct a Warehouse Purchase",
             "Save corrections",
             format!("/purchases/{id}"),
         ),
     };
-    let status = match error {
-        Some(_) => StatusCode::UNPROCESSABLE_ENTITY,
-        None => StatusCode::OK,
+    let already_recorded = match error {
+        Some(Error::OrderAlreadyRecorded { purchase_id, .. }) => Some(purchase_id),
+        _ => None,
+    };
+    let (status, error) = match &error {
+        Some(error) => {
+            let (status, message) = crate::http::describe(error);
+            (status, Some(message))
+        }
+        None => (StatusCode::OK, None),
     };
     let template = PurchaseFormPage {
         signed_in_as,
         error,
+        already_recorded,
+        online: matches!(form_for, FormFor::NewOnlineOrder),
         heading,
         button,
         action,
@@ -330,18 +467,27 @@ async fn save_purchase(
         let entered = entered.with_empty_lines();
         return purchase_form(corg, signed_in_as, &form_for, entered, None).await;
     }
-    let saved = match (entered.details(), &form_for) {
-        (Err(error), _) => Err(error),
-        (Ok(details), FormFor::NewPurchase) => {
-            corg.record_warehouse_purchase(&session.person, details)
-                .await
-        }
-        (Ok(details), FormFor::Correction(id)) => corg.correct_purchase(*id, details).await,
+    let saved = match &form_for {
+        FormFor::NewPurchase => match entered.details() {
+            Ok(details) => {
+                corg.record_warehouse_purchase(&session.person, details)
+                    .await
+            }
+            Err(error) => Err(error),
+        },
+        FormFor::NewOnlineOrder => match entered.online_order_details() {
+            Ok(details) => corg.record_online_order(&session.person, details).await,
+            Err(error) => Err(error),
+        },
+        FormFor::Correction(id) => match entered.details() {
+            Ok(details) => corg.correct_purchase(*id, details).await,
+            Err(error) => Err(error),
+        },
     };
     match saved {
         Ok(purchase) => Ok(Redirect::to(&format!("/purchases/{}", purchase.id)).into_response()),
-        Err(Error::Invalid(message)) => {
-            purchase_form(corg, signed_in_as, &form_for, entered, Some(message)).await
+        Err(error @ (Error::Invalid(_) | Error::OrderAlreadyRecorded { .. })) => {
+            purchase_form(corg, signed_in_as, &form_for, entered, Some(error)).await
         }
         Err(error) => Err(error.into()),
     }
@@ -408,7 +554,7 @@ async fn purchases_page(
         .map(|purchase| PurchaseRow {
             id: purchase.id,
             purchased_on: purchase.purchased_on,
-            warehouse: purchase.warehouse,
+            bought: bought(purchase.warehouse, purchase.order_number),
             membership: purchase.membership.name,
             total: money::dollars(purchase.total_cents),
         })
@@ -437,6 +583,23 @@ async fn record_purchase(
     save_purchase(&corg, session, FormFor::NewPurchase, fields).await
 }
 
+async fn new_online_order_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Response, WebError> {
+    let entered = Entered::default().with_empty_lines();
+    let name = session.person.name;
+    purchase_form(&corg, name, &FormFor::NewOnlineOrder, entered, None).await
+}
+
+async fn record_online_order(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Form(fields): Form<Fields>,
+) -> Result<Response, WebError> {
+    save_purchase(&corg, session, FormFor::NewOnlineOrder, fields).await
+}
+
 async fn purchase_page(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
@@ -445,8 +608,8 @@ async fn purchase_page(
     show_purchase(&corg, session.person.name, id, StatusCode::OK, None).await
 }
 
-/// The page of a purchase, with why a file could not be attached to it when
-/// that is what just happened.
+/// The page of a purchase, with what was wrong with a change to it or with a
+/// file sent to attach to it.
 pub(super) async fn show_purchase(
     corg: &Corg,
     signed_in_as: String,
@@ -472,34 +635,63 @@ pub(super) async fn show_purchase(
     let lines = purchase
         .lines
         .into_iter()
-        .map(|line| LineRow {
-            item_number: line.product.item_number,
-            product_id: line.product.id,
-            product_name: line.product.name,
-            is_service: line.product.is_service,
-            category: line
-                .product
-                .category
-                .map_or_else(String::new, |category| category.name),
-            quantity: line.quantity,
-            price: money::dollars(line.price_cents),
+        .map(|line| {
+            let progress = line.progress.unwrap_or_default();
+            LineRow {
+                id: line.id,
+                item_number: line.product.item_number,
+                product_id: line.product.id,
+                product_name: line.product.name,
+                is_service: line.product.is_service,
+                category: line
+                    .product
+                    .category
+                    .map_or_else(String::new, |category| category.name),
+                quantity: line.quantity,
+                price: money::dollars(line.price_cents),
+                progress_in_words: in_words(&progress, line.quantity),
+                progress,
+            }
         })
         .collect();
     let template = PurchasePage {
         signed_in_as,
+        error,
         id: purchase.id,
         purchased_on: purchase.purchased_on,
         warehouse: purchase.warehouse,
+        order_number: purchase.order_number,
         membership: purchase.membership.name,
         added_by: purchase.added_by,
         lines,
+        shipping: money::dollars(purchase.shipping_cents.unwrap_or_default()),
+        fees: money::dollars(purchase.fees_cents.unwrap_or_default()),
         tax: money::dollars(purchase.tax_cents),
         total: money::dollars(purchase.total_cents),
         documents,
         max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
-        error,
     };
     Ok(page(status, template))
+}
+
+async fn change_progress(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path((id, line_id)): Path<(i32, i32)>,
+    Form(entered): Form<EnteredProgress>,
+) -> Result<Response, WebError> {
+    let changed = match entered.progress() {
+        Ok(progress) => corg.change_progress(id, line_id, progress).await,
+        Err(error) => Err(error),
+    };
+    match changed {
+        Ok(_) => Ok(Redirect::to(&format!("/purchases/{id}")).into_response()),
+        Err(Error::Invalid(message)) => {
+            let status = StatusCode::UNPROCESSABLE_ENTITY;
+            show_purchase(&corg, session.person.name, id, status, Some(message)).await
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 async fn correct_purchase_page(
@@ -508,6 +700,9 @@ async fn correct_purchase_page(
     Path(id): Path<i32>,
 ) -> Result<Response, WebError> {
     let purchase = corg.purchase(id).await?;
+    if purchase.kind != Kind::Warehouse {
+        return Err(only_a_warehouse_purchase_is_corrected().into());
+    }
     let entered = Entered::from_purchase(&purchase).with_empty_lines();
     let name = session.person.name;
     purchase_form(&corg, name, &FormFor::Correction(id), entered, None).await

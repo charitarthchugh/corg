@@ -1,17 +1,62 @@
 {% extends "base.html" %}
-{% block title %}Warehouse Purchase of {{ purchased_on }}{% endblock %}
+{% block title %}{% if let Some(order_number) = order_number %}Online Order {{ order_number }}{% else %}Warehouse Purchase of {{ purchased_on }}{% endif %}{% endblock %}
 {% block body %}
 {% include "header.html" %}
 <main>
-  <h1>Warehouse Purchase</h1>
+  <h1>{% if order_number.is_some() %}Online Order{% else %}Warehouse Purchase{% endif %}</h1>
+  {% include "error.html" %}
   <dl>
+    {% if let Some(order_number) = order_number %}
+    <dt>Order number</dt><dd>{{ order_number }}</dd>
+    {% endif %}
     <dt>Date</dt><dd>{{ purchased_on }}</dd>
+    {% if let Some(warehouse) = warehouse %}
     <dt>Warehouse</dt><dd>{{ warehouse }}</dd>
+    {% endif %}
     <dt>Membership</dt><dd>{{ membership }}</dd>
     {% if let Some(added_by) = added_by %}
     <dt>Added by</dt><dd>{{ added_by }}</dd>
     {% endif %}
   </dl>
+  {% if order_number.is_some() %}
+  <table>
+    <thead>
+      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th>Progress</th><th class="money">Price</th></tr>
+    </thead>
+    <tbody>
+      {% for line in lines %}
+      <tr>
+        <td>{{ line.item_number }}</td>
+        <td><a href="/products/{{ line.product_id }}">{{ line.product_name }}</a>{% if line.is_service %} <span class="service">Service</span>{% endif %}</td>
+        <td>{{ line.category }}</td>
+        <td>{{ line.quantity }}</td>
+        <td>{{ line.progress_in_words }}</td>
+        <td class="money">${{ line.price }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><th colspan="5">Shipping</th><td class="money">${{ shipping }}</td></tr>
+      <tr><th colspan="5">Fees</th><td class="money">${{ fees }}</td></tr>
+      <tr><th colspan="5">Tax</th><td class="money">${{ tax }}</td></tr>
+      <tr><th colspan="5">Total</th><td class="money">${{ total }}</td></tr>
+    </tfoot>
+  </table>
+  <h2>Progress</h2>
+  <p>Say how much of each line's quantity is Ordered, Shipped, Delivered and Cancelled. For a split shipment, divide the quantity between them.</p>
+  {% for line in lines %}
+  <form class="progress" method="post" action="/purchases/{{ id }}/lines/{{ line.id }}/progress">
+    <fieldset>
+      <legend>{{ line.product_name }}, quantity {{ line.quantity }}</legend>
+      <label>Ordered <input name="ordered" type="number" min="0" max="{{ line.quantity }}" value="{{ line.progress.ordered }}"></label>
+      <label>Shipped <input name="shipped" type="number" min="0" max="{{ line.quantity }}" value="{{ line.progress.shipped }}"></label>
+      <label>Delivered <input name="delivered" type="number" min="0" max="{{ line.quantity }}" value="{{ line.progress.delivered }}"></label>
+      <label>Cancelled <input name="cancelled" type="number" min="0" max="{{ line.quantity }}" value="{{ line.progress.cancelled }}"></label>
+      <button>Save progress</button>
+    </fieldset>
+  </form>
+  {% endfor %}
+  {% else %}
   <table>
     <thead>
       <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th class="money">Price</th></tr>
@@ -33,8 +78,8 @@
     </tfoot>
   </table>
   <p><a href="/purchases/{{ id }}/edit">Correct this purchase</a></p>
+  {% endif %}
   <h2>Documents</h2>
-  {% include "error.html" %}
   {% if documents.is_empty() %}
   <p>No document is attached to this purchase.</p>
   {% else %}

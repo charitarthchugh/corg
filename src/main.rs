@@ -1,6 +1,12 @@
 use std::{error::Error, sync::Arc};
 
-use corg::{app::Corg, clock::SystemClock, config::Config, db, http};
+use corg::{
+    app::Corg,
+    clock::SystemClock,
+    config::Config,
+    db, http,
+    photo_models::{HttpSource, ModelSet, PhotoModels},
+};
 use tokio::{
     net::TcpListener,
     signal::unix::{SignalKind, signal},
@@ -15,7 +21,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let config = Config::from_env()?;
     let db = db::connect(&config.database_url).await?;
-    let corg = Corg::new(db, Arc::new(SystemClock), &config.documents_dir);
+    let photo_models = PhotoModels::open(
+        &config.data_dir,
+        ModelSet::pp_ocrv6_small(),
+        Arc::new(HttpSource::new()?),
+    )?;
+    let documents = config.data_dir.join("documents");
+    let corg = Corg::new(db, Arc::new(SystemClock), photo_models, &documents);
     let router = http::router(corg, config.secure_cookies);
 
     // Docker stops a container with SIGTERM.
