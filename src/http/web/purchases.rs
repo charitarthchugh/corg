@@ -68,6 +68,8 @@ struct PurchasePage {
     membership: String,
     added_by: Option<String>,
     lines: Vec<LineRow>,
+    /// Empty for a purchase without an order-wide discount.
+    order_discount: String,
     tax: String,
     total: String,
 }
@@ -81,6 +83,9 @@ struct LineRow {
     category: String,
     quantity: i32,
     price: String,
+    /// Empty for a line without a discount.
+    discount: String,
+    price_paid: String,
 }
 
 #[derive(Template)]
@@ -108,6 +113,7 @@ struct Entered {
     warehouse: String,
     membership_id: String,
     lines: Vec<EnteredLine>,
+    order_discount: String,
     tax: String,
     total: String,
 }
@@ -119,6 +125,15 @@ struct EnteredLine {
     product_name: String,
     quantity: String,
     price: String,
+    discount: String,
+}
+
+/// A discount as a form or page holds it: nothing when there is none.
+fn discount(cents: i64) -> String {
+    match cents {
+        0 => String::new(),
+        cents => money::dollars(cents),
+    }
 }
 
 impl EnteredLine {
@@ -138,6 +153,7 @@ impl Entered {
                 ("purchased_on", _) => entered.purchased_on = value,
                 ("warehouse", _) => entered.warehouse = value,
                 ("membership_id", _) => entered.membership_id = value,
+                ("order_discount", _) => entered.order_discount = value,
                 ("tax", _) => entered.tax = value,
                 ("total", _) => entered.total = value,
                 // Each line of the form starts with its id.
@@ -149,6 +165,7 @@ impl Entered {
                 ("product_name", Some(line)) => line.product_name = value,
                 ("quantity", Some(line)) => line.quantity = value,
                 ("price", Some(line)) => line.price = value,
+                ("discount", Some(line)) => line.discount = value,
                 _ => {}
             }
         }
@@ -169,8 +186,10 @@ impl Entered {
                     product_name: line.product.name.clone(),
                     quantity: line.quantity.to_string(),
                     price: money::dollars(line.price_cents),
+                    discount: discount(line.discount_cents),
                 })
                 .collect(),
+            order_discount: discount(purchase.order_discount_cents),
             tax: money::dollars(purchase.tax_cents),
             total: money::dollars(purchase.total_cents),
         }
@@ -212,14 +231,31 @@ impl Entered {
                     "Enter the price of item {item_number} in dollars and cents, like 12.99."
                 ))
             })?;
+            let discount_cents = match line.discount.trim() {
+                "" => 0,
+                discount => money::cents(discount).ok_or_else(|| {
+                    invalid(format!(
+                        "Enter the discount on item {item_number} in dollars and cents, like 4.00."
+                    ))
+                })?,
+            };
             lines.push(PurchaseLineDetails {
                 id,
                 item_number: item_number.to_owned(),
                 name: line.product_name.clone(),
                 quantity,
                 price_cents,
+                discount_cents,
             });
         }
+        let order_discount_cents = match self.order_discount.trim() {
+            "" => 0,
+            discount => money::cents(discount).ok_or_else(|| {
+                invalid(
+                    "Enter the order-wide discount in dollars and cents, like 10.00.".to_owned(),
+                )
+            })?,
+        };
         let tax_cents = match self.tax.trim() {
             "" => 0,
             tax => money::cents(tax).ok_or_else(|| {
@@ -234,6 +270,7 @@ impl Entered {
             warehouse: self.warehouse.clone(),
             membership_id,
             lines,
+            order_discount_cents,
             tax_cents,
             total_cents,
         })
@@ -432,6 +469,8 @@ async fn purchase_page(
                 .map_or_else(String::new, |category| category.name),
             quantity: line.quantity,
             price: money::dollars(line.price_cents),
+            discount: discount(line.discount_cents),
+            price_paid: money::dollars(line.price_paid_cents),
         })
         .collect();
     let template = PurchasePage {
@@ -442,6 +481,7 @@ async fn purchase_page(
         membership: purchase.membership.name,
         added_by: purchase.added_by,
         lines,
+        order_discount: discount(purchase.order_discount_cents),
         tax: money::dollars(purchase.tax_cents),
         total: money::dollars(purchase.total_cents),
     };

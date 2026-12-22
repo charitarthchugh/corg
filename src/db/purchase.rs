@@ -10,6 +10,8 @@ pub struct Model {
     pub purchased_on: Date,
     pub warehouse: String,
     pub membership_id: i32,
+    /// The discount on the purchase as a whole, shared between its lines.
+    pub order_discount_cents: i64,
     pub tax_cents: i64,
     pub total_cents: i64,
     /// Empty once the person who added the purchase has lost access.

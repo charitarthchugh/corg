@@ -35,16 +35,20 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
         ("product_name", "Olive Oil 2 L"),
         ("quantity", "2"),
         ("price", "33.98"),
+        ("discount", "4.00"),
         ("line_id", ""),
         ("item_number", ""),
         ("product_name", ""),
         ("quantity", ""),
         ("price", ""),
+        ("discount", ""),
         ("line_id", ""),
         ("item_number", "7654321"),
         ("product_name", "Paper Towels"),
         ("quantity", ""),
         ("price", "$1,019.9"),
+        ("discount", ""),
+        ("order_discount", "10"),
         ("tax", "2.05"),
         ("total", "1055.93"),
     ];
@@ -68,6 +72,23 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
         ["Olive Oil 2 L", "", "Paper Towels"]
     );
 
+    // A discount larger than its line is refused too, by the same rule as in the API.
+    let refused = refused
+        .submit(
+            &owner,
+            "/purchases",
+            &[&fields[..8], &[("discount", "33.99")], &fields[9..]].concat(),
+        )
+        .await;
+    assert_eq!(refused.status, 422);
+    assert!(
+        refused
+            .text()
+            .contains("The discount on item 1234567 cannot be more than its price of $33.98.")
+    );
+    assert_eq!(refused.values("input[name=discount]")[0], "33.99");
+    assert_eq!(refused.values("input[name=order_discount]"), ["10"]);
+
     let purchase = refused.submit(&owner, "/purchases", &fields).await;
     assert_eq!(purchase.status, 200);
     assert!(
@@ -77,17 +98,26 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
     );
     assert_eq!(
         purchase.texts("tbody tr"),
+        // The lines cost 29.98 and 1019.90 after their own discounts, so
+        // their shares of the 10.00 are 0.2856 and 9.7144: 0.29 and 9.71.
         [
-            "1234567 Olive Oil 2 L 2 $33.98",
-            "7654321 Paper Towels 1 $1019.90",
+            "1234567 Olive Oil 2 L 2 $33.98 $4.00 $29.69",
+            "7654321 Paper Towels 1 $1019.90 $1010.19",
         ]
     );
     let text = purchase.text();
     for shown in ["2026-01-15", "Seattle", "Gold Star"] {
         assert!(text.contains(shown), "{shown} is missing from {text}");
     }
-    assert_eq!(purchase.texts("tfoot th"), ["Tax", "Total"]);
-    assert_eq!(purchase.texts("tfoot td"), ["$2.05", "$1055.93"]);
+    assert_eq!(
+        purchase.texts("thead th")[4..],
+        ["Price", "Discount", "Price Paid"]
+    );
+    assert_eq!(
+        purchase.texts("tfoot th"),
+        ["Order-wide discount", "Tax", "Total"]
+    );
+    assert_eq!(purchase.texts("tfoot td"), ["$10.00", "$2.05", "$1055.93"]);
 
     let list = Page::open(&owner, "/purchases").await;
     assert_eq!(
@@ -98,6 +128,8 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
 
     let form = Page::open(&owner, &format!("{}/edit", purchase.path)).await;
     assert_eq!(form.values("input[name=price]")[..2], ["33.98", "1019.90"]);
+    assert_eq!(form.values("input[name=discount]")[..2], ["4.00", ""]);
+    assert_eq!(form.values("input[name=order_discount]"), ["10.00"]);
     assert_eq!(form.values("input[name=total]"), ["1055.93"]);
     let lines = form.values("input[name=line_id]");
     // Emptying a line removes it.
@@ -110,11 +142,14 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
         ("product_name", "Olive Oil 2 L"),
         ("quantity", "2"),
         ("price", "30.00"),
+        ("discount", ""),
         ("line_id", lines[1].as_str()),
         ("item_number", ""),
         ("product_name", ""),
         ("quantity", ""),
         ("price", ""),
+        ("discount", ""),
+        ("order_discount", ""),
         ("tax", "2.05"),
         ("total", "32.05"),
     ];
@@ -122,8 +157,9 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
     assert_eq!((corrected.status, &corrected.path), (200, &purchase.path));
     assert_eq!(
         corrected.texts("tbody tr"),
-        ["1234567 Olive Oil 2 L 2 $30.00"]
+        ["1234567 Olive Oil 2 L 2 $30.00 $30.00"]
     );
+    assert_eq!(corrected.texts("tfoot th"), ["Tax", "Total"]);
     assert_eq!(corrected.texts("tfoot td"), ["$2.05", "$32.05"]);
 
     let product = Page::open(&owner, &corrected.links("tbody a")[0]).await;
@@ -162,7 +198,7 @@ async fn a_product_can_be_renamed_categorised_and_marked_as_a_service() {
 
     let purchase_path = format!("/purchases/{}", purchase["id"]);
     let page = Page::open(&owner, &purchase_path).await;
-    assert_eq!(page.texts("tbody tr"), ["9000001 REG GAS 1 $42.10"]);
+    assert_eq!(page.texts("tbody tr"), ["9000001 REG GAS 1 $42.10 $42.10"]);
     let product_path = page.links("tbody a")[0].clone();
     let page = Page::open(&owner, &product_path).await;
     assert_eq!(page.values("input[name=name]"), ["REG GAS"]);
@@ -205,7 +241,7 @@ async fn a_product_can_be_renamed_categorised_and_marked_as_a_service() {
     let page = Page::open(&owner, &purchase_path).await;
     assert_eq!(
         page.texts("tbody tr"),
-        ["9000001 Regular Gas Service Fuel 1 $42.10"]
+        ["9000001 Regular Gas Service Fuel 1 $42.10 $42.10"]
     );
 
     // Leaving the box unticked and choosing no category undoes both.
@@ -213,7 +249,10 @@ async fn a_product_can_be_renamed_categorised_and_marked_as_a_service() {
     let fields = [("name", "Regular Gas"), ("category_id", "")];
     page.submit(&owner, &product_path, &fields).await;
     let page = Page::open(&owner, &purchase_path).await;
-    assert_eq!(page.texts("tbody tr"), ["9000001 Regular Gas 1 $42.10"]);
+    assert_eq!(
+        page.texts("tbody tr"),
+        ["9000001 Regular Gas 1 $42.10 $42.10"]
+    );
 }
 
 #[tokio::test]

@@ -6,6 +6,8 @@ Corg is at an early stage. So far you can set up an installation, sign in and si
 
 Everyone in the household can record its Costco memberships, and record a Warehouse Purchase by hand with its purchase lines, tax and total. They can all browse the purchases, newest first, open one and correct it, and a purchase stays when the person who added it is removed. Purchase lines with the same Costco item number share one product, and the product's page shows every purchase line for it.
 
+A purchase line can have a discount, and a purchase can have an order-wide discount. Corg shows each line's Price Paid: what it cost after its own discount and its share of the order-wide discount, before tax. The order-wide discount is shared in proportion to what each line cost after its own discount. Each share is rounded down to a whole cent, and the cents left over go one each to the lines that lost the largest fraction of a cent, the earlier line first when two lost the same, so the shares always add up to the discount exactly. A discount larger than what it applies to is refused.
+
 On a product's page, anyone in the household can correct its name, which keeps the text printed on the receipt beside it, give it one category, and mark it as a service, such as fuel, a car wash or a membership fee. Each change applies to every purchase line for the product. Categories are added and renamed under Categories.
 
 ## Run it with Docker
