@@ -1,5 +1,6 @@
 mod memberships;
 mod people;
+mod photo_models;
 mod price_paid;
 mod products;
 mod purchases;
