@@ -8,8 +8,9 @@ use super::{
     documents::{EvidenceOf, MAX_DOCUMENT_BYTES},
     online_orders::Progress,
     purchases::{
-        Purchase, PurchaseLineDetails, PurchaseSummary, check_lines, check_order_discount, invalid,
-        load_purchase, new_line, product_for, product_numbered, require_membership,
+        Purchase, PurchaseLineDetails, PurchaseSummary, check_lines, check_order_discount,
+        described, invalid, load_purchase, new_line, product_for, product_numbered,
+        require_membership,
     },
     returns::{Return, ReturnSummary, load_return},
 };
@@ -56,6 +57,9 @@ pub enum Outcome {
     Imported,
     /// The purchase was recorded before. Nothing was changed.
     AlreadyImported,
+    /// The document was imported before and its purchase or return is in
+    /// Trash, where it can be restored. Nothing was changed.
+    InTrash,
     /// The Online Order was recorded before. Its progress has moved on.
     Updated,
 }
@@ -251,6 +255,8 @@ impl Corg {
             return Err(Error::DocumentTooLarge);
         }
         let read = tokio::task::spawn_blocking(move || import::read(contents)).await??;
+        // What was permanently removed is new to Corg again.
+        self.remove_expired_from_trash().await?;
         let original = read.original;
         match read.document {
             Document::WarehouseReceipt(receipt) => match receipt.receipt_of {
@@ -567,6 +573,16 @@ impl Corg {
         order: &OnlineOrder,
         original: Original,
     ) -> Result<Import, Error> {
+        // An order in Trash is not moved on: the person decides whether to
+        // restore it.
+        if recorded.deleted_at.is_some() {
+            return Ok(Import {
+                outcome: Outcome::InTrash,
+                imported: Imported::Purchase(Box::new(described(&self.db, recorded).await?)),
+                changed: Vec::new(),
+                left_alone: Vec::new(),
+            });
+        }
         let transaction = self.db.begin().await?;
         let mut lines: Vec<Option<purchase_line::Model>> = purchase_line::Entity::find()
             .filter(purchase_line::Column::PurchaseId.eq(recorded.id))
@@ -704,6 +720,7 @@ impl Corg {
     /// lines can be matched from now on.
     pub async fn approve_return(&self, id: i32) -> Result<Return, Error> {
         let a_return = returns::Entity::find_by_id(id)
+            .filter(returns::Column::DeletedAt.is_null())
             .one(&self.db)
             .await?
             .ok_or(Error::NotFound("return"))?;
@@ -720,6 +737,7 @@ impl Corg {
     /// from now on.
     pub async fn approve_purchase(&self, id: i32) -> Result<Purchase, Error> {
         let purchase = purchase::Entity::find_by_id(id)
+            .filter(purchase::Column::DeletedAt.is_null())
             .one(&self.db)
             .await?
             .ok_or(Error::NotFound("purchase"))?;
@@ -740,8 +758,11 @@ impl Corg {
             .await?;
         Ok(match purchase {
             Some(purchase) => Some(Import {
-                outcome: Outcome::AlreadyImported,
-                imported: Imported::Purchase(Box::new(load_purchase(&self.db, purchase.id).await?)),
+                outcome: match purchase.deleted_at {
+                    Some(_) => Outcome::InTrash,
+                    None => Outcome::AlreadyImported,
+                },
+                imported: Imported::Purchase(Box::new(described(&self.db, purchase).await?)),
                 changed: Vec::new(),
                 left_alone: Vec::new(),
             }),
@@ -757,8 +778,13 @@ impl Corg {
             .await?;
         Ok(match a_return {
             Some(a_return) => Some(Import {
-                outcome: Outcome::AlreadyImported,
-                imported: Imported::Return(Box::new(load_return(&self.db, a_return.id).await?)),
+                outcome: match a_return.deleted_at {
+                    Some(_) => Outcome::InTrash,
+                    None => Outcome::AlreadyImported,
+                },
+                imported: Imported::Return(Box::new(
+                    super::returns::described(&self.db, a_return).await?,
+                )),
                 changed: Vec::new(),
                 left_alone: Vec::new(),
             }),

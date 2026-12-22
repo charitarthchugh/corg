@@ -354,6 +354,17 @@ describe('saving captures to Corg', () => {
     assert.equal(saved.link, `${address}/purchases/new`);
   });
 
+  test('what is in Trash is not saved again: it says to restore it', async () => {
+    const saved = await saveSample('warehouse_receipt_discounts.html');
+    assert.equal(saved.status, 'saved', saved.message);
+    await api('DELETE', `/api${new URL(saved.link).pathname}`);
+
+    const again = await saveSample('warehouse_receipt_discounts.html');
+    assert.equal(again.status, 'failed');
+    assert.match(again.message, /Trash/);
+    assert.equal(again.link, `${address}/trash`);
+  });
+
   test('once access is revoked in Corg, saving fails and says why', async () => {
     await api('DELETE', `/api/extension-connections/${connectionId}`);
     const saved = await saveSample('warehouse_receipt_discounts.html');

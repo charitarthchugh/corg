@@ -13,7 +13,7 @@ use super::{
     purchases::{PurchaseOfLine, invalid, product_numbered, require_membership, warehouse_of},
 };
 use crate::db::{
-    membership, person, product,
+    match_before_trash, membership, person, product,
     purchase::{self, Kind},
     purchase_line, return_line, returns,
 };
@@ -195,12 +195,12 @@ impl Corg {
     }
 
     /// The returns, newest first: all of them, or only those that Need
-    /// Review.
+    /// Review. One that is in Trash is left out.
     pub(super) async fn return_summaries(
         &self,
         only_needing_review: bool,
     ) -> Result<Vec<ReturnSummary>, Error> {
-        let mut returns = returns::Entity::find();
+        let mut returns = returns::Entity::find().filter(returns::Column::DeletedAt.is_null());
         if only_needing_review {
             returns = returns.filter(returns::Column::NeedsReview.eq(true));
         }
@@ -276,9 +276,11 @@ impl Corg {
             .await?
             .ok_or(Error::NotFound("purchase line"))?;
         let purchase = purchase::Entity::find_by_id(purchase_line.purchase_id)
+            // Nothing in Trash can be returned.
+            .filter(purchase::Column::DeletedAt.is_null())
             .one(&transaction)
             .await?
-            .ok_or(Error::NotFound("purchase"))?;
+            .ok_or(Error::NotFound("purchase line"))?;
         let product = product::Entity::find_by_id(purchase_line.product_id)
             .one(&transaction)
             .await?
@@ -318,6 +320,12 @@ impl Corg {
         line.matched_by_person_id = Set(Some(confirmed_by.id));
         line.matched_at = Set(Some(self.clock.now()));
         line.update(&transaction).await?;
+        // A person has now decided where the goods came from, so a match
+        // remembered from before Trash is not brought back.
+        match_before_trash::Entity::delete_many()
+            .filter(match_before_trash::Column::ReturnLineId.eq(line_id))
+            .exec(&transaction)
+            .await?;
         let matched = load_return(&transaction, return_id).await?;
         transaction.commit().await?;
         self.with_suggested_matches(matched).await
@@ -375,6 +383,8 @@ impl Corg {
             .await?;
         let returns = returns::Entity::find()
             .filter(returns::Column::Id.is_in(lines.iter().map(|line| line.return_id)))
+            // The lines of a return in Trash wait for nobody.
+            .filter(returns::Column::DeletedAt.is_null())
             .all(&self.db)
             .await?;
         let returns: HashMap<i32, ReturnSummary> = summaries(&self.db, returns)
@@ -448,8 +458,8 @@ fn suggested_match(
     candidates.next().cloned()
 }
 
-/// Returns as the lists show them, in no particular order.
-async fn summaries(
+/// Returns as the lists show them, in the order given.
+pub(super) async fn summaries(
     db: &impl ConnectionTrait,
     returns: Vec<returns::Model>,
 ) -> Result<Vec<ReturnSummary>, Error> {
@@ -474,11 +484,24 @@ async fn summaries(
         .collect())
 }
 
+/// A return with its lines. One that is in Trash is not found, so nothing
+/// that ends by loading the return can change it there.
 pub(super) async fn load_return(db: &impl ConnectionTrait, id: i32) -> Result<Return, Error> {
     let a_return = returns::Entity::find_by_id(id)
+        .filter(returns::Column::DeletedAt.is_null())
         .one(db)
         .await?
         .ok_or(Error::NotFound("return"))?;
+    described(db, a_return).await
+}
+
+/// A return with its lines, wherever it is: Trash describes what it holds
+/// with this.
+pub(super) async fn described(
+    db: &impl ConnectionTrait,
+    a_return: returns::Model,
+) -> Result<Return, Error> {
+    let id = a_return.id;
     let membership = membership::Entity::find_by_id(a_return.membership_id)
         .one(db)
         .await?

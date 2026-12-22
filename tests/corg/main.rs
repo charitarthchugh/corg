@@ -23,4 +23,6 @@ mod setup;
 mod sign_in;
 mod suggested_matches;
 mod support;
+mod trash;
+mod trash_web;
 mod web;

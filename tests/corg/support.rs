@@ -57,6 +57,8 @@ impl Installation {
             PhotoModels::open(data.path(), test_model_set(), model_source.clone()).unwrap();
         let documents = data.path().join("documents");
         let corg = Corg::new(db, clock.clone(), photo_models, &documents);
+        // As when Corg starts.
+        corg.remove_expired_from_trash().await.unwrap();
         let router = http::router(corg, false);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());

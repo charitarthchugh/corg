@@ -80,6 +80,8 @@ impl Corg {
                 return invalid(format!("The {amount} cannot be less than zero."));
             }
         }
+        // The number of an order that was permanently removed is free again.
+        self.remove_expired_from_trash().await?;
         let transaction = self.db.begin().await?;
         require_membership(&transaction, details.membership_id).await?;
         let purchase = purchase::ActiveModel {
@@ -117,6 +119,12 @@ impl Corg {
             .one(&transaction)
             .await?
             .ok_or_else(|| DbErr::RecordNotFound(format!("order {order_number}")))?;
+        if !added && purchase.deleted_at.is_some() {
+            return Err(Error::OrderInTrash {
+                order_number,
+                purchase_id: purchase.id,
+            });
+        }
         if !added {
             return Err(Error::OrderAlreadyRecorded {
                 order_number,

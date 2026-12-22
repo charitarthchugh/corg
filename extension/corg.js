@@ -112,6 +112,10 @@ export async function save(connection, captured, membershipId) {
   const what = isReturn ? 'return' : saved.kind === 'online' ? 'Online Order' : 'Warehouse Purchase';
   const link = `${connection.address}/${isReturn ? 'returns' : 'purchases'}/${saved.id}`;
   let message;
+  if (body.outcome === 'in_trash') {
+    const message = `This ${what} is in Corg's Trash, so it was not saved again. Restore it from Trash in Corg.`;
+    return { status: 'failed', message, link: `${connection.address}/trash` };
+  }
   if (body.outcome === 'already_imported') {
     message = `Corg already had this ${what}. Nothing was changed.`;
   } else if (body.outcome === 'updated') {

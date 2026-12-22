@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Trash{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Trash</h1>
+  {% if purchases.is_empty() && returns.is_empty() %}
+  <p>Trash is empty.</p>
+  {% else %}
+  <p>Deleted purchases and returns stay here for {{ days_in_trash }} days. Nothing here counts as Kept or returned. After that they are permanently removed with their documents.</p>
+  {% endif %}
+  {% if !purchases.is_empty() %}
+  <section id="purchases">
+    <h2>Purchases</h2>
+    <table>
+      <thead>
+        <tr><th>Date</th><th>Warehouse or order</th><th class="money">Total</th><th>Permanently removed</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for purchase in purchases %}
+        <tr>
+          <td>{{ purchase.purchased_on }}</td>
+          <td>{{ purchase.bought }}</td>
+          <td class="money">${{ purchase.total }}</td>
+          <td>{{ purchase.permanently_removed_at }}</td>
+          <td><form method="post" action="/trash/purchases/{{ purchase.id }}/restore"><button>Restore</button></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+  {% if !returns.is_empty() %}
+  <section id="returns">
+    <h2>Returns</h2>
+    <table>
+      <thead>
+        <tr><th>Date</th><th>Membership</th><th class="money">Refund total</th><th>Permanently removed</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for a_return in returns %}
+        <tr>
+          <td>{{ a_return.returned_on }}</td>
+          <td>{{ a_return.membership }}</td>
+          <td class="money">${{ a_return.refund_total }}</td>
+          <td>{{ a_return.permanently_removed_at }}</td>
+          <td><form method="post" action="/trash/returns/{{ a_return.id }}/restore"><button>Restore</button></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

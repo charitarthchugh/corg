@@ -47,7 +47,9 @@ fn describe(error: &Error) -> (StatusCode, String) {
         Error::AlreadySetUp
         | Error::NameTaken
         | Error::CannotRemoveYourself
-        | Error::OrderAlreadyRecorded { .. } => StatusCode::CONFLICT,
+        | Error::OrderAlreadyRecorded { .. }
+        | Error::ConfirmedMatches { .. }
+        | Error::OrderInTrash { .. } => StatusCode::CONFLICT,
         Error::NoSuchPerson | Error::NotFound(_) => StatusCode::NOT_FOUND,
         Error::OwnerOnly => StatusCode::FORBIDDEN,
         Error::NameMissing

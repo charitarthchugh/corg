@@ -8,11 +8,13 @@ use axum::{
     routing::{get, post},
 };
 
+use serde_json::{Value, json};
+
 use super::{ApiError, SignedIn, extension::Saving};
 use crate::{
     app::{
         Corg,
-        imports::{Import, NeedsReview, Outcome},
+        imports::{Imported, NeedsReview, Outcome},
         purchases::Purchase,
         returns::Return,
     },
@@ -35,7 +37,7 @@ async fn import(
     State(corg): State<Corg>,
     Saving(person): Saving,
     form: Result<Multipart, MultipartRejection>,
-) -> Result<(StatusCode, Json<Import>), ApiError> {
+) -> Result<(StatusCode, Json<Value>), ApiError> {
     let (upload, fields) = documents::upload_with_fields(form).await?;
     let membership = documents::membership_field(&fields)?;
     let import = corg
@@ -43,9 +45,19 @@ async fn import(
         .await?;
     let status = match import.outcome {
         Outcome::Imported => StatusCode::CREATED,
-        Outcome::AlreadyImported | Outcome::Updated => StatusCode::OK,
+        Outcome::AlreadyImported | Outcome::InTrash | Outcome::Updated => StatusCode::OK,
     };
-    Ok((status, Json(import)))
+    let mut body = json!(import);
+    if import.outcome == Outcome::InTrash {
+        // Where to restore the purchase or return instead of importing it
+        // again.
+        let restore = match &import.imported {
+            Imported::Purchase(purchase) => format!("/api/trash/purchases/{}/restore", purchase.id),
+            Imported::Return(a_return) => format!("/api/trash/returns/{}/restore", a_return.id),
+        };
+        body["restore"] = json!(restore);
+    }
+    Ok((status, Json(body)))
 }
 
 async fn needs_review(

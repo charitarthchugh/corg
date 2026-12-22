@@ -8,6 +8,7 @@ mod product_categories;
 mod purchase_documents;
 mod return_documents;
 mod returns;
+mod trash;
 mod warehouse_purchases;
 
 use sea_orm_migration::{prelude::*, schema::*};
@@ -30,6 +31,7 @@ impl MigratorTrait for Migrator {
             Box::new(returns::RecordReturns),
             Box::new(return_documents::AttachDocumentsToReturns),
             Box::new(import_returns::ImportReturns),
+            Box::new(trash::MoveToTrash),
             Box::new(extension_connections::ConnectExtensions),
         ]
     }
