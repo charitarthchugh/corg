@@ -7,7 +7,7 @@ use axum::{
     routing::{get, post},
 };
 
-use super::{SignedIn, WebError, page};
+use super::{Shell, SignedIn, WebError, page};
 use crate::{
     app::{
         Corg, Error,
@@ -27,7 +27,7 @@ pub fn router() -> Router<AppState> {
 #[derive(Template)]
 #[template(path = "extension.html")]
 struct ExtensionPage {
-    signed_in_as: String,
+    shell: Shell,
     error: Option<String>,
     /// The connection that was just made, with its code.
     made: Option<Made>,
@@ -60,7 +60,7 @@ async fn show(
         connected_on: connection.connected_at.format("%Y-%m-%d").to_string(),
     });
     let template = ExtensionPage {
-        signed_in_as: person.name,
+        shell: Shell::of(&person),
         error,
         made,
         connections: connections.collect(),

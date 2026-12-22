@@ -1,47 +1,55 @@
-{% extends "base.html" %}
-{% block title %}Browser extension{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>Browser extension</h1>
+{% extends "shell.html" %}
+{% block title %}Browser Extension{% endblock %}
+{% block nav_extension %} aria-current="page"{% endblock %}
+{% block heading %}Browser Extension{% endblock %}
+{% block content %}
+<div class="card prose">
   <p>The Corg extension saves the Costco receipt or order you are viewing, so that you need not save the page and upload it. It sends only the receipt or order shown on the page, and only when you press its button.</p>
   <p><strong>The extension may not comply with Costco's terms of use</strong>, which restrict software that reads the site. Uploading a saved page or a PDF under <a href="/import">Import</a> does everything the extension does.</p>
-  {% if let Some(made) = made %}
-  <section role="status">
-    <h2>Connection code for {{ made.name }}</h2>
-    <p>Enter this code in the extension, with the address of this page up to the first single slash. It is shown only now: if you lose it, revoke the connection and make a new one.</p>
-    <p><code class="connection-code">{{ made.code }}</code></p>
-  </section>
-  {% endif %}
-  <h2>Your connections</h2>
+</div>
+{% if let Some(made) = made %}
+<section class="banner info" role="status">
+  <h2>Connection code for {{ made.name }}</h2>
+  <p>Enter this code in the extension, with the address of this page up to the first single slash. It is shown only now: if you lose it, revoke the connection and make a new one.</p>
+  <p><code class="connection-code">{{ made.code }}</code></p>
+</section>
+{% endif %}
+<section class="group">
+  <div class="group-header"><h2>Your Connections</h2></div>
   {% if connections.is_empty() %}
   <p>No extension is connected.</p>
   {% else %}
-  <ul class="people">
+  <ul class="boxed-list people">
     {% for connection in connections %}
     <li>
-      <span>{{ connection.name }}, connected on {{ connection.connected_on }}</span>
-      <form method="post" action="/extension/connections/{{ connection.id }}/revoke">
-        <button>Revoke {{ connection.name }}</button>
+      <span class="row-text">{{ connection.name }}, connected on {{ connection.connected_on }}</span>
+      <form method="post" action="/extension/connections/{{ connection.id }}/revoke" hx-confirm="Revoke this connection? That extension stops saving at once.">
+        <button class="flat destructive">Revoke {{ connection.name }}</button>
       </form>
     </li>
     {% endfor %}
   </ul>
   <p>Revoking a connection stops that extension from saving anything, at once.</p>
   {% endif %}
-  <h2>Connect an extension</h2>
-  <ol>
-    <li>Install the extension from the <code>extension</code> folder of Corg's source. Corg's README says how.</li>
-    <li>Name the connection here, for example after the browser it is for, and make it.</li>
-    <li>Open the extension, enter this installation's address and the connection code, and connect.</li>
-  </ol>
-  <p>The extension saves pages as you. A connection code lets it save pages and nothing else.</p>
+</section>
+<section class="group">
+  <div class="group-header"><h2>Connect an Extension</h2></div>
+  <div class="card prose">
+    <ol>
+      <li>Install the extension from the <code>extension</code> folder of Corg's source. Corg's README says how.</li>
+      <li>Name the connection here, for example after the browser it is for, and make it.</li>
+      <li>Open the extension, enter this installation's address and the connection code, and connect.</li>
+    </ol>
+    <p>The extension saves pages as you. A connection code lets it save pages and nothing else.</p>
+  </div>
   {% include "error.html" %}
-  <form method="post" action="/extension/connections">
-    <label>Name
-      <input name="name" value="" maxlength="{{ max_name_length }}" required>
-    </label>
-    <button>Make a connection</button>
-  </form>
-</main>
+  <div class="rows">
+    <form method="post" action="/extension/connections">
+      <label>Name
+        <input name="name" value="" maxlength="{{ max_name_length }}" required>
+      </label>
+      <button class="suggested">Make a Connection</button>
+    </form>
+  </div>
+</section>
 {% endblock %}

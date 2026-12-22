@@ -99,7 +99,7 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
         // their shares of the 10.00 are 0.2856 and 9.7144: 0.29 and 9.71.
         [
             "1234567 Olive Oil 2 L 2 $33.98 $4.00 $29.69",
-            "7654321 Paper Towels 1 $1019.90 $1010.19",
+            "7654321 Paper Towels 1 $1,019.90 $1,010.19",
         ]
     );
     let text = purchase.text();
@@ -114,12 +114,12 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
         purchase.texts("tfoot th"),
         ["Order-wide discount", "Tax", "Total"]
     );
-    assert_eq!(purchase.texts("tfoot td"), ["$10.00", "$2.05", "$1055.93"]);
+    assert_eq!(purchase.texts("tfoot td"), ["$10.00", "$2.05", "$1,055.93"]);
 
     let list = Page::open(&owner, "/purchases").await;
     assert_eq!(
         list.texts("tbody tr"),
-        ["2026-01-15 Seattle Gold Star $1055.93"]
+        ["2026-01-15 Seattle Gold Star $1,055.93"]
     );
     assert_eq!(list.links("tbody a"), [purchase.path.as_str()]);
 
@@ -400,7 +400,7 @@ async fn an_online_order_can_be_recorded_and_its_progress_changed() {
         shipped.texts("tbody tr"),
         [
             "4000123 Robot Vacuum 1 Ordered $299.99 $299.99",
-            "4000456 Bath Towels 6-pack 3 1 Ordered, 2 Shipped $59.97 $59.97",
+            "4000456 Bath Towels 6-pack 3 1 Ordered 2 Shipped $59.97 $59.97",
         ]
     );
     assert_eq!(

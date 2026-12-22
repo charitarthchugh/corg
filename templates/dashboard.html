@@ -1,0 +1,128 @@
+{% extends "shell.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block nav_dashboard %} aria-current="page"{% endblock %}
+{% block heading %}Dashboard{% endblock %}
+{% block action %}<a class="btn suggested" href="/purchases/new">Record Purchase</a>{% endblock %}
+{% block width %} wide{% endblock %}
+{% block content %}
+<div class="group">
+  <div>
+    <p class="caption">Household</p>
+    <p class="title-1">{% if household_name.is_empty() %}Corg{% else %}{{ household_name }}{% endif %}</p>
+  </div>
+  {% if !fresh %}
+  <div class="actions">
+    <a class="btn" href="/online-orders/new">Record Online Order</a>
+    <a class="btn" href="/import">Import</a>
+    <a class="btn" href="/returns/new">Record Return</a>
+  </div>
+  {% endif %}
+</div>
+{% if fresh %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5 8 2l6 3v6l-6 3-6-3z"/><path d="M2 5l6 3 6-3M8 8v6"/></svg>
+  <p class="status-title">Welcome to Corg</p>
+  <p class="status-description">A record of what the household bought from Costco, in a warehouse or online, and what it took back. Nothing is recorded yet. These steps get it started.</p>
+</div>
+<ol class="boxed-list steps">
+  <li{% if has_membership %} class="done"{% endif %}><a class="row" href="/memberships"><span class="step-number"></span><span class="row-text"><strong>Add a membership</strong> <small>A purchase or a return is made on a Costco membership.</small></span> <span class="row-end">{% if has_membership %}<span class="badge success">Done</span>{% endif %}<svg class="icon chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span></a></li>
+  <li><a class="row" href="/import"><span class="step-number"></span><span class="row-text"><strong>Import a receipt or an order</strong> <small>Save it from costco.com as a page or a PDF, and Corg reads its purchase lines.</small></span> <span class="row-end"><svg class="icon chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span></a></li>
+  <li><a class="row" href="/purchases/new"><span class="step-number"></span><span class="row-text"><strong>Or record a purchase by hand</strong> <small>A Warehouse Purchase here, or an Online Order from Purchases.</small></span> <span class="row-end"><svg class="icon chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span></a></li>
+  {% if shell.owner %}
+  <li{% if can_read_photos %} class="done"{% endif %}><a class="row" href="/settings#photo-models"><span class="step-number"></span><span class="row-text"><strong>Optional: download the photo-reading models</strong> <small>With them Corg reads photos of paper receipts. Everything else works without them.</small></span> <span class="row-end">{% if can_read_photos %}<span class="badge success">Done</span>{% endif %}<svg class="icon chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span></a></li>
+  {% else %}
+  <li{% if can_read_photos %} class="done"{% endif %}><span class="step-number"></span><span class="row-text"><strong>Optional: photo-reading models</strong> <small>With them Corg reads photos of paper receipts. The Owner downloads them under Settings.</small></span>{% if can_read_photos %}<span class="row-end"><span class="badge success">Done</span></span>{% endif %}</li>
+  {% endif %}
+</ol>
+<p class="note">Everything the household records shows under <a href="/purchases">Purchases</a> and <a href="/returns">Returns</a>, and what it received and has not returned under <a href="/kept">Kept</a>.</p>
+{% else %}
+<section class="group">
+  <div class="group-header"><h2>Needs Attention</h2></div>
+  <div class="tiles">
+  <a class="card tile activatable{% if needs_review > 0 %} attention{% endif %}" href="/needs-review">
+    <span class="tile-label">Needs Review</span>
+    <span class="tile-figure">{{ needs_review }}</span>
+    <span class="tile-note">{{ needs_review_note }}</span>
+  </a>
+  <a class="card tile activatable{% if unmatched > 0 %} attention{% endif %}" href="/returns/unmatched">
+    <span class="tile-label">Unmatched Return Lines</span>
+    <span class="tile-figure">{{ unmatched }}</span>
+    <span class="tile-note">{{ unmatched_note }}</span>
+  </a>
+  <a class="card tile activatable" href="/purchases">
+    <span class="tile-label">Online Order Lines on the Way</span>
+    <span class="tile-figure">{{ on_the_way }}</span>
+    <span class="tile-note">{{ on_the_way_note }}</span>
+  </a>
+  </div>
+</section>
+<section class="group">
+  <div class="group-header">
+    <div>
+      <h2>Spending</h2>
+      <p>Price Paid is after discounts and before tax, shipping and fees. What Needs Review or is in Trash is left out.</p>
+    </div>
+  </div>
+  <div class="tiles">
+  <a class="card tile activatable" href="/purchases">
+    <span class="tile-label">Price Paid This Month</span>
+    <span class="tile-figure">{{ price_paid_month }}</span>
+    <span class="tile-note">{{ price_paid_month_note }}</span>
+  </a>
+  <a class="card tile activatable" href="/purchases">
+    <span class="tile-label">Price Paid This Year</span>
+    <span class="tile-figure">{{ price_paid_year }}</span>
+    <span class="tile-note">{{ price_paid_year_note }}</span>
+  </a>
+  <a class="card tile activatable" href="/returns">
+    <span class="tile-label">Refunds This Year</span>
+    <span class="tile-figure">{{ refunds_year }}</span>
+    <span class="tile-note">{{ refunds_month }} this month</span>
+  </a>
+  <a class="card tile activatable" href="/purchases">
+    <span class="tile-label">Price Adjustments This Year</span>
+    <span class="tile-figure">{{ adjustments_year }}</span>
+    <span class="tile-note">{{ adjustments_month }} this month</span>
+  </a>
+  </div>
+</section>
+<section class="group">
+  <div class="group-header"><h2>Kept</h2></div>
+  <div class="tiles">
+  <a class="card tile activatable" href="/kept">
+    <span class="tile-label">Products Kept</span>
+    <span class="tile-figure">{{ kept_products }}</span>
+    <span class="tile-note">Received and not returned</span>
+  </a>
+  <a class="card tile activatable" href="/kept">
+    <span class="tile-label">Quantity Kept</span>
+    <span class="tile-figure">{{ kept_quantity }}</span>
+    <span class="tile-note">Across all those products</span>
+  </a>
+  </div>
+</section>
+<div class="columns">
+  <section class="group">
+    <div class="group-header"><h2>Recent Purchases</h2></div>
+    <ul class="boxed-list">
+      {% for purchase in recent_purchases %}
+      <li><a class="row" href="/purchases/{{ purchase.id }}"><span class="row-text"><span>{{ purchase.bought }}{% if purchase.needs_review %} <span class="review-mark">Needs Review</span>{% endif %}</span> <small>{{ purchase.purchased_on }} · {{ purchase.membership }}</small></span> <span class="row-end money">{{ purchase.total }}</span></a></li>
+      {% endfor %}
+      <li><a class="row" href="/purchases"><span class="row-text">All Purchases</span><svg class="icon chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></li>
+    </ul>
+  </section>
+  <section class="group">
+    <div class="group-header"><h2>Recent Returns</h2></div>
+    <ul class="boxed-list">
+      {% for a_return in recent_returns %}
+      <li><a class="row" href="/returns/{{ a_return.id }}"><span class="row-text"><span>Return of {{ a_return.returned_on }}{% if a_return.needs_review %} <span class="review-mark">Needs Review</span>{% endif %}</span> <small>{{ a_return.membership }}</small></span> <span class="row-end money">{{ a_return.refund_total }}</span></a></li>
+      {% endfor %}
+      {% if recent_returns.is_empty() %}
+      <li><span class="row-text dim">No return is recorded yet.</span></li>
+      {% endif %}
+      <li><a class="row" href="/returns"><span class="row-text">All Returns</span><svg class="icon chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></a></li>
+    </ul>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

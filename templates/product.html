@@ -1,13 +1,16 @@
-{% extends "base.html" %}
+{% extends "shell.html" %}
 {% block title %}{{ name }}{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>{{ name }}</h1>
-  <p>Item number {{ item_number }}</p>
-  <p>Printed on the receipt as {{ receipt_name }}</p>
-  {% include "error.html" %}
-  <form method="post" action="/products/{{ id }}">
+{% block nav_purchases %} aria-current="page"{% endblock %}
+{% block heading %}{{ name }}{% endblock %}
+{% block action %}<button class="suggested" form="product">Save Product</button>{% endblock %}
+{% block content %}
+{% include "error.html" %}
+<dl class="properties">
+  <dt>Item number</dt> <dd>{{ item_number }}</dd>
+  <dt>Printed on the receipt as</dt> <dd>{{ receipt_name }}</dd>
+</dl>
+<form id="product" class="group" method="post" action="/products/{{ id }}">
+  <div class="rows">
     <label>Name
       <input name="name" value="{{ entered_name }}" required>
     </label>
@@ -23,30 +26,34 @@
       <input type="checkbox" name="is_service"{% if is_service %} checked{% endif %}>
       Service: something that cannot be kept or returned, such as fuel, a car wash or a membership fee
     </label>
-    <button>Save product</button>
-  </form>
+  </div>
   <p><a href="/categories">Add or rename categories</a></p>
+</form>
+<section class="group">
+  <div class="group-header"><h2>Purchase Lines</h2></div>
   {% if lines.is_empty() %}
   <p>No purchase line is recorded for this product.</p>
   {% else %}
-  <table>
-    <caption>Every purchase line for this product</caption>
-    <thead>
-      <tr><th>Date</th><th>Warehouse or order</th><th>Quantity</th><th class="money">Price</th><th class="money">Price Paid</th></tr>
-    </thead>
-    <tbody>
-      {% for line in lines %}
-      <tr>
-        <td><a href="/purchases/{{ line.purchase_id }}">{{ line.purchased_on }}</a></td>
-        <td>{{ line.bought }}</td>
-        <td>{{ line.quantity }}</td>
-        <td class="money">${{ line.price }}</td>
-        <td class="money">${{ line.price_paid }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-card">
+    <table>
+      <caption>Every purchase line for this product</caption>
+      <thead>
+        <tr><th>Date</th><th>Warehouse or order</th><th class="numeric">Quantity</th><th class="money">Price</th><th class="money">Price Paid</th></tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+        <tr>
+          <td><a href="/purchases/{{ line.purchase_id }}">{{ line.purchased_on }}</a></td>
+          <td>{{ line.bought }}</td>
+          <td class="numeric">{{ line.quantity }}</td>
+          <td class="money">{{ crate::money::shown(line.price) }}</td>
+          <td class="money">{{ crate::money::shown(line.price_paid) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
   <p>Price Paid is what a purchase line cost after its discounts and its share of any order-wide discount, before tax, shipping and fees. Compare it between purchases to see how the price has changed.</p>
   {% endif %}
-</main>
+</section>
 {% endblock %}

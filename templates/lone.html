@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{# A page for someone who is not signed in, or is not in the shell yet: one
+   centred card. #}
+{% block body %}
+<div class="lone">
+  <main>
+    <div class="clamp">
+      <header class="lone-header">
+        <svg class="icon mark" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 1.5h9v13l-1.5-1-1.5 1-1.5-1-1.5 1-1.5-1-1.5 1z"/><path d="M6 5h4M6 8h4"/></svg>
+        <h1>{% block heading %}{% endblock %}</h1>
+        {% block lead %}{% endblock %}
+      </header>
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</div>
+{% endblock %}

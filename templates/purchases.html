@@ -1,15 +1,23 @@
-{% extends "base.html" %}
+{% extends "shell.html" %}
 {% block title %}Purchases{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>Purchases</h1>
-  <p><a href="/purchases/new">Record a Warehouse Purchase</a></p>
-  <p><a href="/online-orders/new">Record an Online Order</a></p>
-  <p><a href="/import">Import a receipt</a></p>
-  {% if purchases.is_empty() %}
-  <p>No purchase is recorded yet.</p>
-  {% else %}
+{% block nav_purchases %} aria-current="page"{% endblock %}
+{% block heading %}Purchases{% endblock %}
+{% block action %}<a class="btn suggested" href="/purchases/new">Record Purchase</a>{% endblock %}
+{% block width %} wide{% endblock %}
+{% block content %}
+<div class="actions">
+  <a class="btn" href="/online-orders/new">Record Online Order</a>
+  <a class="btn" href="/import">Import</a>
+</div>
+{% if purchases.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 1.5h9v13l-1.5-1-1.5 1-1.5-1-1.5 1-1.5-1-1.5 1z"/><path d="M6 5h4M6 8h4"/></svg>
+  <p class="status-title">No purchase is recorded yet.</p>
+  <p class="status-description">Record a Warehouse Purchase or an Online Order by hand, or import its receipt or order details from costco.com.</p>
+  
+</div>
+{% else %}
+<div class="table-card">
   <table>
     <thead>
       <tr><th>Date</th><th>Warehouse or order</th><th>Membership</th><th class="money">Total</th></tr>
@@ -20,11 +28,11 @@
         <td><a href="/purchases/{{ purchase.id }}">{{ purchase.purchased_on }}</a></td>
         <td>{{ purchase.bought }}{% if purchase.needs_review %} <span class="review-mark">Needs Review</span>{% endif %}</td>
         <td>{{ purchase.membership }}</td>
-        <td class="money">${{ purchase.total }}</td>
+        <td class="money">{{ crate::money::shown(purchase.total) }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  {% endif %}
-</main>
+</div>
+{% endif %}
 {% endblock %}

@@ -1,12 +1,10 @@
-{% extends "base.html" %}
-{% block title %}Backup restored{% endblock %}
-{% block body %}
-<main>
-  <h1>Backup restored</h1>
-  <p>The backup made on {{ made_on }} was restored with all its records and documents. Everyone signs in with the name and password they had.</p>
-  {% if !photo_models_installed %}
-  <p>The photo-reading models are not part of a backup. To read photos of receipts here, the Owner downloads them again under Settings.</p>
-  {% endif %}
-  <p><a href="/sign-in">Sign in</a></p>
-</main>
+{% extends "lone.html" %}
+{% block title %}Backup Restored{% endblock %}
+{% block heading %}Backup Restored{% endblock %}
+{% block lead %}<p>The backup made on {{ made_on }} was restored with all its records and documents. Everyone signs in with the name and password they had.</p>{% endblock %}
+{% block content %}
+{% if !photo_models_installed %}
+<p class="dim">The photo-reading models are not part of a backup. To read photos of receipts here, the Owner downloads them again under Settings.</p>
+{% endif %}
+<div class="actions centred"><a class="btn suggested pill" href="/sign-in">Sign In</a></div>
 {% endblock %}

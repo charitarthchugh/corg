@@ -8,7 +8,7 @@ use axum::{
 };
 use serde::Deserialize;
 
-use super::{Session, SignedIn, WebError, page};
+use super::{Session, Shell, SignedIn, WebError, page};
 use crate::{
     app::{
         Corg, Error,
@@ -29,7 +29,7 @@ pub fn router() -> Router<AppState> {
 #[derive(Template)]
 #[template(path = "categories.html")]
 struct CategoriesPage {
-    signed_in_as: String,
+    shell: Shell,
     error: Option<String>,
     categories: Vec<category::Model>,
 }
@@ -37,7 +37,7 @@ struct CategoriesPage {
 #[derive(Template)]
 #[template(path = "product.html")]
 struct ProductPage {
-    signed_in_as: String,
+    shell: Shell,
     error: Option<String>,
     id: i32,
     name: String,
@@ -94,7 +94,7 @@ async fn categories_page(
     SignedIn(session): SignedIn,
 ) -> Result<Response, WebError> {
     let template = CategoriesPage {
-        signed_in_as: session.person.name,
+        shell: Shell::of(&session.person),
         error: None,
         categories: corg.categories().await?,
     };
@@ -111,7 +111,7 @@ async fn after_category_change(
         Ok(_) => Ok(Redirect::to("/categories").into_response()),
         Err(Error::Invalid(message)) => {
             let template = CategoriesPage {
-                signed_in_as: session.person.name,
+                shell: Shell::of(&session.person),
                 error: Some(message),
                 categories: corg.categories().await?,
             };
@@ -189,7 +189,7 @@ async fn show_product(
         })
         .collect();
     let template = ProductPage {
-        signed_in_as: session.person.name,
+        shell: Shell::of(&session.person),
         error,
         id,
         name: product.name,

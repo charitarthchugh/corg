@@ -1,17 +1,17 @@
-{% extends "base.html" %}
-{% block title %}Sign in{% endblock %}
-{% block body %}
-<main>
-  <h1>Sign in to Corg</h1>
-  {% include "error.html" %}
-  <form method="post" action="/sign-in">
+{% extends "lone.html" %}
+{% block title %}Sign In{% endblock %}
+{% block heading %}Sign In to Corg{% endblock %}
+{% block content %}
+{% include "error.html" %}
+<form class="group" method="post" action="/sign-in">
+  <div class="rows stacked">
     <label>Name
       <input name="name" value="{{ name }}" autocomplete="username" autocapitalize="none" required autofocus>
     </label>
     <label>Password
       <input name="password" type="password" autocomplete="current-password" required>
     </label>
-    <button>Sign in</button>
-  </form>
-</main>
+  </div>
+  <button class="suggested pill">Sign In</button>
+</form>
 {% endblock %}

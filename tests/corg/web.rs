@@ -1,5 +1,7 @@
 //! A smoke test of the pages. The rules behind them are tested through the API.
 
+use serde_json::json;
+
 use crate::support::{DETECTION, Installation, NAME, PASSWORD, Page};
 
 #[tokio::test]
@@ -19,7 +21,7 @@ async fn a_new_installation_can_be_set_up_and_signed_in_to() {
     );
     assert!(page.text().contains("The download is 4 KB."));
 
-    let page = page.follow(&owner, "Skip for now").await;
+    let page = page.follow(&owner, "Skip for Now").await;
     assert_eq!((page.status, page.path.as_str()), (200, "/"));
     assert!(page.text().contains("Signed in as Robin"));
     assert!(installation.model_source.requests().is_empty());
@@ -129,7 +131,7 @@ async fn the_owner_can_download_the_photo_reading_models_during_setup() {
     installation.model_source.release();
     let progress = page.refreshed_part(&owner, "The photo-reading models are installed.");
     let progress = progress.await;
-    let home = progress.follow(&owner, "Finish setup").await;
+    let home = progress.follow(&owner, "Finish Setup").await;
     assert_eq!(home.path, "/");
     let settings = home.follow(&owner, "Settings").await;
     let installed = "The photo-reading models are installed.";
@@ -185,4 +187,107 @@ async fn a_member_cannot_reach_the_photo_reading_models() {
     assert_eq!(part.status, 403);
     assert_eq!(started.status(), 403);
     assert!(installation.model_source.requests().is_empty());
+}
+
+#[tokio::test]
+async fn the_dashboard_leads_a_new_household_to_its_first_steps_and_then_shows_its_figures() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+
+    let new = Page::open(&owner, "/").await;
+    assert_eq!(new.texts("h1"), ["Dashboard"]);
+    assert_eq!(new.texts(".status-title"), ["Welcome to Corg"]);
+    assert_eq!(
+        new.links(".steps a"),
+        [
+            "/memberships",
+            "/import",
+            "/purchases/new",
+            "/settings#photo-models"
+        ]
+    );
+    assert!(new.texts(".tile").is_empty());
+
+    let membership = owner.add_membership("Gold Star").await;
+    let purchase = json!({
+        "purchased_on": "2026-01-15",
+        "warehouse": "Seattle",
+        "membership_id": membership,
+        "lines": [
+            { "item_number": "1234567", "name": "Olive Oil 2 L", "quantity": 2, "price_cents": 103398, "discount_cents": 600 },
+            { "item_number": "7654321", "name": "Paper Towels", "quantity": 1, "price_cents": 1999 },
+        ],
+        "tax_cents": 205,
+        "total_cents": 105002,
+    });
+    let recorded = owner.post("/api/purchases").json(&purchase).send().await;
+    assert_eq!(recorded.unwrap().status(), 201);
+
+    let page = Page::open(&owner, "/").await;
+    assert!(page.texts(".status-title").is_empty());
+    assert_eq!(
+        page.texts(".tile"),
+        [
+            "Needs Review 0 Nothing to check",
+            "Unmatched Return Lines 0 Every return line is matched",
+            "Online Order Lines on the Way 0 0 Ordered, 0 Shipped",
+            "Price Paid This Month $1,047.97 By the date of the purchase",
+            "Price Paid This Year $1,047.97 Since 1 January",
+            "Refunds This Year $0.00 $0.00 this month",
+            "Price Adjustments This Year $0.00 $0.00 this month",
+            "Products Kept 2 Received and not returned",
+            "Quantity Kept 3 Across all those products",
+        ]
+    );
+    assert_eq!(
+        page.texts(".boxed-list li"),
+        [
+            "Seattle 2026-01-15 · Gold Star $1,050.02",
+            "All Purchases",
+            "No return is recorded yet.",
+            "All Returns",
+        ]
+    );
+    let opened = page.follow(&owner, "All Purchases").await;
+    assert_eq!(opened.path, "/purchases");
+}
+
+#[tokio::test]
+async fn only_the_owner_has_people_and_settings_among_the_destinations() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let member = installation.member("Sam").await;
+    let for_everyone = [
+        "/",
+        "/purchases",
+        "/returns",
+        "/kept",
+        "/needs-review",
+        "/returns/unmatched",
+        "/import",
+        "/extension",
+        "/memberships",
+        "/categories",
+        "/trash",
+    ];
+
+    for path in ["/", "/purchases", "/trash"] {
+        let page = Page::open(&member, path).await;
+        assert_eq!(page.links("nav a"), for_everyone, "{path}");
+        assert!(page.text().contains("Signed in as Sam"));
+        let page = Page::open(&owner, path).await;
+        assert_eq!(
+            page.links("nav a"),
+            [&for_everyone[..], &["/people", "/settings"]].concat(),
+            "{path}"
+        );
+    }
+    // The first steps do not send a Member to the Owner's settings.
+    let new = Page::open(&member, "/").await;
+    assert!(
+        !new.links("main a")
+            .iter()
+            .any(|link| link.starts_with("/settings"))
+    );
+    assert_eq!(new.attributes("nav a[aria-current=page]", "href"), ["/"]);
 }

@@ -1,9 +1,9 @@
-{% extends "base.html" %}
-{% block title %}Online Order {{ order_number }} imported again{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>Online Order {{ order_number }} was already recorded</h1>
+{% extends "shell.html" %}
+{% block title %}Online Order {{ order_number }} Imported Again{% endblock %}
+{% block nav_import %} aria-current="page"{% endblock %}
+{% block heading %}Online Order {{ order_number }} Was Already Recorded{% endblock %}
+{% block content %}
+<div class="card prose">
   {% if changed.is_empty() %}
   <p>Importing it again changed nothing.</p>
   {% else %}
@@ -24,6 +24,6 @@
   </ul>
   <p>If the document is right, change the progress on the order's page.</p>
   {% endif %}
-  <p><a href="/purchases/{{ id }}">Open the Online Order</a></p>
-</main>
+  <div class="actions"><a class="btn suggested" href="/purchases/{{ id }}">Open the Online Order</a></div>
+</div>
 {% endblock %}

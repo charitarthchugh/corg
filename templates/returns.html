@@ -1,14 +1,21 @@
-{% extends "base.html" %}
+{% extends "shell.html" %}
 {% block title %}Returns{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>Returns</h1>
-  <p><a href="/returns/new">Record a return</a></p>
-  <p><a href="/returns/unmatched">Unmatched return lines</a></p>
-  {% if returns.is_empty() %}
-  <p>No return is recorded yet.</p>
-  {% else %}
+{% block nav_returns %} aria-current="page"{% endblock %}
+{% block heading %}Returns{% endblock %}
+{% block action %}<a class="btn suggested" href="/returns/new">Record Return</a>{% endblock %}
+{% block content %}
+<div class="actions">
+  <a class="btn" href="/returns/unmatched">Unmatched Return Lines</a>
+</div>
+{% if returns.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10"/><path d="M2.5 6.5h7a4 4 0 0 1 0 8H7"/></svg>
+  <p class="status-title">No return is recorded yet.</p>
+  <p class="status-description">Record a return by hand, or import its receipt from costco.com.</p>
+  
+</div>
+{% else %}
+<div class="table-card">
   <table>
     <thead>
       <tr><th>Date</th><th>Membership</th><th class="money">Refund total</th></tr>
@@ -18,11 +25,11 @@
       <tr>
         <td><a href="/returns/{{ a_return.id }}">{{ a_return.returned_on }}</a>{% if a_return.needs_review %} <span class="review-mark">Needs Review</span>{% endif %}</td>
         <td>{{ a_return.membership }}</td>
-        <td class="money">${{ a_return.refund_total }}</td>
+        <td class="money">{{ crate::money::shown(a_return.refund_total) }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  {% endif %}
-</main>
+</div>
+{% endif %}
 {% endblock %}

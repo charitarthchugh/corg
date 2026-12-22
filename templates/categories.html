@@ -1,11 +1,19 @@
-{% extends "base.html" %}
+{% extends "shell.html" %}
 {% block title %}Categories{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>Categories</h1>
-  <p>The kinds of thing the household buys. A product has one category at most, chosen on the product's page.</p>
-  {% include "error.html" %}
+{% block nav_categories %} aria-current="page"{% endblock %}
+{% block heading %}Categories{% endblock %}
+{% block content %}
+<p class="dim">The kinds of thing the household buys. A product has one category at most, chosen on the product's page.</p>
+{% include "error.html" %}
+{% if categories.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2.5h5L14 9l-4.5 4.5-7-7z"/><circle cx="5.5" cy="5.5" r="1"/></svg>
+  <p class="status-title">No category is added yet.</p>
+  <p class="status-description">Add the first one below.</p>
+  
+</div>
+{% else %}
+<div class="rows">
   {% for category in categories %}
   <form method="post" action="/categories/{{ category.id }}">
     <label>Name
@@ -14,12 +22,17 @@
     <button>Rename</button>
   </form>
   {% endfor %}
-  <h2>Add a category</h2>
-  <form method="post" action="/categories">
-    <label>Name
-      <input name="name" value="" required>
-    </label>
-    <button>Add category</button>
-  </form>
-</main>
+</div>
+{% endif %}
+<section class="group">
+  <div class="group-header"><h2>Add a Category</h2></div>
+  <div class="rows">
+    <form method="post" action="/categories">
+      <label>Name
+        <input name="name" value="" required>
+      </label>
+      <button class="suggested">Add Category</button>
+    </form>
+  </div>
+</section>
 {% endblock %}

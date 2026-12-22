@@ -7,6 +7,27 @@ pub fn dollars(cents: i64) -> String {
     format!("{sign}{}.{:02}", cents / 100, cents % 100)
 }
 
+/// An amount of dollars such as `1234.50`, as a page shows it: `$1,234.50`.
+pub fn shown(dollars: impl AsRef<str>) -> String {
+    let dollars = dollars.as_ref();
+    let (sign, amount) = match dollars.strip_prefix('-') {
+        Some(amount) => ("-", amount),
+        None => ("", dollars),
+    };
+    let (whole, cents) = amount.split_once('.').unwrap_or((amount, ""));
+    let mut grouped = String::new();
+    for (place, digit) in whole.chars().enumerate() {
+        if place > 0 && (whole.len() - place).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    match cents {
+        "" => format!("{sign}${grouped}"),
+        cents => format!("{sign}${grouped}.{cents}"),
+    }
+}
+
 /// The cents in an amount a person typed, such as `12.99`, `$1,234.5` or `7`.
 pub fn cents(dollars: &str) -> Option<i64> {
     let dollars = dollars.trim();

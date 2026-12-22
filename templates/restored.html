@@ -1,17 +1,15 @@
-{% extends "base.html" %}
+{% extends "shell.html" %}
 {% block title %}Restored{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>Restored</h1>
-  <section class="not-restored">
-    <p>It is back from Trash with its documents. These return lines had a confirmed match that is no longer valid, so they are Unmatched:</p>
-    <ul>
-      {% for line in not_restored %}
-      <li><a href="/returns/{{ line.return_id }}">{{ line.product_name }}, quantity {{ line.quantity }}</a>: {{ line.reason }}</li>
-      {% endfor %}
-    </ul>
-  </section>
-  <p><a href="{{ path }}">Open what was restored</a></p>
-</main>
+{% block nav_trash %} aria-current="page"{% endblock %}
+{% block heading %}Restored{% endblock %}
+{% block content %}
+<section class="not-restored">
+  <p>It is back from Trash with its documents. These return lines had a confirmed match that is no longer valid, so they are Unmatched:</p>
+  <ul>
+    {% for line in not_restored %}
+    <li><a href="/returns/{{ line.return_id }}">{{ line.product_name }}, quantity {{ line.quantity }}</a>: {{ line.reason }}</li>
+    {% endfor %}
+  </ul>
+</section>
+<div class="actions"><a class="btn suggested" href="{{ path }}">Open What Was Restored</a></div>
 {% endblock %}

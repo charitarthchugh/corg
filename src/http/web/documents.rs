@@ -8,7 +8,7 @@ use axum::{
     routing::{get, post},
 };
 
-use super::{SignedIn, WebError, purchases::show_purchase};
+use super::{Shell, SignedIn, WebError, purchases::show_purchase};
 use crate::{
     app::{Corg, Error},
     http::{
@@ -46,7 +46,14 @@ async fn attach_document(
         Ok(_) => Ok(Redirect::to(&format!("/purchases/{purchase}")).into_response()),
         Err(error @ (Error::Invalid(_) | Error::DocumentTooLarge | Error::UnsupportedDocument)) => {
             let (status, message) = crate::http::describe(&error);
-            show_purchase(&corg, session.person.name, purchase, status, Some(message)).await
+            show_purchase(
+                &corg,
+                Shell::of(&session.person),
+                purchase,
+                status,
+                Some(message),
+            )
+            .await
         }
         Err(error) => Err(error.into()),
     }
