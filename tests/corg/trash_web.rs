@@ -273,7 +273,7 @@ async fn the_pages_tell_which_matches_did_not_come_back_and_offer_to_restore_on_
     assert_eq!((offer.status, offer.path.as_str()), (200, "/import"));
     assert_eq!(
         offer.texts(".in-trash p"),
-        ["The purchase of this receipt is in Trash. Nothing was imported."]
+        ["This purchase is in Trash. Nothing was imported."]
     );
     let restore = format!("/trash{}/restore", imported.path);
     let restored = offer.submit(&owner, &restore, &[]).await;

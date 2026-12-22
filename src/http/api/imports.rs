@@ -41,7 +41,7 @@ async fn import(
         .await?;
     let status = match import.outcome {
         Outcome::Imported => StatusCode::CREATED,
-        Outcome::AlreadyImported | Outcome::InTrash => StatusCode::OK,
+        Outcome::AlreadyImported | Outcome::InTrash | Outcome::Updated => StatusCode::OK,
     };
     let mut body = json!(import);
     if import.outcome == Outcome::InTrash {

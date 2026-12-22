@@ -292,7 +292,7 @@ fn date(text: &str) -> Option<NaiveDate> {
     })
 }
 
-fn is_number(text: &str) -> bool {
+pub(super) fn is_number(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
@@ -302,6 +302,6 @@ fn is_receipt_number(text: &str) -> bool {
 }
 
 /// A text with each run of spaces and line breaks as one space.
-fn words(text: &str) -> String {
+pub(super) fn words(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

@@ -577,8 +577,8 @@ async fn a_document_that_cannot_be_read_says_why_and_offers_entry_by_hand() {
         ),
         // Costco documents without a warehouse receipt in them.
         (
-            "order.pdf",
-            sample("online_order_delivered.pdf"),
+            "orders.html",
+            sample("online_order_list.html"),
             "did not find a warehouse receipt",
         ),
         (

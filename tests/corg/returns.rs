@@ -532,6 +532,14 @@ async fn a_list_shows_all_unmatched_return_lines() {
     let newer = returned(&owner, membership, "2026-02-10", &[("1234567", 1)]).await;
 
     let lines = owner.get_json("/api/return-lines/unmatched").await;
+    let suggested = |line: usize| {
+        json!({
+            "id": purchase["lines"][line]["id"],
+            "purchase": { "id": purchase["id"], "purchased_on": "2026-01-15", "warehouse": "Seattle" },
+            "quantity": purchase["lines"][line]["quantity"],
+            "kept_quantity": purchase["lines"][line]["quantity"],
+        })
+    };
 
     // Newest return first, and the lines of a return in its order.
     assert_eq!(
@@ -548,6 +556,7 @@ async fn a_list_shows_all_unmatched_return_lines() {
                 "product": purchase["lines"][0]["product"],
                 "quantity": 1,
                 "refund_cents": 500,
+                "suggested_match": suggested(0),
             },
             {
                 "id": older["lines"][0]["id"],
@@ -560,6 +569,7 @@ async fn a_list_shows_all_unmatched_return_lines() {
                 "product": purchase["lines"][0]["product"],
                 "quantity": 1,
                 "refund_cents": 500,
+                "suggested_match": suggested(0),
             },
             {
                 "id": older["lines"][1]["id"],
@@ -572,6 +582,7 @@ async fn a_list_shows_all_unmatched_return_lines() {
                 "product": purchase["lines"][1]["product"],
                 "quantity": 1,
                 "refund_cents": 500,
+                "suggested_match": suggested(1),
             },
         ])
     );

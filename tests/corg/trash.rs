@@ -498,7 +498,13 @@ async fn importing_a_receipt_whose_purchase_is_in_trash_offers_to_restore_it() {
     assert_eq!(status, 200);
     assert_eq!(
         again,
-        json!({ "outcome": "in_trash", "purchase": purchase, "restore": restore })
+        json!({
+            "outcome": "in_trash",
+            "purchase": purchase,
+            "changed": [],
+            "left_alone": [],
+            "restore": restore,
+        })
     );
     // Nothing was restored or recorded without the person saying so.
     assert_eq!(owner.get_json("/api/purchases").await, json!([]));
@@ -509,7 +515,12 @@ async fn importing_a_receipt_whose_purchase_is_in_trash_offers_to_restore_it() {
     assert_eq!(status, 200);
     assert_eq!(
         again,
-        json!({ "outcome": "already_imported", "purchase": purchase })
+        json!({
+            "outcome": "already_imported",
+            "purchase": purchase,
+            "changed": [],
+            "left_alone": [],
+        })
     );
 
     // Once it is permanently removed, the receipt is new to Corg again.
@@ -556,4 +567,37 @@ async fn recording_an_online_order_that_is_in_trash_offers_to_restore_it() {
     installation.pass(TimeDelta::days(30));
     let owner = installation.owner().await;
     post(&owner, "/api/online-orders", &order, 201).await;
+}
+
+#[tokio::test]
+async fn importing_an_online_order_that_is_in_trash_offers_to_restore_it() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let import = || async {
+        let order = fs::read("tests/samples/costco/online_order_in_progress.pdf").unwrap();
+        let form = Form::new()
+            .text("membership_id", membership.to_string())
+            .part("file", Part::bytes(order).file_name("order.pdf"));
+        let response = owner.post("/api/imports").multipart(form);
+        let response = response.send().await.unwrap();
+        let status = response.status().as_u16();
+        (status, response.json::<Value>().await.unwrap())
+    };
+    let (status, imported) = import().await;
+    assert_eq!(status, 201);
+    let purchase = imported["purchase"].clone();
+    delete(&owner, &format!("/api/purchases/{}", purchase["id"]), 200).await;
+
+    let (status, again) = import().await;
+
+    assert_eq!(status, 200);
+    assert_eq!(again["outcome"], "in_trash");
+    assert_eq!(again["purchase"], purchase);
+    assert_eq!(
+        again["restore"],
+        format!("/api/trash/purchases/{}/restore", purchase["id"])
+    );
+    assert_eq!(owner.get_json("/api/purchases").await, json!([]));
+    assert_eq!(stored_files(&installation), 1);
 }
