@@ -1,0 +1,35 @@
+# What scripts/check-glossary.pl lets through. GLOSSARY.md is the list of
+# avoided words: this file only says where one of them is right.
+#
+# allow: a phrase in which an avoided word is the right word.
+# unchecked: an avoided word that is too often right for a script to judge.
+#            A reviewer still checks it against GLOSSARY.md.
+#
+# One line of code or of a page is let through by a comment on that line:
+# "glossary-ok: <why>".
+
+# A Product is "what Costco sells under an item number".
+allow: item number
+# The person's account with Costco, not a Household or a Membership.
+allow: Costco account
+# A ZIP file that is cut short, not Trash.
+allow: not a whole archive
+# The HTTP header that makes a browser download a file.
+allow: attachment; filename
+
+# A term of its own: the document Costco issues. Avoided only for Purchase.
+unchecked: Receipt
+unchecked: Using it to mean Purchase
+# The money a Return gives back. Avoided only as a name for a Return or a
+# Price Adjustment.
+unchecked: Refund
+# An Online Order has fees. Avoided only as a name for a Service.
+unchecked: fee
+# A receipt prints a total, and a return has a refund total. Avoided only
+# as names for Price Paid.
+unchecked: total
+unchecked: Cost
+# What a person uploads is a file until it is a Document.
+unchecked: file
+# An ordinary verb. Avoided only as a name for Kept.
+unchecked: Have

@@ -9,7 +9,10 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  lint:
+  # The same script as on a developer's machine, so the two cannot drift:
+  # format, lints, the glossary check, the tests on SQLite and on a Postgres
+  # the script starts in Docker, and the extension's smoke test.
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -17,22 +20,25 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: scripts/check.sh --postgres
 
-  test-sqlite:
+  # The photo reader's own tests run the real models, so they are downloaded
+  # first and the tests are kept out of the job above.
+  test-photo-reader:
     runs-on: ubuntu-latest
+    env:
+      CORG_PHOTO_MODELS: photo-models
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --locked
+      - run: scripts/download-photo-models.sh photo-models
+      - run: cargo test --locked --test photo_reader -- --ignored
 
-  test-postgres:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine
+  image: postgres:18-alpine
         env:
           POSTGRES_PASSWORD: corg
         ports:
