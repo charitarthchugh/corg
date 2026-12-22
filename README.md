@@ -255,13 +255,13 @@ The tests run on SQLite unless they are given a Postgres server:
 cargo test
 ```
 
-To run the same tests on Postgres, start a throwaway server. Each test creates its own database there and leaves it behind.
+To run the same tests on Postgres, which needs Docker:
 
 ```sh
-docker run --detach --rm --name corg-test-postgres --env POSTGRES_PASSWORD=corg --publish 127.0.0.1:5432:5432 postgres:18-alpine
-CORG_TEST_POSTGRES_URL=postgres://postgres:corg@localhost:5432/postgres cargo test
-docker stop corg-test-postgres
+scripts/test-postgres.sh
 ```
+
+It starts a throwaway Postgres server on port 5433, runs `cargo test` against it and stops it. Each test creates its own database there and drops it when it ends, and the script fails if any is left behind. Set `CORG_TEST_POSTGRES_PORT` to use another port. To use a server of your own, set `CORG_TEST_POSTGRES_URL` to it and run `cargo test`: the tests run many installations at once, so give it `max_connections=500` and, in Docker, `--shm-size=1g`.
 
 The parsers are tested on the Costco pages, PDFs and photo in `tests/samples/costco`. Its `README.md` says where each came from and what is missing. After changing a page there, print its PDF again with `scripts/print-samples.sh`, which needs Chromium.
 

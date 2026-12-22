@@ -37,7 +37,7 @@ pub const PASSWORD: &str = "correct horse battery";
 /// `CORG_TEST_POSTGRES_URL` is set.
 pub struct Installation {
     url: String,
-    database_url: String,
+    database: TestDatabase,
     clock: Arc<TestClock>,
     pub data: TempDir,
     /// Where this installation downloads the photo-reading models from.
@@ -70,16 +70,16 @@ impl Installation {
 
     async fn on(postgres_server: Option<&str>, max_restore_bytes: Option<u64>) -> Self {
         let data = TempDir::new().unwrap();
-        let database_url = match postgres_server {
-            Some(server) => create_postgres_database(server).await,
-            None => format!("sqlite://{}/corg.db?mode=rwc", data.path().display()),
+        let database = match postgres_server {
+            Some(server) => TestDatabase::create_on_postgres(server).await,
+            None => TestDatabase::sqlite_in(&data),
         };
         let clock = Arc::new(TestClock::new());
         let model_source = Arc::new(TestModelSource::new());
         let photo_reader = Arc::new(TestPhotoReader::default());
         Self::start(
             data,
-            database_url,
+            database,
             clock,
             model_source,
             photo_reader,
@@ -90,13 +90,13 @@ impl Installation {
 
     async fn start(
         data: TempDir,
-        database_url: String,
+        database: TestDatabase,
         clock: Arc<TestClock>,
         model_source: Arc<TestModelSource>,
         photo_reader: Arc<TestPhotoReader>,
         max_restore_bytes: Option<u64>,
     ) -> Self {
-        let db = db::connect(&database_url).await.unwrap();
+        let db = db::connect(&database.url).await.unwrap();
         let photo_models =
             PhotoModels::open(data.path(), test_model_set(), model_source.clone()).unwrap();
         let documents = data.path().join("documents");
@@ -115,7 +115,7 @@ impl Installation {
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         Self {
             url,
-            database_url,
+            database,
             clock,
             data,
             model_source,
@@ -129,7 +129,7 @@ impl Installation {
     pub async fn restart(self) -> Self {
         Self::start(
             self.data,
-            self.database_url,
+            self.database,
             self.clock,
             self.model_source,
             self.photo_reader,
@@ -198,7 +198,7 @@ impl Installation {
     /// of its columns. This is for the test that every kind of record is
     /// in a backup, which cannot learn from Corg what Corg forgot.
     pub async fn tables(&self) -> BTreeMap<String, BTreeSet<String>> {
-        let db = Database::connect(&self.database_url).await.unwrap();
+        let db = Database::connect(&self.database.url).await.unwrap();
         let columns = match db.get_database_backend() {
             DatabaseBackend::Postgres => {
                 "SELECT table_name::text AS table_name, column_name::text AS column_name \
@@ -228,14 +228,69 @@ impl Installation {
     }
 }
 
-async fn create_postgres_database(server: &str) -> String {
-    let name = format!("corg_test_{:032x}", rand::random::<u128>());
-    let db = Database::connect(server).await.unwrap();
-    db.execute_unprepared(&format!("CREATE DATABASE {name}"))
-        .await
-        .unwrap();
-    let (server, _) = server.rsplit_once('/').unwrap();
-    format!("{server}/{name}")
+/// The database of one installation. On Postgres it is created for the
+/// installation and dropped when the installation goes away, also when the
+/// test panics, so that a test run leaves no database behind.
+struct TestDatabase {
+    url: String,
+    /// The Postgres server the database is on, and its name there.
+    on_postgres: Option<(String, String)>,
+}
+
+impl TestDatabase {
+    fn sqlite_in(data: &TempDir) -> Self {
+        Self {
+            url: format!("sqlite://{}/corg.db?mode=rwc", data.path().display()),
+            on_postgres: None,
+        }
+    }
+
+    async fn create_on_postgres(server: &str) -> Self {
+        let name = format!("corg_test_{:032x}", rand::random::<u128>());
+        let db = Database::connect(server).await.unwrap();
+        db.execute_unprepared(&format!("CREATE DATABASE {name}"))
+            .await
+            .unwrap();
+        db.close().await.unwrap();
+        let (address, _) = server.rsplit_once('/').unwrap();
+        Self {
+            url: format!("{address}/{name}"),
+            on_postgres: Some((server.to_owned(), name)),
+        }
+    }
+}
+
+impl Drop for TestDatabase {
+    fn drop(&mut self) {
+        let Some((server, name)) = self.on_postgres.take() else {
+            return;
+        };
+        // Dropping cannot wait for the test's own runtime, which may be
+        // unwinding from a panic, so the database is dropped on a thread
+        // with a runtime of its own. The installation still holds its
+        // connections, which is what FORCE is for.
+        let dropping = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(async {
+                let db = Database::connect(&server).await?;
+                db.execute_unprepared(&format!("DROP DATABASE {name} WITH (FORCE)"))
+                    .await?;
+                db.close().await
+            })
+        });
+        let dropped = dropping.join().expect("dropping a test database panicked");
+        // A second panic while a test unwinds would abort the whole run.
+        if let Err(error) = dropped {
+            if std::thread::panicking() {
+                eprintln!("a test database was left behind: {error}");
+            } else {
+                panic!("a test database was left behind: {error}");
+            }
+        }
+    }
 }
 
 /// The stand-in models are small: 1,000 and 3,000 bytes.
