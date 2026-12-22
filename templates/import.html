@@ -13,9 +13,14 @@
   {% else %}
   <p>Corg reads a Warehouse Purchase, or a return made in a warehouse, from its receipt on costco.com. Under Orders and Purchases, choose Warehouse and View Receipt. Then either save the page with the receipt open, or choose Print Receipt and save it as a PDF.</p>
   <p>Corg reads an Online Order from its details on costco.com. Under Orders and Purchases, choose Online and View Order Details. Then either save that page, or print it and save it as a PDF. Import the order again later to move its progress on: Corg recognises it by its order number and does not record it twice.</p>
+  {% if can_read_photos %}
+  <p>Corg also reads a photo of the paper receipt of a Warehouse Purchase or a return, as a JPEG or a PNG. Lay the receipt flat and photograph all of it in good light. The photo is read on this server and is not sent anywhere else. What is read from a photo always Needs Review.</p>
+  {% else %}
+  <p>Photo reading is not set up, so Corg does not read photos of paper receipts yet. The Owner can download the photo-reading models under Settings. Until then, record the purchase by hand and attach the photo to it as a document.</p>
+  {% endif %}
   <form method="post" action="/import" enctype="multipart/form-data">
-    <label>The saved page or PDF
-      <input type="file" name="file" accept="application/pdf,text/html,.pdf,.html,.htm" required>
+    <label>The saved page, PDF or photo
+      <input type="file" name="file" accept="application/pdf,text/html,image/jpeg,image/png,.pdf,.html,.htm,.jpg,.jpeg,.png" required>
     </label>
     <label>Membership
       <select name="membership_id">
@@ -27,7 +32,7 @@
     <p>The file can be at most {{ max_document_megabytes }} MB. Corg keeps it as a document of the purchase or return. A saved page is kept without its scripts and without login tokens.</p>
     <button>Import</button>
   </form>
-  <p>If the lines do not add up to the printed total, the purchase or return Needs Review and does not count until someone approves it. The lines of an imported return start Unmatched.</p>
+  <p>If the lines do not add up to the printed total, or they were read from a photo, the purchase or return Needs Review and does not count until someone approves it. The lines of an imported return start Unmatched.</p>
   {% endif %}
 </main>
 {% endblock %}

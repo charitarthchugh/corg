@@ -1,7 +1,8 @@
 use std::{
     collections::HashMap,
     env,
-    sync::{Arc, Mutex},
+    sync::{Arc, Condvar, Mutex},
+    time::Duration,
 };
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -12,6 +13,7 @@ use corg::{
     photo_models::{
         BoxFuture, Download, ModelFile, ModelSet, ModelSource, PhotoModels, SourceError,
     },
+    photo_reader::{PhotoReadError, PhotoReader, Point, TextLine},
 };
 use reqwest::{Client, RequestBuilder, Response};
 use sea_orm::{ConnectionTrait, Database};
@@ -32,6 +34,8 @@ pub struct Installation {
     pub data: TempDir,
     /// Where this installation downloads the photo-reading models from.
     pub model_source: Arc<TestModelSource>,
+    /// What reads this installation's photos, once the models are installed.
+    pub photo_reader: Arc<TestPhotoReader>,
 }
 
 impl Installation {
@@ -43,7 +47,8 @@ impl Installation {
         };
         let clock = Arc::new(TestClock::new());
         let model_source = Arc::new(TestModelSource::new());
-        Self::start(data, database_url, clock, model_source).await
+        let photo_reader = Arc::new(TestPhotoReader::default());
+        Self::start(data, database_url, clock, model_source, photo_reader).await
     }
 
     async fn start(
@@ -51,12 +56,16 @@ impl Installation {
         database_url: String,
         clock: Arc<TestClock>,
         model_source: Arc<TestModelSource>,
+        photo_reader: Arc<TestPhotoReader>,
     ) -> Self {
         let db = db::connect(&database_url).await.unwrap();
         let photo_models =
             PhotoModels::open(data.path(), test_model_set(), model_source.clone()).unwrap();
         let documents = data.path().join("documents");
-        let corg = Corg::new(db, clock.clone(), photo_models, &documents);
+        let reader = photo_reader.clone();
+        let corg = Corg::new(db, clock.clone(), photo_models, &documents).with_photo_reader(
+            Arc::new(move |_| Ok(reader.clone() as Arc<dyn PhotoReader>)),
+        );
         let router = http::router(corg, false);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -67,13 +76,36 @@ impl Installation {
             clock,
             data,
             model_source,
+            photo_reader,
         }
     }
 
     /// The same installation after Corg has been stopped and started again,
     /// with its database and data folder as they were.
     pub async fn restart(self) -> Self {
-        Self::start(self.data, self.database_url, self.clock, self.model_source).await
+        Self::start(
+            self.data,
+            self.database_url,
+            self.clock,
+            self.model_source,
+            self.photo_reader,
+        )
+        .await
+    }
+
+    /// Has the Owner download the photo-reading models, and waits until
+    /// they are installed. Photos are then read by [`Self::photo_reader`].
+    pub async fn set_up_photo_reading(&self) {
+        let owner = self.owner().await;
+        let started = owner.post("/api/photo-models/download").send().await;
+        assert_eq!(started.unwrap().status(), 202);
+        let installed = async {
+            while owner.get_json("/api/photo-models").await["state"] != "installed" {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let waited = tokio::time::timeout(Duration::from_secs(10), installed).await;
+        waited.expect("the models were never installed");
     }
 
     /// An installation whose Owner is [`NAME`] with [`PASSWORD`].
@@ -265,6 +297,63 @@ impl Download for TestDownload {
             self.sent += 1;
             Ok(piece)
         })
+    }
+}
+
+/// Replaces the photo reader: it finds the text a test tells it to,
+/// whatever the photo.
+#[derive(Default)]
+pub struct TestPhotoReader {
+    found: Mutex<Vec<TextLine>>,
+    photos: Mutex<Vec<Vec<u8>>>,
+    held: Mutex<bool>,
+    released: Condvar,
+}
+
+impl TestPhotoReader {
+    /// The text to find on every photo from now on.
+    pub fn finds(&self, lines: Vec<TextLine>) {
+        *self.found.lock().unwrap() = lines;
+    }
+
+    /// The photos it was given to read, in order.
+    pub fn photos(&self) -> Vec<Vec<u8>> {
+        self.photos.lock().unwrap().clone()
+    }
+
+    /// Keeps every reading from finishing until [`Self::release`].
+    pub fn hold(&self) {
+        *self.held.lock().unwrap() = true;
+    }
+
+    pub fn release(&self) {
+        *self.held.lock().unwrap() = false;
+        self.released.notify_all();
+    }
+}
+
+impl PhotoReader for TestPhotoReader {
+    fn read(&self, photo: &[u8]) -> Result<Vec<TextLine>, PhotoReadError> {
+        self.photos.lock().unwrap().push(photo.to_vec());
+        let held = self.held.lock().unwrap();
+        drop(self.released.wait_while(held, |held| *held).unwrap());
+        Ok(self.found.lock().unwrap().clone())
+    }
+}
+
+/// A line of text as the photo reader finds it: level, with its left, top,
+/// right and bottom edges in pixels.
+pub fn text_line(text: &str, [left, top, right, bottom]: [f32; 4]) -> TextLine {
+    let corner = |x, y| Point { x, y };
+    TextLine {
+        text: text.to_owned(),
+        corners: [
+            corner(left, top),
+            corner(right, top),
+            corner(right, bottom),
+            corner(left, bottom),
+        ],
+        confidence: 0.99,
     }
 }
 

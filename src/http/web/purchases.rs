@@ -109,6 +109,8 @@ struct PurchasePage {
     needs_review: bool,
     /// Why it Needs Review, as found when it was imported.
     review_note: Option<String>,
+    /// The document to show beside the lines while it Needs Review.
+    review_photo: Option<i32>,
 }
 
 pub(super) struct DocumentRow {
@@ -116,6 +118,14 @@ pub(super) struct DocumentRow {
     pub(super) name: String,
     pub(super) kind: &'static str,
     pub(super) size: String,
+    pub(super) is_photo: bool,
+}
+
+/// The photo to check a purchase or return against while it Needs Review:
+/// the first of its documents that is one.
+pub(super) fn review_photo(needs_review: bool, documents: &[DocumentRow]) -> Option<i32> {
+    let photo = documents.iter().find(|document| document.is_photo)?;
+    needs_review.then_some(photo.id)
 }
 
 /// Documents as the page of their purchase or return lists them.
@@ -132,6 +142,7 @@ pub(super) fn document_rows(documents: Vec<Document>) -> Vec<DocumentRow> {
                 MediaType::Html => "Saved page",
             },
             size: readable_size(document.size_bytes),
+            is_photo: matches!(document.media_type, MediaType::Jpeg | MediaType::Png),
         })
         .collect()
 }
@@ -777,6 +788,7 @@ pub(super) async fn show_purchase(
         order_discount: discount(purchase.order_discount_cents),
         tax: money::dollars(purchase.tax_cents),
         total: money::dollars(purchase.total_cents),
+        review_photo: review_photo(purchase.needs_review, &documents),
         documents,
         max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
         needs_review: purchase.needs_review,

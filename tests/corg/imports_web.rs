@@ -7,7 +7,7 @@ use reqwest::{
 };
 use scraper::{Html, Selector};
 
-use crate::support::{Installation, Visitor};
+use crate::support::{Installation, Visitor, text_line};
 
 fn sample(name: &str) -> Vec<u8> {
     std::fs::read(format!("tests/samples/costco/{name}")).unwrap()
@@ -121,7 +121,9 @@ async fn a_receipt_can_be_imported_reviewed_and_approved() {
     assert_eq!((refused.status, refused.path.as_str()), (422, "/import"));
     assert_eq!(
         refused.texts("[role=alert]"),
-        ["This file is not a PDF or a saved Costco page. You can enter it by hand instead."]
+        [
+            "This file is not a PDF, a saved Costco page, or a JPEG or PNG photo of a receipt. You can enter it by hand instead."
+        ]
     );
     assert_eq!(
         refused.attributes("[role=alert] + p a", "href"),
@@ -278,4 +280,69 @@ async fn an_online_order_can_be_imported_and_imported_again_to_update_its_progre
     let left_alone = told.texts(".left-alone li");
     assert_eq!(left_alone.len(), 1);
     assert!(left_alone[0].contains("stays 2 Delivered: the document says Shipped"));
+}
+
+#[tokio::test]
+async fn a_photo_of_a_receipt_is_imported_and_shown_beside_its_lines_for_review() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    owner.add_membership("Gold Star").await;
+    let photo = sample("warehouse_receipt_photo.jpg");
+
+    // Until the Owner has downloaded the models, the page says that photos
+    // are not read, and a photo stays on it.
+    let page = Page::open(&owner, "/import").await;
+    assert!(page.text().contains("Photo reading is not set up"));
+    let refused = page.import(&owner, "receipt.jpg", photo.clone()).await;
+    assert_eq!((refused.status, refused.path.as_str()), (422, "/import"));
+    let alert = refused.texts("[role=alert]").join(" ");
+    assert!(alert.contains("Photo reading is not set up"), "{alert}");
+    assert_eq!(
+        refused.attributes("[role=alert] + p a", "href"),
+        ["/purchases/new"]
+    );
+
+    installation.set_up_photo_reading().await;
+    installation.photo_reader.finds(vec![
+        text_line("9000101 KS ORG EGGS", [200.0, 100.0, 700.0, 160.0]),
+        text_line("9.49", [900.0, 102.0, 1040.0, 160.0]),
+        text_line("SUBTOTAL", [300.0, 200.0, 540.0, 260.0]),
+        text_line("9.49", [900.0, 201.0, 1040.0, 260.0]),
+        text_line("TAX", [300.0, 300.0, 400.0, 360.0]),
+        text_line("0.00", [900.0, 300.0, 1040.0, 360.0]),
+        text_line("TOTAL", [300.0, 400.0, 460.0, 460.0]),
+        text_line("9.49", [900.0, 400.0, 1040.0, 460.0]),
+        text_line("11/07/2026 14:32", [100.0, 600.0, 700.0, 660.0]),
+    ]);
+    let page = Page::open(&owner, "/import").await;
+    assert!(!page.text().contains("Photo reading is not set up"));
+    let accepted = page.attributes("form[action='/import'] input[type=file]", "accept");
+    assert!(accepted[0].contains("image/jpeg") && accepted[0].contains("image/png"));
+
+    // The photo opens as a purchase that Needs Review, with the photo
+    // beside its purchase lines.
+    let purchase = page.import(&owner, "receipt.jpg", photo).await;
+    assert_eq!(purchase.status, 200);
+    assert!(purchase.path.starts_with("/purchases/"));
+    let review = purchase.texts(".review").join(" ");
+    assert!(review.contains("Needs Review"), "{review}");
+    assert!(review.contains("read from a photo"), "{review}");
+    assert_eq!(purchase.texts(".beside tbody tr").len(), 1);
+    assert!(purchase.texts(".beside tbody tr")[0].contains("KS ORG EGGS"));
+    let shown = purchase.attributes(".beside img", "src");
+    let documents = purchase.attributes(".documents li a:first-child", "href");
+    assert_eq!(shown, documents);
+    assert_eq!(
+        purchase.texts(".documents li a:first-child"),
+        ["receipt.jpg"]
+    );
+    let file = owner.get(&shown[0]).send().await.unwrap();
+    assert_eq!(file.headers()["content-type"], "image/jpeg");
+
+    // Once approved, the photo is one of its documents like any other.
+    let approve = format!("{}/approve", purchase.path);
+    let approved = purchase.press(&owner, &approve).await;
+    assert!(approved.texts(".review").is_empty());
+    assert!(approved.attributes(".beside img", "src").is_empty());
+    assert_eq!(approved.texts(".documents li").len(), 1);
 }

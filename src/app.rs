@@ -8,7 +8,10 @@ pub mod products;
 pub mod purchases;
 pub mod returns;
 
-use std::{path::Path, sync::Arc};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use argon2::{
     Argon2,
@@ -30,6 +33,7 @@ use crate::{
     },
     import,
     photo_models::{self, PhotoModels},
+    photo_reader::{PaddleReader, PhotoReadError, PhotoReader},
 };
 
 pub const MIN_PASSWORD_LENGTH: usize = 8;
@@ -48,7 +52,15 @@ pub struct Corg {
     /// The folder that holds the files of the documents.
     documents: Arc<Path>,
     photo_models: PhotoModels,
+    open_photo_reader: Arc<OpenPhotoReader>,
+    /// The photo reader, once a photo has been read. Opening it takes a
+    /// moment, so it is opened once and kept.
+    photo_reader: Arc<Mutex<Option<Arc<dyn PhotoReader>>>>,
 }
+
+/// Opens a photo reader on the folder that holds the photo-reading models.
+pub type OpenPhotoReader =
+    dyn Fn(&Path) -> Result<Arc<dyn PhotoReader>, PhotoReadError> + Send + Sync;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -136,7 +148,22 @@ impl Corg {
             clock,
             photo_models,
             documents: documents.into(),
+            open_photo_reader: Arc::new(|models| Ok(Arc::new(PaddleReader::from_folder(models)?))),
+            photo_reader: Arc::default(),
         }
+    }
+
+    /// Reads photos with what `open` gives in place of the PaddleOCR models,
+    /// so that tests can replace the photo reader.
+    pub fn with_photo_reader(mut self, open: Arc<OpenPhotoReader>) -> Self {
+        self.open_photo_reader = open;
+        self
+    }
+
+    /// Whether the photo-reading models are installed, for everyone to
+    /// see: without them a photo is not read.
+    pub fn can_read_photos(&self) -> bool {
+        self.photo_models.are_installed()
     }
 
     /// Whether the installation is still waiting for its Owner.

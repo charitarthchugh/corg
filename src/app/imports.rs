@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{Arc, PoisonError},
+};
 
 use sea_orm::{ActiveValue::Set, QueryOrder, SqlErr, TransactionTrait, prelude::*};
 use serde::Serialize;
@@ -24,6 +27,7 @@ use crate::{
         self, Document, OnlineOrder, Original, ReceiptOf, Stage, Unreadable, WarehouseReceipt,
     },
     money,
+    photo_reader::PhotoReader,
 };
 
 /// What came of importing a document.
@@ -117,6 +121,23 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
             difference(receipt.total_cents, with_tax)
         ));
     }
+    (!notes.is_empty()).then(|| notes.join(" "))
+}
+
+/// Why the purchase or return read from a receipt Needs Review, if it does:
+/// it was read from a photo, or it does not add up.
+fn why_review_receipt(receipt: &WarehouseReceipt, original: &Original) -> Option<String> {
+    let mut notes = Vec::new();
+    if original.is_photo() {
+        notes.push("It was read from a photo, so check every line against the photo.".to_owned());
+        if receipt.receipt_number.is_none() {
+            notes.push(
+                "Corg did not find the number under the barcode, so it will not recognise this receipt if it is imported again."
+                    .to_owned(),
+            );
+        }
+    }
+    notes.extend(why_review(receipt));
     (!notes.is_empty()).then(|| notes.join(" "))
 }
 
@@ -250,7 +271,11 @@ impl Corg {
         if contents.len() > MAX_DOCUMENT_BYTES {
             return Err(Error::DocumentTooLarge);
         }
-        let read = tokio::task::spawn_blocking(move || import::read(contents)).await??;
+        // Reading a photo takes seconds: like parsing, it runs where it does
+        // not hold up other people's requests.
+        let photo_reader = self.photo_reader();
+        let read =
+            tokio::task::spawn_blocking(move || import::read(contents, &photo_reader)).await??;
         let original = read.original;
         match read.document {
             Document::WarehouseReceipt(receipt) => match receipt.receipt_of {
@@ -270,6 +295,28 @@ impl Corg {
         }
     }
 
+    /// Gives the photo reader, opening it on the installed models the
+    /// first time. Call what this returns where waiting does no harm.
+    fn photo_reader(
+        &self,
+    ) -> impl Fn() -> Result<Arc<dyn PhotoReader>, Unreadable> + Send + 'static {
+        let models = self.photo_models.clone();
+        let open = self.open_photo_reader.clone();
+        let kept = self.photo_reader.clone();
+        move || {
+            if !models.are_installed() {
+                return Err(Unreadable::PhotoReadingNotSetUp);
+            }
+            let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(reader) = &*kept {
+                return Ok(reader.clone());
+            }
+            let reader = open(models.folder())?;
+            *kept = Some(reader.clone());
+            Ok(reader)
+        }
+    }
+
     async fn import_receipt(
         &self,
         added_by: &person::Model,
@@ -278,7 +325,9 @@ impl Corg {
         receipt: WarehouseReceipt,
         original: Original,
     ) -> Result<Import, Error> {
-        if let Some(purchase) = self.imported_before(&receipt.receipt_number).await? {
+        if let Some(receipt_number) = &receipt.receipt_number
+            && let Some(purchase) = self.imported_before(receipt_number).await?
+        {
             return Ok(purchase);
         }
 
@@ -295,7 +344,7 @@ impl Corg {
             })
             .collect();
         check_lines(&mut lines).map_err(|error| Unreadable::Implausible(error.to_string()))?;
-        let review_note = why_review(&receipt);
+        let review_note = why_review_receipt(&receipt, &original);
         let membership_id = self.membership_of_import(membership_id).await?;
         let purchase = purchase::ActiveModel {
             kind: Set(Kind::Warehouse),
@@ -306,7 +355,7 @@ impl Corg {
             total_cents: Set(receipt.total_cents),
             added_by_person_id: Set(Some(added_by.id)),
             added_at: Set(self.clock.now()),
-            receipt_number: Set(Some(receipt.receipt_number.clone())),
+            receipt_number: Set(receipt.receipt_number.clone()),
             needs_review: Set(review_note.is_some()),
             review_note: Set(review_note),
             ..Default::default()
@@ -318,10 +367,13 @@ impl Corg {
         {
             Ok(purchase) => Ok(Import::new(purchase)),
             // Someone else imported the same receipt just now.
-            Err(taken) => match self.imported_before(&receipt.receipt_number).await? {
-                Some(purchase) => Ok(purchase),
-                None => Err(taken.into()),
-            },
+            Err(taken) => {
+                let before = match &receipt.receipt_number {
+                    Some(receipt_number) => self.imported_before(receipt_number).await?,
+                    None => None,
+                };
+                before.ok_or(taken.into())
+            }
         }
     }
 
@@ -409,7 +461,9 @@ impl Corg {
         receipt: WarehouseReceipt,
         original: Original,
     ) -> Result<Import, Error> {
-        if let Some(a_return) = self.return_imported_before(&receipt.receipt_number).await? {
+        if let Some(receipt_number) = &receipt.receipt_number
+            && let Some(a_return) = self.return_imported_before(receipt_number).await?
+        {
             return Ok(a_return);
         }
         for line in &receipt.lines {
@@ -421,7 +475,7 @@ impl Corg {
                 return Err(Unreadable::Implausible(why).into());
             }
         }
-        let review_note = why_review(&receipt);
+        let review_note = why_review_receipt(&receipt, &original);
         let membership_id = self.membership_of_import(membership_id).await?;
 
         let transaction = self.db.begin().await?;
@@ -431,7 +485,7 @@ impl Corg {
             refund_total_cents: Set(receipt.total_cents),
             added_by_person_id: Set(Some(added_by.id)),
             added_at: Set(self.clock.now()),
-            receipt_number: Set(Some(receipt.receipt_number.clone())),
+            receipt_number: Set(receipt.receipt_number.clone()),
             needs_review: Set(review_note.is_some()),
             review_note: Set(review_note),
             ..Default::default()
@@ -444,10 +498,13 @@ impl Corg {
                 // Someone else may have imported the same receipt just now.
                 let taken = matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_)));
                 drop(transaction);
-                return match self.return_imported_before(&receipt.receipt_number).await? {
-                    Some(a_return) if taken => Ok(a_return),
-                    _ => Err(error.into()),
+                let before = match &receipt.receipt_number {
+                    Some(receipt_number) if taken => {
+                        self.return_imported_before(receipt_number).await?
+                    }
+                    _ => None,
                 };
+                return before.ok_or(error.into());
             }
         };
         for (position, line) in receipt.lines.iter().enumerate() {
@@ -815,6 +872,8 @@ impl Original {
         match self {
             Self::Pdf(pdf) => (MediaType::Pdf, pdf),
             Self::SavedPage(page) => (MediaType::Html, page),
+            Self::Jpeg(photo) => (MediaType::Jpeg, photo),
+            Self::Png(photo) => (MediaType::Png, photo),
         }
     }
 }

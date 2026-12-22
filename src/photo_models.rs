@@ -214,6 +214,16 @@ impl PhotoModels {
         })))
     }
 
+    /// The folder the models are kept in.
+    pub fn folder(&self) -> &Path {
+        &self.0.folder
+    }
+
+    /// Whether every model is in its place, so that photos can be read.
+    pub fn are_installed(&self) -> bool {
+        matches!(*self.0.progress.lock().unwrap(), Progress::Installed)
+    }
+
     pub fn status(&self) -> Status {
         let size = self.0.set.size();
         let (state, downloaded_bytes, error) = match &*self.0.progress.lock().unwrap() {

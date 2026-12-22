@@ -586,11 +586,12 @@ async fn a_document_that_cannot_be_read_says_why_and_offers_entry_by_hand() {
             sample("warehouse_purchase_list.html"),
             "open the receipt with View Receipt",
         ),
-        ("pixel.png", PNG.to_vec(), "from a photo"),
+        // A photo, while photo reading is not set up.
+        ("pixel.png", PNG.to_vec(), "Photo reading is not set up"),
         (
             "notes.txt",
             b"eggs, bananas, almond milk".to_vec(),
-            "not a PDF or a saved Costco page",
+            "not a PDF, a saved Costco page, or a JPEG or PNG photo",
         ),
     ];
     for (name, contents, why) in unreadable {

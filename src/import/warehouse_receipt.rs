@@ -133,52 +133,7 @@ impl Printed {
             || is_refunded(subtotal)
             || is_refunded(total);
 
-        let mut lines: Vec<ReceiptLine> = Vec::new();
-        let mut unapplied_discount_cents = 0;
-        // "2 @ 6.99" comes before the line it is the quantity of.
-        let mut quantity = None;
-        for row in above {
-            let row = match bought_several(row) {
-                Some((several, rest)) => {
-                    quantity = Some(several);
-                    rest
-                }
-                None => row,
-            };
-            // On a return, what is given back has the minus and a discount
-            // taken back does not: the other way round from a purchase.
-            let turned;
-            let row = if is_return {
-                turned = with_amount_turned(row);
-                &turned
-            } else {
-                row
-            };
-            match Row::read(row) {
-                Some(Row::Line {
-                    item_number,
-                    name,
-                    price_cents,
-                }) => lines.push(ReceiptLine {
-                    item_number,
-                    name,
-                    quantity: quantity.take().unwrap_or(1),
-                    price_cents,
-                    discount_cents: 0,
-                }),
-                Some(Row::Discount { item_number, cents }) => {
-                    let named = lines
-                        .iter_mut()
-                        .rev()
-                        .find(|line| line.item_number == item_number);
-                    match named {
-                        Some(line) => line.discount_cents += cents,
-                        None => unapplied_discount_cents += cents,
-                    }
-                }
-                None => {}
-            }
-        }
+        let (lines, unapplied_discount_cents) = lines(above, is_return);
         if lines.is_empty() {
             return Err(Unreadable::Incomplete(if is_return {
                 "return lines"
@@ -196,9 +151,10 @@ impl Printed {
             } else {
                 ReceiptOf::Purchase
             },
-            receipt_number: self
-                .receipt_number
-                .ok_or(Unreadable::Incomplete("receipt number"))?,
+            receipt_number: Some(
+                self.receipt_number
+                    .ok_or(Unreadable::Incomplete("receipt number"))?,
+            ),
             warehouse: self.warehouse.ok_or(Unreadable::Incomplete("warehouse"))?,
             purchased_on: below
                 .iter()
@@ -213,8 +169,61 @@ impl Printed {
     }
 }
 
+/// The lines printed on the rows above a receipt's subtotal, each with the
+/// discounts that name its item, and the discounts that name no line.
+pub(super) fn lines(above: &[String], is_return: bool) -> (Vec<ReceiptLine>, i64) {
+    let mut lines: Vec<ReceiptLine> = Vec::new();
+    let mut unapplied_discount_cents = 0;
+    // "2 @ 6.99" comes before the line it is the quantity of.
+    let mut quantity = None;
+    for row in above {
+        let row = match bought_several(row) {
+            Some((several, rest)) => {
+                quantity = Some(several);
+                rest
+            }
+            None => row,
+        };
+        // On a return, what is given back has the minus and a discount
+        // taken back does not: the other way round from a purchase.
+        let turned;
+        let row = if is_return {
+            turned = with_amount_turned(row);
+            &turned
+        } else {
+            row
+        };
+        match Row::read(row) {
+            Some(Row::Line {
+                item_number,
+                name,
+                price_cents,
+            }) => lines.push(ReceiptLine {
+                item_number,
+                name,
+                quantity: quantity.take().unwrap_or(1),
+                price_cents,
+                discount_cents: 0,
+            }),
+            Some(Row::Discount { item_number, cents }) => {
+                let named = lines
+                    .iter_mut()
+                    .rev()
+                    .find(|line| line.item_number == item_number);
+                match named {
+                    Some(line) => line.discount_cents += cents,
+                    None => unapplied_discount_cents += cents,
+                }
+            }
+            None => {}
+        }
+    }
+    (lines, unapplied_discount_cents)
+}
+
 impl Row {
-    /// Reads "E 9000101 KS ORG EGGS 9.49 N" or "374872 / 5331 4.00-".
+    /// Reads "E 9000101 KS ORG EGGS 9.49 N" or "374872 / 5331 4.00-". A
+    /// paper receipt prints that discount as "2030193 TPD/1944033 5.00-".
     fn read(row: &str) -> Option<Self> {
         let mut words: Vec<&str> = row.split(' ').collect();
         // Some lines start with a letter, such as E on food.
@@ -239,7 +248,7 @@ impl Row {
         match price.strip_suffix('-') {
             Some(discount) => {
                 let named = name.concat();
-                let named = named.strip_prefix('/')?;
+                let (_, named) = named.rsplit_once('/')?;
                 is_number(named).then_some(())?;
                 Some(Self::Discount {
                     item_number: named.to_owned(),
@@ -305,12 +314,12 @@ fn amount_length(text: &str) -> Option<usize> {
 }
 
 /// The cents of the amount a text starts with.
-fn amount(text: &str) -> Option<i64> {
+pub(super) fn amount(text: &str) -> Option<i64> {
     money::cents(&text[..amount_length(text)?])
 }
 
 /// Whether the amount a text starts with has the minus of money given back.
-fn is_refunded(text: &str) -> bool {
+pub(super) fn is_refunded(text: &str) -> bool {
     amount_length(text).is_some_and(|length| text[length..].starts_with('-'))
 }
 
@@ -334,7 +343,7 @@ pub(super) fn is_number(text: &str) -> bool {
 }
 
 /// The number under the barcode is far longer than anything else printed.
-fn is_receipt_number(text: &str) -> bool {
+pub(super) fn is_receipt_number(text: &str) -> bool {
     text.len() >= 15 && is_number(text)
 }
 

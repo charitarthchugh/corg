@@ -39,6 +39,8 @@ struct ImportPage {
     enter_by_hand: bool,
     memberships: Vec<membership::Model>,
     max_document_megabytes: usize,
+    /// Whether the photo-reading models are installed.
+    can_read_photos: bool,
 }
 
 /// What importing an Online Order again changed and what it left alone.
@@ -91,6 +93,7 @@ async fn show_import_page(
         error: error.map(|error| error.to_string()),
         memberships: corg.memberships().await?,
         max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+        can_read_photos: corg.can_read_photos(),
     };
     Ok(page(status, template))
 }
