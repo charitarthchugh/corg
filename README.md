@@ -2,7 +2,7 @@
 
 A self-hosted record, shared by one household, of what it bought from Costco US and what it took back.
 
-Corg is at an early stage. So far you can set up an installation, sign in and sign out. The Owner can also add people to the household as Members, remove their access, name the household in the settings, and download the photo-reading models. A developer can try the photo reader on a receipt photo from the command line. It is not connected to the app yet.
+Corg is at an early stage. So far you can set up an installation, sign in and sign out. The Owner can also add people to the household as Members, remove their access, name the household in the settings, and download the photo-reading models. Once the models are installed, anyone in the household can import a photo of a paper receipt.
 
 Everyone in the household can record its Costco memberships, and record a Warehouse Purchase by hand with its purchase lines, tax and total. They can all browse the purchases, newest first, open one and correct it, and a purchase stays when the person who added it is removed. Purchase lines with the same Costco item number share one product, and the product's page shows every purchase line for it.
 
@@ -22,7 +22,7 @@ Anyone in the household can attach documents to a purchase or a return as eviden
 
 Anyone in the household can delete a purchase or a return from its page. It moves to Trash, where nothing on it counts as Kept or returned: deleting a return puts its goods back in Kept. Deleting a purchase that return lines have a confirmed match to makes those lines Unmatched, and Corg warns and asks first. Trash lists what is in it and when each will be permanently removed, which is 30 days after it was deleted. Until then it can be restored with its documents. The confirmed matches come back with it if they are still valid, and Corg says which return lines stay Unmatched because theirs are not. After the 30 days Corg permanently removes the purchase or return and deletes its documents, also when it was not running at that moment: it catches up when it starts. Importing a receipt or an Online Order, or recording an Online Order by hand, whose purchase is in Trash records nothing and offers to restore that purchase. The same goes for the receipt of a return whose return is in Trash.
 
-Under Import, anyone in the household can upload the receipt of a Warehouse Purchase or the details of an Online Order instead of typing it. See [Import a receipt](#import-a-receipt) and [Import an Online Order](#import-an-online-order).
+Under Import, anyone in the household can upload the receipt of a Warehouse Purchase or the details of an Online Order instead of typing it, or a photo of a paper receipt. See [Import a receipt](#import-a-receipt), [Import a photo of a receipt](#import-a-photo-of-a-receipt) and [Import an Online Order](#import-an-online-order).
 
 With the browser extension, anyone in the household can save the receipt or order they are viewing on costco.com with one click, instead of saving the page and uploading it. See [The browser extension](#the-browser-extension).
 
@@ -61,7 +61,19 @@ Corg recognises a receipt by the number under its barcode. Importing the same re
 
 Corg recognises the receipt of a return made in a warehouse by itself, and records a return instead: its date, its return lines with what was given back for each, and the refund total with the tax. The file is kept as a document of the return. Every return line starts Unmatched, so the return changes nothing about what is Kept until a person confirms where its goods came from. A return that does not add up to its printed total Needs Review: it is listed under Needs Review, and its return lines cannot be matched until someone approves it. Importing the same return receipt again opens the return Corg already has. No real return receipt was available, so the layout Corg reads is a guess: a purchase receipt with a minus after every amount.
 
-If Corg cannot read a file, it says why and offers to record the purchase by hand. It reads warehouse receipts, of purchases and of returns, and online orders so far: not photos.
+If Corg cannot read a file, it says why and offers to record the purchase by hand.
+
+## Import a photo of a receipt
+
+Photograph the paper receipt of a Warehouse Purchase, or of a return made in a warehouse, and upload the photo under Import. Lay the receipt flat and get all of it in the picture, in good light. The photo must be a JPEG or a PNG of at most 20 MB. Corg refuses a HEIC photo, which is what an iPhone takes by default, and says how to convert it to a JPEG.
+
+Corg reads the photo on your own server: it is never sent anywhere else. It pairs each item number and name with the price printed on the same row, by where they are on the receipt, so a receipt photographed at a tilt is still read row by row. From those rows it records a purchase or a return as it does from a receipt saved from costco.com, and keeps the photo as its document.
+
+Everything read from a photo Needs Review, even when its lines add up to the printed total: a misread digit can still add up. It does not count until someone approves it. While it Needs Review, its page shows the photo beside the lines that were read, so you can check them against it, correct what is wrong and approve it.
+
+A photo does not always show the warehouse or the number under the barcode. Without the warehouse, the purchase is recorded without one. Without the number, Corg cannot recognise the receipt if it is imported again, and says so. Corg has only been tried on one real photo of a receipt, from Costco Canada, and no real return receipt was available.
+
+Reading photos needs the [photo-reading models](#photo-reading-models). Until the Owner has downloaded them, the Import page says that photo reading is not set up, and a photo is refused with that message. You can still record the purchase by hand and attach the photo to it as a document.
 
 A saved page comes from outside, so Corg never runs it or shows it as a page. Before keeping it, Corg removes its scripts, fields and attributes named after a login token or other credential, and anything shaped like a login token. Viewing the document shows the page's source as plain text.
 
@@ -123,7 +135,7 @@ The extension lists what it saved from this browser. Each save is Saved, Needs R
 
 ## Photo-reading models
 
-Corg will read photos of paper receipts on your own server. The models for this do not come with Corg. After creating the Owner's sign-in, setup offers to download them and shows the size first, about 31 MB. You can skip this and finish setup: the Owner can start the download later under Settings, which also show whether the models are installed. Only the Owner can start it.
+Corg reads photos of paper receipts on your own server. The models for this do not come with Corg. After creating the Owner's sign-in, setup offers to download them and shows the size first, about 31 MB. You can skip this and finish setup: the Owner can start the download later under Settings, which also show whether the models are installed. Only the Owner can start it.
 
 Corg downloads one fixed version of the PP-OCRv6 Small models from `huggingface.co` and checks every file against a known checksum. A file that does not match is deleted and never used. If the download fails or is interrupted, start it again from the same page. Files that already arrived whole are not downloaded again.
 
@@ -147,7 +159,7 @@ cargo run
 
 ## Read a photo of a receipt
 
-Corg reads photos on its own machine with PaddleOCR's PP-OCRv6 Small models, run by ONNX Runtime. The photo reader is not part of the app yet, but you can run it on a JPEG or PNG:
+Corg reads photos on its own machine with PaddleOCR's PP-OCRv6 Small models, run by ONNX Runtime. To see what the photo reader finds on a JPEG or PNG before Corg makes a purchase of it, run it from the command line:
 
 ```sh
 cargo run --release -- read-photo tests/samples/costco/warehouse_receipt_photo.jpg

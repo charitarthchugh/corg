@@ -12,7 +12,9 @@ use axum::{
 
 use super::{
     SignedIn, WebError, page,
-    purchases::{DocumentRow, EMPTY_LINES, Fields, MembershipChoice, bought, document_rows},
+    purchases::{
+        DocumentRow, EMPTY_LINES, Fields, MembershipChoice, bought, document_rows, review_photo,
+    },
 };
 use crate::{
     app::{
@@ -83,6 +85,8 @@ struct ReturnPage {
     added_by: Option<String>,
     needs_review: bool,
     review_note: Option<String>,
+    /// The document to show beside the lines while it Needs Review.
+    review_photo: Option<i32>,
     lines: Vec<LineRow>,
     refund_total: String,
     documents: Vec<DocumentRow>,
@@ -413,6 +417,7 @@ async fn show_return(
         returned_on: a_return.returned_on,
         membership: a_return.membership.name,
         added_by: a_return.added_by,
+        review_photo: review_photo(a_return.needs_review, &documents),
         needs_review: a_return.needs_review,
         review_note: a_return.review_note,
         lines,

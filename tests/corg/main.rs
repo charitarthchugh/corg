@@ -8,6 +8,7 @@ mod memberships;
 mod online_orders;
 mod order_imports;
 mod people;
+mod photo_imports;
 mod photo_models;
 mod price_adjustments;
 mod price_paid;

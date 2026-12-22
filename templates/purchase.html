@@ -72,6 +72,10 @@
   </form>
   {% endfor %}
   {% else %}
+  {% if let Some(photo) = review_photo %}
+  <div class="beside">
+  <div>
+  {% endif %}
   <table>
     <thead>
       <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th class="money">Price</th><th class="money">Discount</th><th class="money">Price Paid</th><th class="money">Price Adjustments</th></tr>
@@ -98,6 +102,11 @@
       <tr><th colspan="6">Total</th><td class="money">${{ total }}</td></tr>
     </tfoot>
   </table>
+  {% if let Some(photo) = review_photo %}
+  </div>
+  <a href="/documents/{{ photo }}/file"><img src="/documents/{{ photo }}/file" alt="The photo this was read from"></a>
+  </div>
+  {% endif %}
   <p>Price Paid is what a purchase line cost after its discounts and its share of any order-wide discount, before tax.</p>
   <p><a href="/purchases/{{ id }}/edit">Correct this purchase</a></p>
   {% endif %}

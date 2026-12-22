@@ -111,3 +111,25 @@ label.tick {
   font-size: 0.85em;
   padding: 0 0.25rem;
 }
+
+/* The photo an import was read from, beside the lines read from it. */
+body:has(.beside) {
+  max-width: 70rem;
+}
+
+.beside {
+  align-items: start;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.beside img {
+  max-width: 100%;
+}
+
+@media (max-width: 50rem) {
+  .beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

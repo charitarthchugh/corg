@@ -20,6 +20,10 @@
     <dt>Added by</dt><dd>{{ added_by }}</dd>
     {% endif %}
   </dl>
+  {% if let Some(photo) = review_photo %}
+  <div class="beside">
+  <div>
+  {% endif %}
   <table>
     <thead>
       <tr><th>Item number</th><th>Product</th><th>Quantity</th><th class="money">Refund</th><th>Purchase</th></tr>
@@ -46,6 +50,11 @@
       <tr><th colspan="3">Refund total</th><td class="money">${{ refund_total }}</td><td></td></tr>
     </tfoot>
   </table>
+  {% if let Some(photo) = review_photo %}
+  </div>
+  <a href="/documents/{{ photo }}/file"><img src="/documents/{{ photo }}/file" alt="The photo this was read from"></a>
+  </div>
+  {% endif %}
   <h2>Match</h2>
   <p>Where Corg finds a likely purchase line, it offers it as the Suggested Match. Confirm it, or choose the purchase line each return line's goods really came from and confirm that. What is Kept on that purchase line then goes down by the returned quantity. An Unmatched return line changes nothing.</p>
   {% for line in lines %}
