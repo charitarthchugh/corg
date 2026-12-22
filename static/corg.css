@@ -71,14 +71,16 @@ nav {
   gap: 1rem;
 }
 
-.people {
+.people,
+.documents {
   display: grid;
   gap: 0.5rem;
   list-style: none;
   padding: 0;
 }
 
-.people li {
+.people li,
+.documents li {
   align-items: center;
   display: flex;
   gap: 1rem;

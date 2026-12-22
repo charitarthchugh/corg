@@ -1,3 +1,4 @@
+pub mod documents;
 pub mod kept;
 pub mod memberships;
 pub mod online_orders;
@@ -5,7 +6,7 @@ pub mod price_adjustments;
 pub mod products;
 pub mod purchases;
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use argon2::{
     Argon2,
@@ -41,6 +42,8 @@ pub const SESSION_LENGTH: TimeDelta = TimeDelta::days(30);
 pub struct Corg {
     db: DatabaseConnection,
     clock: Arc<dyn Clock>,
+    /// The folder that holds the files of the documents.
+    documents: Arc<Path>,
     photo_models: PhotoModels,
 }
 
@@ -77,8 +80,16 @@ pub enum Error {
     Invalid(String),
     #[error("There is no such {0}.")]
     NotFound(&'static str),
+    #[error("That file is too large. A document can be at most {} MB.", documents::MAX_DOCUMENT_BYTES / (1024 * 1024))]
+    DocumentTooLarge,
+    #[error(
+        "That file is not a PDF, a JPEG or a PNG, whatever its name says. Only those can be documents."
+    )]
+    UnsupportedDocument,
     #[error(transparent)]
     Database(#[from] DbErr),
+    #[error("could not use the document folder: {0}")]
+    DocumentFolder(#[from] std::io::Error),
     #[error("could not hash a password: {0}")]
     PasswordHash(#[from] password_hash::Error),
     #[error("a password hashing task failed: {0}")]
@@ -106,11 +117,19 @@ pub struct SignIn {
 }
 
 impl Corg {
-    pub fn new(db: DatabaseConnection, clock: Arc<dyn Clock>, photo_models: PhotoModels) -> Self {
+    /// `documents` is the folder to keep the files of the documents in. It
+    /// is created when the first document is attached.
+    pub fn new(
+        db: DatabaseConnection,
+        clock: Arc<dyn Clock>,
+        photo_models: PhotoModels,
+        documents: &Path,
+    ) -> Self {
         Self {
             db,
             clock,
             photo_models,
+            documents: documents.into(),
         }
     }
 

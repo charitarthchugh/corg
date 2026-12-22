@@ -16,6 +16,8 @@ Under Kept, everyone sees the goods the household received and has not returned:
 
 On a purchase's page, anyone can record a Price Adjustment against a purchase line: money Costco gave back on goods the household keeps, with its date and amount. It is not a return, so it never changes what is Kept. Price Paid stays what the line cost, and the line's Price Adjustments are shown beside it. Adjustments that would total more than the line's Price Paid are refused, and so is correcting a purchase so that a line costs less than its adjustments. A Price Adjustment can be corrected or removed.
 
+Anyone in the household can attach documents to a purchase as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake.
+
 ## Run it with Docker
 
 ```sh
@@ -37,7 +39,9 @@ The models are kept in the `photo-models` folder of the data folder, so they sur
 
 ## Where the data is
 
-In Docker, the data is in the `corg-data` volume. It survives restarts and replacing the container.
+The documents are kept in the `documents` folder of the data folder, one file each under a name Corg chooses.
+
+In Docker, the data, documents included, is in the `corg-data` volume. It survives restarts and replacing the container.
 
 To reach Corg from other devices, put it behind a reverse proxy that provides HTTPS and set `CORG_SECURE_COOKIES=true`.
 
@@ -56,14 +60,16 @@ Corg reads its settings from environment variables.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `CORG_DATABASE_URL` | `sqlite://corg.db?mode=rwc` | The database. `mode=rwc` lets SQLite create the file. For Postgres, use `postgres://user:password@host/database`. |
-| `CORG_DATA_DIR` | `data` | The folder for data that is not in the database, such as the photo-reading models. |
+| `CORG_DATA_DIR` | `data` | The folder for data that is not in the database: the documents and the photo-reading models. |
 | `CORG_LISTEN` | `127.0.0.1:3000` | The address and port to listen on. |
 | `CORG_SECURE_COOKIES` | `false` | Set to `true` when people reach Corg over HTTPS. Signing in then stops working over plain HTTP. |
 | `RUST_LOG` | `info` | How much to log. |
 
 The Docker image sets `CORG_DATABASE_URL` to `sqlite:///data/corg.db?mode=rwc`, `CORG_DATA_DIR` to `/data` and `CORG_LISTEN` to `0.0.0.0:3000`.
 
-Changing `CORG_DATABASE_URL` does not move existing data.
+Changing `CORG_DATABASE_URL` or `CORG_DATA_DIR` does not move existing data. The database and the documents in the data folder belong together: back up and move both.
+
+If a reverse proxy is in front of Corg, let it pass requests of at least 21 MB, or large documents are refused before they reach Corg.
 
 ## Test it
 

@@ -55,7 +55,9 @@ impl Installation {
         let db = db::connect(&database_url).await.unwrap();
         let photo_models =
             PhotoModels::open(data.path(), test_model_set(), model_source.clone()).unwrap();
-        let router = http::router(Corg::new(db, clock.clone(), photo_models), false);
+        let documents = data.path().join("documents");
+        let corg = Corg::new(db, clock.clone(), photo_models, &documents);
+        let router = http::router(corg, false);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });

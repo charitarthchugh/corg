@@ -1,3 +1,4 @@
+mod documents;
 mod kept;
 mod memberships;
 mod online_orders;

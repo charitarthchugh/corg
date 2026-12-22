@@ -115,5 +115,27 @@
     </form>
   </section>
   {% endfor %}
+  <h2>Documents</h2>
+  {% if documents.is_empty() %}
+  <p>No document is attached to this purchase.</p>
+  {% else %}
+  <ul class="documents">
+    {% for document in documents %}
+    <li>
+      <a href="/documents/{{ document.id }}/file">{{ document.name }}</a>
+      <span>{{ document.kind }}, {{ document.size }}</span>
+      <a href="/documents/{{ document.id }}/download" download>Download</a>
+      <form method="post" action="/documents/{{ document.id }}/remove"><button>Remove</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" action="/purchases/{{ id }}/documents" enctype="multipart/form-data">
+    <label>Attach a PDF, a photo or a screenshot
+      <input type="file" name="file" accept="application/pdf,image/jpeg,image/png" required>
+    </label>
+    <p>The file must be a PDF, a JPEG or a PNG of at most {{ max_document_megabytes }} MB.</p>
+    <button>Attach document</button>
+  </form>
 </main>
 {% endblock %}
