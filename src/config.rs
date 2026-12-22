@@ -1,4 +1,4 @@
-use std::{env, net::SocketAddr};
+use std::{env, net::SocketAddr, path::PathBuf};
 
 /// Settings read from the environment when Corg starts.
 #[derive(Debug)]
@@ -7,6 +7,8 @@ pub struct Config {
     pub listen: SocketAddr,
     /// Mark cookies as HTTPS-only.
     pub secure_cookies: bool,
+    /// The folder holding the photo-reading models.
+    pub photo_models: PathBuf,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -22,6 +24,7 @@ impl Config {
             database_url: read("CORG_DATABASE_URL", "sqlite://corg.db?mode=rwc")?,
             listen: read("CORG_LISTEN", "127.0.0.1:3000")?,
             secure_cookies: read("CORG_SECURE_COOKIES", "false")?,
+            photo_models: read("CORG_PHOTO_MODELS", "photo-models")?,
         })
     }
 }

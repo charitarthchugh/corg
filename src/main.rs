@@ -1,19 +1,72 @@
-use std::{error::Error, sync::Arc};
+use std::{env, error::Error, fs, io::Write, path::Path, process::ExitCode, sync::Arc};
 
-use corg::{app::Corg, clock::SystemClock, config::Config, db, http};
+use corg::{
+    app::Corg,
+    clock::SystemClock,
+    config::Config,
+    db, http,
+    photo_reader::{PaddleReader, PhotoReader},
+};
 use tokio::{
     net::TcpListener,
     signal::unix::{SignalKind, signal},
 };
 use tracing_subscriber::EnvFilter;
 
+const USAGE: &str = "Usage:
+  corg                    Serve the installation
+  corg read-photo PHOTO   Print the text read from a photo of a receipt";
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
+    let config = Config::from_env()?;
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => serve(config),
+        ["read-photo", photo] => read_photo(&config, Path::new(photo)),
+        _ => Err(USAGE.into()),
+    }
+}
+
+/// Prints each line of text on a photo: the corners of its position (top
+/// left, top right, bottom right, bottom left, in pixels), the confidence
+/// and the text, separated by tabs.
+fn read_photo(config: &Config, photo: &Path) -> Result<(), Box<dyn Error>> {
+    let reader = PaddleReader::from_folder(&config.photo_models)?;
+    let photo = fs::read(photo).map_err(|error| format!("{}: {error}", photo.display()))?;
+    let mut out = std::io::stdout().lock();
+    for line in reader.read(&photo)? {
+        let corners: Vec<String> = line
+            .corners
+            .iter()
+            .map(|corner| format!("{:.0},{:.0}", corner.x, corner.y))
+            .collect();
+        writeln!(
+            out,
+            "{}\t{:.3}\t{}",
+            corners.join(" "),
+            line.confidence,
+            line.text
+        )?;
+    }
+    Ok(())
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
 
-    let config = Config::from_env()?;
     let db = db::connect(&config.database_url).await?;
     let router = http::router(Corg::new(db, Arc::new(SystemClock)), config.secure_cookies);
 

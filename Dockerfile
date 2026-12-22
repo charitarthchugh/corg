@@ -1,4 +1,8 @@
 FROM docker.io/library/rust:1-slim-trixie AS build
+# ONNX Runtime, which reads photos, is C++. The build downloads it and links
+# it into the corg binary, so the image below needs only the C++ standard
+# library, which Debian already includes.
+RUN apt-get update && apt-get install --yes --no-install-recommends g++ && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
@@ -9,7 +13,7 @@ FROM docker.io/library/debian:trixie-slim
 RUN useradd --uid 10001 corg && install -d -o corg -g corg /data
 COPY --from=build /usr/local/bin/corg /usr/local/bin/corg
 USER corg
-ENV CORG_DATABASE_URL=sqlite:///data/corg.db?mode=rwc CORG_LISTEN=0.0.0.0:3000
+ENV CORG_DATABASE_URL=sqlite:///data/corg.db?mode=rwc CORG_LISTEN=0.0.0.0:3000 CORG_PHOTO_MODELS=/data/photo-models
 VOLUME /data
 EXPOSE 3000
 CMD ["corg"]
