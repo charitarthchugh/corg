@@ -9,7 +9,7 @@
   <section class="review">
     <h2>Needs Review</h2>
     <p>This return was imported and does not count until someone has checked it against its document.{% if let Some(review_note) = review_note %} {{ review_note }}{% endif %}</p>
-    <p>Its return lines cannot be matched until it is approved. Approve it once you have checked it.</p>
+    <p>Its return lines cannot be matched until it is approved. <a href="/returns/{{ id }}/edit">Correct it</a> if it is wrong. Approve it once it is right.</p>
     <form method="post" action="/returns/{{ id }}/approve"><button>Approve</button></form>
   </section>
   {% endif %}
@@ -55,6 +55,7 @@
   <a href="/documents/{{ photo }}/file"><img src="/documents/{{ photo }}/file" alt="The photo this was read from"></a>
   </div>
   {% endif %}
+  <p><a href="/returns/{{ id }}/edit">Correct this return</a></p>
   <h2>Match</h2>
   <p>Where Corg finds a likely purchase line, it offers it as the Suggested Match. Confirm it, or choose the purchase line each return line's goods really came from and confirm that. What is Kept on that purchase line then goes down by the returned quantity. An Unmatched return line changes nothing.</p>
   {% for line in lines %}

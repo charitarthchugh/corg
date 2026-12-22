@@ -17,7 +17,7 @@ use crate::{
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/returns", get(returns).post(record_return))
-        .route("/returns/{id}", get(a_return))
+        .route("/returns/{id}", get(a_return).put(correct_return))
         .route(
             "/returns/{id}/lines/{line_id}/match",
             put(confirm_match).delete(undo_match),
@@ -47,6 +47,15 @@ async fn a_return(
     Path(id): Path<i32>,
 ) -> Result<Json<Return>, ApiError> {
     Ok(Json(corg.a_return(id).await?))
+}
+
+async fn correct_return(
+    State(corg): State<Corg>,
+    _: SignedIn,
+    Path(id): Path<i32>,
+    Json(details): Json<ReturnDetails>,
+) -> Result<Json<Return>, ApiError> {
+    Ok(Json(corg.correct_return(id, details).await?))
 }
 
 async fn unmatched_return_lines(

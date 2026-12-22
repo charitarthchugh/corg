@@ -386,3 +386,54 @@ async fn approving_a_return_needs_a_signed_in_person_and_an_existing_return() {
     let missing = owner.post("/api/returns/1/approve").send().await.unwrap();
     assert_eq!(missing.status(), 404);
 }
+
+#[tokio::test]
+async fn an_imported_return_that_needs_review_can_be_corrected_and_then_approved() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let mut imported = import(
+        &owner,
+        membership,
+        "wrong_total.html",
+        return_receipt_with_wrong_total(),
+    )
+    .await;
+    let a_return = imported["return"].take();
+    assert_eq!(a_return["needs_review"], true);
+    let line = |line: &Value, quantity: i64| {
+        json!({
+            "id": line["id"],
+            "item_number": line["product"]["item_number"],
+            "quantity": quantity,
+            "refund_cents": line["refund_cents"],
+        })
+    };
+
+    // The total was read wrongly, and so was the quantity of the first line.
+    let path = format!("/api/returns/{}", a_return["id"]);
+    let correction = json!({
+        "returned_on": a_return["returned_on"],
+        "membership_id": membership,
+        "lines": [line(&a_return["lines"][0], 2), line(&a_return["lines"][1], 1)],
+        "refund_total_cents": 3320,
+    });
+    let response = owner.put(&path).json(&correction).send().await.unwrap();
+
+    assert_eq!(response.status(), 200);
+    let corrected: Value = response.json().await.unwrap();
+    assert_eq!(corrected["refund_total_cents"], 3320);
+    assert_eq!(corrected["lines"][0]["quantity"], 2);
+    assert_eq!(corrected["lines"][0]["id"], a_return["lines"][0]["id"]);
+    assert_eq!(corrected["receipt_number"], a_return["receipt_number"]);
+    // Correcting alone does not approve it.
+    assert_eq!(corrected["needs_review"], true);
+    assert_eq!(corrected["review_note"], a_return["review_note"]);
+
+    let approve = format!("/api/returns/{}/approve", a_return["id"]);
+    let approved = owner.post(&approve).send().await.unwrap();
+    assert_eq!(approved.status(), 200);
+    let approved: Value = approved.json().await.unwrap();
+    assert_eq!(approved["needs_review"], false);
+    assert_eq!(approved["lines"], corrected["lines"]);
+}

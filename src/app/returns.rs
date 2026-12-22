@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     Corg, Error,
     kept::{KeptProduct, KeptPurchaseLine, received_quantity},
-    locks::lock_purchases_of_lines,
+    locks::{lock_purchases_of_lines, lock_return},
     products::{self, Product},
     purchases::{PurchaseOfLine, invalid, product_numbered, require_membership, warehouse_of},
 };
@@ -17,7 +17,7 @@ use crate::db::{
     purchase_line, return_line, returns,
 };
 
-/// What a person enters about a return to record it.
+/// What a person enters about a return, to record or correct it.
 #[derive(Deserialize)]
 pub struct ReturnDetails {
     /// The date on the return receipt, as `2026-01-15`.
@@ -30,6 +30,9 @@ pub struct ReturnDetails {
 
 #[derive(Deserialize)]
 pub struct ReturnLineDetails {
+    /// The return line to correct. Without it, the line is new.
+    #[serde(default)]
+    pub id: Option<i32>,
     pub item_number: String,
     /// Names the product the first time its item number is recorded.
     #[serde(default)]
@@ -171,21 +174,94 @@ impl Corg {
         .insert(&transaction)
         .await?;
         for (position, line) in details.lines.iter().enumerate() {
-            let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
-            return_line::ActiveModel {
-                return_id: Set(recorded.id),
-                product_id: Set(product.id),
-                position: Set(position as i32),
-                quantity: Set(line.quantity),
-                refund_cents: Set(line.refund_cents),
-                ..Default::default()
+            if line.id.is_some() {
+                return invalid("A new return cannot contain an existing return line.");
             }
-            .insert(&transaction)
-            .await?;
+            let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
+            new_line(recorded.id, product.id, position, line)
+                .insert(&transaction)
+                .await?;
         }
         let recorded = load_return(&transaction, recorded.id).await?;
         transaction.commit().await?;
         self.with_suggested_matches(recorded).await
+    }
+
+    /// Replaces what is recorded about a return, also one that Needs Review.
+    /// Lines given with their id stay the same return lines, lines without
+    /// one are added, and lines left out are removed with their matches.
+    ///
+    /// A line that stays keeps its confirmed match, so the correction is
+    /// refused if the match rules would refuse that match now.
+    pub async fn correct_return(&self, id: i32, details: ReturnDetails) -> Result<Return, Error> {
+        let (returned_on, details) = details.checked()?;
+        let transaction = self.db.begin().await?;
+        if !lock_return(&transaction, id).await? {
+            return Err(Error::NotFound("return"));
+        }
+        let a_return = returns::Entity::find_by_id(id)
+            .filter(returns::Column::DeletedAt.is_null())
+            .one(&transaction)
+            .await?
+            .ok_or(Error::NotFound("return"))?;
+        let mut removed: HashMap<i32, return_line::Model> = return_line::Entity::find()
+            .filter(return_line::Column::ReturnId.eq(id))
+            .all(&transaction)
+            .await?
+            .into_iter()
+            .map(|line| (line.id, line))
+            .collect();
+        // Nobody else matches to the purchases these lines are matched to
+        // until it is decided whether their matches still hold.
+        let matched_to = removed.values().filter_map(|line| line.purchase_line_id);
+        lock_purchases_of_lines(&transaction, matched_to).await?;
+        require_membership(&transaction, details.membership_id).await?;
+        let mut a_return: returns::ActiveModel = a_return.into();
+        a_return.returned_on = Set(returned_on);
+        a_return.membership_id = Set(details.membership_id);
+        a_return.refund_total_cents = Set(details.refund_total_cents);
+        a_return.update(&transaction).await?;
+
+        let mut still_matched = Vec::new();
+        for (position, line) in details.lines.iter().enumerate() {
+            let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
+            let mut corrected = new_line(id, product.id, position, line);
+            let Some(line_id) = line.id else {
+                corrected.insert(&transaction).await?;
+                continue;
+            };
+            let Some(recorded) = removed.remove(&line_id) else {
+                return invalid("A return line does not belong to this return.");
+            };
+            corrected.id = Set(line_id);
+            let corrected = corrected.update(&transaction).await?;
+            if let Some(purchase_line_id) = recorded.purchase_line_id {
+                still_matched.push((corrected, purchase_line_id, &line.item_number));
+            }
+        }
+        // Every line has its corrected quantity by now, so lines matched to
+        // the same purchase line are counted as they will be.
+        for (line, purchase_line_id, item_number) in still_matched {
+            if let CanMatch::No(why_not) = can_match(&transaction, &line, purchase_line_id).await? {
+                return invalid(format!(
+                    "The return line for item number {item_number} has a confirmed match that this correction would break. {} Undo the match first.",
+                    why_not.when_confirming()
+                ));
+            }
+        }
+        if !removed.is_empty() {
+            match_before_trash::Entity::delete_many()
+                .filter(match_before_trash::Column::ReturnLineId.is_in(removed.keys().copied()))
+                .exec(&transaction)
+                .await?;
+            return_line::Entity::delete_many()
+                .filter(return_line::Column::Id.is_in(removed.into_keys()))
+                .exec(&transaction)
+                .await?;
+        }
+        let corrected = load_return(&transaction, id).await?;
+        transaction.commit().await?;
+        self.with_suggested_matches(corrected).await
     }
 
     /// Every return in the household, newest first.
@@ -545,6 +621,23 @@ pub(super) async fn described(
         needs_review: a_return.needs_review,
         review_note: a_return.review_note,
     })
+}
+
+/// A return line as a person entered it, before it is saved.
+fn new_line(
+    return_id: i32,
+    product_id: i32,
+    position: usize,
+    line: &ReturnLineDetails,
+) -> return_line::ActiveModel {
+    return_line::ActiveModel {
+        return_id: Set(return_id),
+        product_id: Set(product_id),
+        position: Set(position as i32),
+        quantity: Set(line.quantity),
+        refund_cents: Set(line.refund_cents),
+        ..Default::default()
+    }
 }
 
 /// Whether a return line can be matched to a purchase line.

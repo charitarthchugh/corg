@@ -294,3 +294,88 @@ async fn a_document_can_be_attached_to_a_return_and_removed_in_the_pages() {
     assert_eq!((removed.status, &removed.path), (200, &path));
     assert_eq!(removed.texts(".documents li"), [] as [&str; 0]);
 }
+
+#[tokio::test]
+async fn a_return_can_be_corrected_in_the_pages() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let details = json!({
+        "returned_on": "2026-02-01",
+        "membership_id": membership,
+        "lines": [
+            { "item_number": "1234567", "name": "Olive Oil 2 L", "quantity": 1, "refund_cents": 1699 },
+            { "item_number": "7654321", "name": "Paper Towels", "quantity": 1, "refund_cents": 1999 },
+        ],
+        "refund_total_cents": 3698,
+    });
+    let response = owner
+        .post("/api/returns")
+        .json(&details)
+        .send()
+        .await
+        .unwrap();
+    let a_return: serde_json::Value = response.json().await.unwrap();
+    let path = format!("/returns/{}", a_return["id"]);
+    let edit = format!("{path}/edit");
+    let visitor = installation.visitor();
+    assert_eq!(Page::open(&visitor, &edit).await.path, "/sign-in");
+
+    let page = Page::open(&owner, &path).await;
+    assert!(page.attributes("main a", "href").contains(&edit));
+    let form = Page::open(&owner, &edit).await;
+    assert_eq!(form.status, 200);
+    assert_eq!(form.texts("h1"), ["Correct a return"]);
+    assert_eq!(
+        form.attributes("input[name=returned_on]", "value"),
+        ["2026-02-01"]
+    );
+    let item_numbers = form.attributes("input[name=item_number]", "value");
+    assert_eq!(item_numbers[..2], ["1234567", "7654321"]);
+    assert_eq!(
+        form.attributes("input[name=refund]", "value")[..2],
+        ["16.99", "19.99"]
+    );
+    let line_ids = form.attributes("input[name=line_id]", "value");
+    let membership = membership.to_string();
+    // Two bottles went back, not one, and the paper towels never did.
+    let fields = [
+        ("returned_on", "2026-02-02"),
+        ("membership_id", membership.as_str()),
+        ("item_number", "1234567"),
+        ("line_id", line_ids[0].as_str()),
+        ("product_name", ""),
+        ("quantity", "2"),
+        ("refund", "33.98"),
+        ("item_number", ""),
+        ("line_id", line_ids[1].as_str()),
+        ("product_name", ""),
+        ("quantity", ""),
+        ("refund", ""),
+        ("refund_total", "33.98"),
+    ];
+
+    let refused = form
+        .submit(
+            &owner,
+            &path,
+            &[&fields[..12], &[("refund_total", "a lot")]].concat(),
+        )
+        .await;
+    assert_eq!(refused.status, 422);
+    assert_eq!(
+        refused.texts(".error"),
+        ["Enter the refund total in dollars and cents, like 56.02."]
+    );
+    assert_eq!(refused.texts("h1"), ["Correct a return"]);
+    assert_eq!(refused.attributes("input[name=quantity]", "value")[0], "2");
+
+    let corrected = refused.submit(&owner, &path, &fields).await;
+    assert_eq!((corrected.status, &corrected.path), (200, &path));
+    assert_eq!(
+        corrected.texts("tbody tr"),
+        ["1234567 Olive Oil 2 L 2 $33.98 Unmatched"]
+    );
+    assert_eq!(corrected.texts("tfoot td")[0], "$33.98");
+    assert_eq!(corrected.texts("dd")[0], "2026-02-02");
+}
