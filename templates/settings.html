@@ -12,5 +12,12 @@
     <button>Save settings</button>
   </form>
   {% include "photo_models.html" %}
+  <section id="backup">
+    <h2>Backup</h2>
+    <p>A backup is one file with all the household's records and documents, as they are at the moment you create it. To restore it, start a new, empty Corg installation and choose "Restore a backup" on its setup page. That is also how to move between SQLite and Postgres.</p>
+    <p>A backup contains your household's private data: every purchase, return and document, and the names and password hashes of its people. Keep it somewhere only you can reach.</p>
+    <p>The photo-reading models are not included. After restoring a backup, download them again here.</p>
+    <p><a href="/backup" download>Create and download a backup</a></p>
+  </section>
 </main>
 {% endblock %}

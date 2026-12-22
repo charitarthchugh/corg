@@ -1,3 +1,4 @@
+pub mod backups;
 pub mod documents;
 pub mod extension;
 pub mod imports;
@@ -121,6 +122,22 @@ pub enum Error {
     /// An uploaded document that no purchase could be read from.
     #[error("{0} You can enter it by hand instead.")]
     Unreadable(#[from] import::Unreadable),
+    /// A backup can only be restored into a new, empty installation.
+    #[error(
+        "This installation is already set up. A backup can only be restored into a new, empty installation."
+    )]
+    RestoreOverData,
+    #[error(
+        "That backup has format version {format_version}. This Corg restores only format version {}, so nothing was restored. Use the version of Corg that made the backup, or a newer one.",
+        backups::FORMAT_VERSION
+    )]
+    UnsupportedBackup { format_version: u64 },
+    /// What was uploaded to restore is not a whole backup. The words say
+    /// what is wrong with it.
+    #[error(
+        "That file is not a Corg backup, or it is damaged or incomplete: {0}. Nothing was restored."
+    )]
+    DamagedBackup(&'static str),
     #[error(transparent)]
     Database(#[from] DbErr),
     #[error("could not use the document folder: {0}")]

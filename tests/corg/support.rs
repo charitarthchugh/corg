@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, BTreeSet, HashMap},
     env,
     sync::{Arc, Condvar, Mutex},
     time::Duration,
@@ -16,7 +16,7 @@ use corg::{
     photo_reader::{PhotoReadError, PhotoReader, Point, TextLine},
 };
 use reqwest::{Client, RequestBuilder, Response};
-use sea_orm::{ConnectionTrait, Database};
+use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -40,10 +40,23 @@ pub struct Installation {
 
 impl Installation {
     pub async fn new() -> Self {
+        match env::var("CORG_TEST_POSTGRES_URL") {
+            Ok(server) => Self::on(Some(&server)).await,
+            Err(_) => Self::on(None).await,
+        }
+    }
+
+    /// A running Corg with its own empty SQLite database, whatever
+    /// database the other installations of this test run use.
+    pub async fn on_sqlite() -> Self {
+        Self::on(None).await
+    }
+
+    async fn on(postgres_server: Option<&str>) -> Self {
         let data = TempDir::new().unwrap();
-        let database_url = match env::var("CORG_TEST_POSTGRES_URL") {
-            Ok(server) => create_postgres_database(&server).await,
-            Err(_) => format!("sqlite://{}/corg.db?mode=rwc", data.path().display()),
+        let database_url = match postgres_server {
+            Some(server) => create_postgres_database(server).await,
+            None => format!("sqlite://{}/corg.db?mode=rwc", data.path().display()),
         };
         let clock = Arc::new(TestClock::new());
         let model_source = Arc::new(TestModelSource::new());
@@ -149,6 +162,35 @@ impl Installation {
             url: self.url.clone(),
             client: Client::builder().cookie_store(true).build().unwrap(),
         }
+    }
+
+    /// The tables of this installation's database, each with the names
+    /// of its columns. This is for the test that every kind of record is
+    /// in a backup, which cannot learn from Corg what Corg forgot.
+    pub async fn tables(&self) -> BTreeMap<String, BTreeSet<String>> {
+        let db = Database::connect(&self.database_url).await.unwrap();
+        let columns = match db.get_database_backend() {
+            DatabaseBackend::Postgres => {
+                "SELECT table_name::text AS table_name, column_name::text AS column_name \
+                 FROM information_schema.columns WHERE table_schema = 'public'"
+            }
+            _ => {
+                "SELECT m.name AS table_name, p.name AS column_name \
+                 FROM sqlite_master m JOIN pragma_table_info(m.name) p \
+                 WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%'"
+            }
+        };
+        let mut tables: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for row in db
+            .query_all_raw(Statement::from_string(db.get_database_backend(), columns))
+            .await
+            .unwrap()
+        {
+            let table: String = row.try_get("", "table_name").unwrap();
+            let column: String = row.try_get("", "column_name").unwrap();
+            tables.entry(table).or_default().insert(column);
+        }
+        tables
     }
 
     pub fn pass(&self, time: TimeDelta) {

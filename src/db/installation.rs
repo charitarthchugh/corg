@@ -4,7 +4,7 @@ use sea_orm::entity::prelude::*;
 /// setup succeed once, however many people try at the same moment.
 pub const ONLY_ID: i32 = 1;
 
-#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, serde::Serialize, serde::Deserialize)]
 #[sea_orm(table_name = "installation")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]

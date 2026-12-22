@@ -1,7 +1,7 @@
 use sea_orm::entity::prelude::*;
 
 /// A browser extension that a person has connected to the installation.
-#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, serde::Serialize, serde::Deserialize)]
 #[sea_orm(table_name = "extension_connection")]
 pub struct Model {
     #[sea_orm(primary_key)]

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Restore a backup{% endblock %}
+{% block body %}
+<main>
+  <h1>Restore a backup</h1>
+  <p>Choose a backup that the Owner of a Corg installation created. All its records, documents and people are put into this new installation, and everyone signs in with the name and password they had.</p>
+  <p>The photo-reading models are not part of a backup. After restoring, the Owner can download them again under Settings.</p>
+  {% include "error.html" %}
+  <form method="post" action="/setup/restore" enctype="multipart/form-data">
+    <label>Backup
+      <input name="file" type="file" accept=".zip,application/zip" required>
+    </label>
+    <button>Restore the backup</button>
+  </form>
+  <p><a href="/setup">Set up without a backup</a></p>
+</main>
+{% endblock %}
