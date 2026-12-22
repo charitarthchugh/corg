@@ -1,7 +1,7 @@
 use sea_orm::entity::prelude::*;
 
 /// A return. The table is called `return`, which Rust keeps for itself.
-#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, serde::Serialize, serde::Deserialize)]
 #[sea_orm(table_name = "return")]
 pub struct Model {
     #[sea_orm(primary_key)]

@@ -1,4 +1,5 @@
 mod api;
+mod backups;
 mod documents;
 mod session;
 mod web;
@@ -49,14 +50,17 @@ fn describe(error: &Error) -> (StatusCode, String) {
         | Error::CannotRemoveYourself
         | Error::OrderAlreadyRecorded { .. }
         | Error::ConfirmedMatches { .. }
-        | Error::OrderInTrash { .. } => StatusCode::CONFLICT,
+        | Error::OrderInTrash { .. }
+        | Error::RestoreOverData => StatusCode::CONFLICT,
         Error::NoSuchPerson | Error::NotFound(_) => StatusCode::NOT_FOUND,
         Error::OwnerOnly => StatusCode::FORBIDDEN,
         Error::NameMissing
         | Error::PasswordTooShort
         | Error::HouseholdNameTooLong
         | Error::Invalid(_)
-        | Error::Unreadable(_) => StatusCode::UNPROCESSABLE_ENTITY,
+        | Error::Unreadable(_)
+        | Error::UnsupportedBackup { .. }
+        | Error::DamagedBackup(_) => StatusCode::UNPROCESSABLE_ENTITY,
         Error::WrongCredentials | Error::NotSignedIn => StatusCode::UNAUTHORIZED,
         Error::DocumentTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         Error::UnsupportedDocument => StatusCode::UNSUPPORTED_MEDIA_TYPE,

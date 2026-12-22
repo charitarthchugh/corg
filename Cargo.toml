@@ -11,6 +11,7 @@ askama = "0.16"
 axum = { version = "0.8", features = ["macros", "multipart"] }
 axum-extra = { version = "0.12", features = ["cookie"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+futures-util = { version = "0.3", default-features = false }
 hex = "0.4"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 # ort 2.0 is a release candidate, so the version is exact (ADR 0005).
@@ -31,6 +32,7 @@ time = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 reqwest = { version = "0.13", default-features = false, features = ["cookies", "form", "json", "multipart"] }
