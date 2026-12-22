@@ -1,61 +1,9 @@
 //! A smoke test of connecting the browser extension in the pages. The
 //! rules behind them are tested through the API.
 
-use reqwest::{Client, Response};
-use scraper::{Html, Selector};
+use reqwest::Client;
 
-use crate::support::{Installation, Visitor};
-
-/// What a person sees in their browser.
-struct Page {
-    status: u16,
-    path: String,
-    html: Html,
-}
-
-impl Page {
-    async fn open(visitor: &Visitor, path: &str) -> Self {
-        Self::read(visitor.get(path).send().await.unwrap()).await
-    }
-
-    /// Fills in the form that goes to `action` and sends it.
-    async fn submit(&self, visitor: &Visitor, action: &str, fields: &[(&str, &str)]) -> Self {
-        let form = format!("form[method=post][action='{action}']");
-        assert_eq!(self.texts(&format!("{form} button")).len(), 1, "{action}");
-        for (name, _) in fields {
-            let input = format!("{form} input[name={name}]");
-            assert_eq!(self.attributes(&input, "name").len(), 1, "no field {name}");
-        }
-        Self::read(visitor.post(action).form(fields).send().await.unwrap()).await
-    }
-
-    async fn read(response: Response) -> Self {
-        Self {
-            status: response.status().as_u16(),
-            path: response.url().path().to_owned(),
-            html: Html::parse_document(&response.text().await.unwrap()),
-        }
-    }
-
-    fn text(&self) -> String {
-        let text: String = self.html.root_element().text().collect();
-        text.split_whitespace().collect::<Vec<_>>().join(" ")
-    }
-
-    fn texts(&self, selector: &str) -> Vec<String> {
-        let selector = Selector::parse(selector).unwrap();
-        let found = self.html.select(&selector);
-        found.map(|e| e.text().collect::<String>()).collect()
-    }
-
-    fn attributes(&self, selector: &str, attribute: &str) -> Vec<String> {
-        let selector = Selector::parse(selector).unwrap();
-        let found = self.html.select(&selector);
-        found
-            .filter_map(|e| e.attr(attribute).map(str::to_owned))
-            .collect()
-    }
-}
+use crate::support::{Installation, Page};
 
 async fn check(installation: &Installation, code: &str) -> u16 {
     let address = installation.address();

@@ -3,27 +3,13 @@ use std::fs;
 use reqwest::multipart::{Form, Part};
 use serde_json::{Value, json};
 
-use crate::support::{Installation, NAME, Visitor};
+use crate::support::{Installation, NAME, Visitor, warehouse_purchase};
 
 /// Sends `body` to `path` and returns what Corg answered with `status`.
 async fn post(person: &Visitor, path: &str, body: &Value, status: u16) -> Value {
     let response = person.post(path).json(body).send().await.unwrap();
     assert_eq!(response.status(), status);
     response.json().await.unwrap()
-}
-
-/// A Warehouse Purchase of these `(item number, name, quantity)` lines.
-fn warehouse_purchase(membership: i64, purchased_on: &str, lines: &[(&str, &str, i64)]) -> Value {
-    json!({
-        "purchased_on": purchased_on,
-        "warehouse": "Seattle",
-        "membership_id": membership,
-        "lines": lines.iter().map(|(item_number, name, quantity)| json!({
-            "item_number": item_number, "name": name, "quantity": quantity, "price_cents": 1000,
-        })).collect::<Vec<_>>(),
-        "tax_cents": 0,
-        "total_cents": 1000 * lines.len(),
-    })
 }
 
 /// A return of these `(item number, quantity)` lines, refunded at $5.00 each.

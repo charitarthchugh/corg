@@ -8,29 +8,11 @@ use reqwest::{
 };
 use serde_json::{Value, json};
 
-use crate::support::{Installation, Visitor};
-
-fn sample(name: &str) -> Vec<u8> {
-    fs::read(format!("tests/samples/costco/{name}")).unwrap()
-}
+use crate::support::{Installation, Visitor, sample, upload};
 
 /// What a sample is expected to be read as, written beside it by hand.
 fn expected(name: &str) -> Value {
     serde_json::from_slice(&sample(&format!("{name}.json"))).unwrap()
-}
-
-/// Uploads a document to import, the way a browser's form does.
-async fn upload(person: &Visitor, membership: i64, name: &str, contents: Vec<u8>) -> Response {
-    let file = Part::bytes(contents).file_name(name.to_owned());
-    let form = Form::new()
-        .text("membership_id", membership.to_string())
-        .part("file", file);
-    person
-        .post("/api/imports")
-        .multipart(form)
-        .send()
-        .await
-        .unwrap()
 }
 
 /// Imports a sample document that Corg has not seen and returns the purchase.

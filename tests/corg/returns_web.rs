@@ -2,62 +2,9 @@
 //! behind them are tested through the API.
 
 use reqwest::multipart::{Form, Part};
-use scraper::{Html, Selector};
 use serde_json::json;
 
-use crate::support::{Installation, Visitor};
-
-/// What a person sees in their browser.
-struct Page {
-    status: u16,
-    path: String,
-    html: Html,
-}
-
-impl Page {
-    async fn open(visitor: &Visitor, path: &str) -> Self {
-        Self::read(visitor.get(path).send().await.unwrap()).await
-    }
-
-    /// Fills in the page's form that goes to `action` and sends it.
-    async fn submit(&self, visitor: &Visitor, action: &str, fields: &[(&str, &str)]) -> Self {
-        let form = Selector::parse(&format!("form[method=post][action='{action}']")).unwrap();
-        let form = self.html.select(&form).next().expect("no form");
-        for (name, _) in fields {
-            let field = Selector::parse(&format!("[name={name}]")).unwrap();
-            assert!(form.select(&field).next().is_some(), "no field {name}");
-        }
-        Self::read(visitor.post(action).form(fields).send().await.unwrap()).await
-    }
-
-    async fn read(response: reqwest::Response) -> Self {
-        Self {
-            status: response.status().as_u16(),
-            path: response.url().path().to_owned(),
-            html: Html::parse_document(&response.text().await.unwrap()),
-        }
-    }
-
-    /// The text of each element that `selector` finds, with single spaces.
-    fn texts(&self, selector: &str) -> Vec<String> {
-        let selector = Selector::parse(selector).unwrap();
-        let found = self.html.select(&selector);
-        found
-            .map(|element| {
-                let text: String = element.text().collect();
-                text.split_whitespace().collect::<Vec<_>>().join(" ")
-            })
-            .collect()
-    }
-
-    fn attributes(&self, selector: &str, name: &str) -> Vec<String> {
-        let selector = Selector::parse(selector).unwrap();
-        let found = self.html.select(&selector);
-        found
-            .map(|element| element.attr(name).unwrap_or_default().to_owned())
-            .collect()
-    }
-}
+use crate::support::{Installation, Page};
 
 #[tokio::test]
 async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {

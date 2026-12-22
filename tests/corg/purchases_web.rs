@@ -1,15 +1,9 @@
 //! A smoke test of recording a Warehouse Purchase in the pages. The rules
 //! behind them are tested through the API.
 
-use reqwest::{
-    Response,
-    multipart::{Form, Part},
-};
-use scraper::{Html, Selector};
-
 use serde_json::{Value, json};
 
-use crate::support::{Installation, Visitor};
+use crate::support::{Installation, Page};
 
 #[tokio::test]
 async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
@@ -334,83 +328,6 @@ async fn the_purchase_pages_send_people_who_are_not_signed_in_to_sign_in() {
         "/documents/1/download",
     ] {
         assert_eq!(Page::open(&visitor, path).await.path, "/sign-in", "{path}");
-    }
-}
-
-/// What a person sees in their browser.
-struct Page {
-    status: u16,
-    path: String,
-    html: Html,
-}
-
-impl Page {
-    async fn open(visitor: &Visitor, path: &str) -> Self {
-        Self::read(visitor.get(path).send().await.unwrap()).await
-    }
-
-    /// Fills in the page's form that goes to `action` and sends it.
-    async fn submit(&self, visitor: &Visitor, action: &str, fields: &[(&str, &str)]) -> Self {
-        let form = Selector::parse(&format!("form[method=post][action='{action}']")).unwrap();
-        let form = self.html.select(&form).next().expect("no form");
-        for (name, _) in fields {
-            let field = Selector::parse(&format!("[name={name}]")).unwrap();
-            assert!(form.select(&field).next().is_some(), "no field {name}");
-        }
-        Self::read(visitor.post(action).form(fields).send().await.unwrap()).await
-    }
-
-    /// Chooses a file in the page's form that goes to `action` and sends it.
-    async fn attach(&self, visitor: &Visitor, action: &str, name: &str, file: Vec<u8>) -> Self {
-        let field = format!(
-            "form[method=post][action='{action}'][enctype='multipart/form-data'] input[type=file]"
-        );
-        let field = self.attributes(&field, "name");
-        let field = field.first().expect("no file field").clone();
-        let file = Part::bytes(file).file_name(name.to_owned());
-        let form = Form::new().part(field, file);
-        Self::read(visitor.post(action).multipart(form).send().await.unwrap()).await
-    }
-
-    async fn read(response: Response) -> Self {
-        Self {
-            status: response.status().as_u16(),
-            path: response.url().path().to_owned(),
-            html: Html::parse_document(&response.text().await.unwrap()),
-        }
-    }
-
-    fn text(&self) -> String {
-        let text: String = self.html.root_element().text().collect();
-        text.split_whitespace().collect::<Vec<_>>().join(" ")
-    }
-
-    /// The text of each element that `selector` finds, with single spaces.
-    fn texts(&self, selector: &str) -> Vec<String> {
-        let selector = Selector::parse(selector).unwrap();
-        let found = self.html.select(&selector);
-        found
-            .map(|element| {
-                let text: String = element.text().collect();
-                text.split_whitespace().collect::<Vec<_>>().join(" ")
-            })
-            .collect()
-    }
-
-    fn values(&self, selector: &str) -> Vec<String> {
-        self.attributes(selector, "value")
-    }
-
-    fn links(&self, selector: &str) -> Vec<String> {
-        self.attributes(selector, "href")
-    }
-
-    fn attributes(&self, selector: &str, name: &str) -> Vec<String> {
-        let selector = Selector::parse(selector).unwrap();
-        let found = self.html.select(&selector);
-        found
-            .map(|element| element.attr(name).unwrap_or_default().to_owned())
-            .collect()
     }
 }
 

@@ -1,29 +1,13 @@
 use scraper::{Html, Selector};
 use serde_json::{Value, json};
 
-use crate::support::{Installation, Visitor};
+use crate::support::{Installation, Visitor, warehouse_purchase};
 
 /// Records a purchase at `path` and returns it as Corg answered.
 async fn record(person: &Visitor, path: &str, purchase: &Value) -> Value {
     let response = person.post(path).json(purchase).send().await.unwrap();
     assert_eq!(response.status(), 201);
     response.json().await.unwrap()
-}
-
-/// A Warehouse Purchase of these `(item number, name, quantity)` lines.
-fn warehouse_purchase(membership: i64, purchased_on: &str, lines: &[(&str, &str, i64)]) -> Value {
-    json!({
-        "purchased_on": purchased_on,
-        "warehouse": "Seattle",
-        "membership_id": membership,
-        "lines": lines.iter().map(line).collect::<Vec<_>>(),
-        "tax_cents": 0,
-        "total_cents": 1000 * lines.len(),
-    })
-}
-
-fn line((item_number, name, quantity): &(&str, &str, i64)) -> Value {
-    json!({ "item_number": item_number, "name": name, "quantity": quantity, "price_cents": 1000 })
 }
 
 /// What is Kept, as `(product name, quantity Kept)`.

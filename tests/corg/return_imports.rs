@@ -1,36 +1,13 @@
 //! Importing a return from the receipt of a return.
 
-use std::fs;
-
-use reqwest::{
-    Response,
-    multipart::{Form, Part},
-};
+use reqwest::Response;
 use serde_json::{Value, json};
 
-use crate::support::{Installation, Visitor};
-
-fn sample(name: &str) -> Vec<u8> {
-    fs::read(format!("tests/samples/costco/{name}")).unwrap()
-}
+use crate::support::{Installation, Visitor, return_receipt_with_wrong_total, sample, upload};
 
 /// What a sample is expected to be read as, written beside it by hand.
 fn expected(name: &str) -> Value {
     serde_json::from_slice(&sample(&format!("{name}.json"))).unwrap()
-}
-
-/// Uploads a document to import, the way a browser's form does.
-async fn upload(person: &Visitor, membership: i64, name: &str, contents: Vec<u8>) -> Response {
-    let file = Part::bytes(contents).file_name(name.to_owned());
-    let form = Form::new()
-        .text("membership_id", membership.to_string())
-        .part("file", file);
-    person
-        .post("/api/imports")
-        .multipart(form)
-        .send()
-        .await
-        .unwrap()
 }
 
 /// Imports a document that Corg has not seen and returns the whole answer.
@@ -106,16 +83,6 @@ async fn uploading_the_sample_return_receipt_creates_the_return_and_its_lines() 
         // A return is not a purchase.
         assert_eq!(member.get_json("/api/purchases").await, json!([]));
     }
-}
-
-/// The sample return receipt with a printed total that is 2.00 more than
-/// its subtotal and tax come to.
-fn return_receipt_with_wrong_total() -> Vec<u8> {
-    let page = String::from_utf8(sample("warehouse_return_receipt.html")).unwrap();
-    let printed = "<td>Total</td><td><span>33.20-</span></td>";
-    assert!(page.contains(printed));
-    page.replace(printed, "<td>Total</td><td><span>35.20-</span></td>")
-        .into_bytes()
 }
 
 /// How many of an item number are Kept.

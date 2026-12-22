@@ -15,12 +15,20 @@ use corg::{
     },
     photo_reader::{PhotoReadError, PhotoReader, Point, TextLine},
 };
-use reqwest::{Client, RequestBuilder, Response};
+use reqwest::{
+    Client, RequestBuilder, Response,
+    multipart::{Form, Part},
+};
+use scraper::{Html, Selector};
 use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
-use tokio::{net::TcpListener, sync::watch};
+use tokio::{
+    net::TcpListener,
+    sync::watch,
+    time::{sleep, timeout},
+};
 
 pub const NAME: &str = "Robin";
 pub const PASSWORD: &str = "correct horse battery";
@@ -509,5 +517,208 @@ impl Visitor {
     pub async fn get_json(&self, path: &str) -> Value {
         let response = self.get(path).send().await.unwrap();
         response.error_for_status().unwrap().json().await.unwrap()
+    }
+}
+
+/// A sample document from Costco, by its file name.
+pub fn sample(name: &str) -> Vec<u8> {
+    std::fs::read(format!("tests/samples/costco/{name}")).unwrap()
+}
+
+/// The sample return receipt with a printed total that is 2.00 more than
+/// its subtotal and tax come to, so that its return Needs Review.
+pub fn return_receipt_with_wrong_total() -> Vec<u8> {
+    let page = String::from_utf8(sample("warehouse_return_receipt.html")).unwrap();
+    let printed = "<td>Total</td><td><span>33.20-</span></td>";
+    assert!(page.contains(printed));
+    page.replace(printed, "<td>Total</td><td><span>35.20-</span></td>")
+        .into_bytes()
+}
+
+/// Uploads a document to import, the way a browser's form does.
+pub async fn upload(person: &Visitor, membership: i64, name: &str, contents: Vec<u8>) -> Response {
+    let file = Part::bytes(contents).file_name(name.to_owned());
+    let form = Form::new()
+        .text("membership_id", membership.to_string())
+        .part("file", file);
+    person
+        .post("/api/imports")
+        .multipart(form)
+        .send()
+        .await
+        .unwrap()
+}
+
+/// A Warehouse Purchase of these `(item number, name, quantity)` lines, at
+/// $10.00 a line.
+pub fn warehouse_purchase(
+    membership: i64,
+    purchased_on: &str,
+    lines: &[(&str, &str, i64)],
+) -> Value {
+    json!({
+        "purchased_on": purchased_on,
+        "warehouse": "Seattle",
+        "membership_id": membership,
+        "lines": lines.iter().map(|(item_number, name, quantity)| json!({
+            "item_number": item_number, "name": name, "quantity": quantity, "price_cents": 1000,
+        })).collect::<Vec<_>>(),
+        "tax_cents": 0,
+        "total_cents": 1000 * lines.len(),
+    })
+}
+
+/// What a person sees in their browser.
+pub struct Page {
+    pub status: u16,
+    pub path: String,
+    pub html: Html,
+}
+
+impl Page {
+    pub async fn open(visitor: &Visitor, path: &str) -> Self {
+        Self::read(visitor.get(path).send().await.unwrap()).await
+    }
+
+    /// Opens `path` again and again until it says `text`.
+    pub async fn open_until(visitor: &Visitor, path: &str, text: &str) -> Self {
+        let said = async {
+            loop {
+                let page = Self::open(visitor, path).await;
+                if page.text().contains(text) {
+                    return page;
+                }
+                sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let waited = timeout(Duration::from_secs(10), said).await;
+        waited.unwrap_or_else(|_| panic!("{path} never said {text:?}"))
+    }
+
+    /// Fetches the part of the page that refreshes itself, as the browser
+    /// does, until it says `text`.
+    pub async fn refreshed_part(&self, visitor: &Visitor, text: &str) -> Self {
+        let refreshing = Selector::parse("[hx-get][hx-trigger^=every]").unwrap();
+        let mut refreshing = self.html.select(&refreshing);
+        let part = refreshing.next().expect("nothing refreshes itself");
+        Self::open_until(visitor, part.attr("hx-get").unwrap(), text).await
+    }
+
+    /// Opens the page that a link with this text leads to.
+    pub async fn follow(&self, visitor: &Visitor, link: &str) -> Self {
+        let links = Selector::parse("a[href]").unwrap();
+        let mut links = self.html.select(&links);
+        let found = links.find(|a| a.text().collect::<String>() == link);
+        Self::open(visitor, found.expect("no link").attr("href").unwrap()).await
+    }
+
+    /// Fills in the page's only form and sends it.
+    pub async fn submit_only(&self, visitor: &Visitor, fields: &[(&str, &str)]) -> Self {
+        self.submit_form(visitor, "form[method=post]", fields).await
+    }
+
+    /// Fills in the page's form that goes to `action` and sends it.
+    pub async fn submit(&self, visitor: &Visitor, action: &str, fields: &[(&str, &str)]) -> Self {
+        let form = format!("form[method=post][action='{action}']");
+        self.submit_form(visitor, &form, fields).await
+    }
+
+    async fn submit_form(&self, visitor: &Visitor, form: &str, fields: &[(&str, &str)]) -> Self {
+        let form = Selector::parse(form).unwrap();
+        let form = self.html.select(&form).next().expect("no form");
+        for (name, _) in fields {
+            let field = Selector::parse(&format!("[name={name}]")).unwrap();
+            assert!(form.select(&field).next().is_some(), "no field {name}");
+        }
+        let action = form.attr("action").unwrap();
+        Self::read(visitor.post(action).form(fields).send().await.unwrap()).await
+    }
+
+    /// Presses the button of the page's form that goes to `action`.
+    pub async fn press(&self, visitor: &Visitor, action: &str) -> Self {
+        let form = format!("form[method=post][action='{action}'] button");
+        assert_eq!(self.texts(&form).len(), 1, "no form to {action}");
+        Self::read(visitor.post(action).send().await.unwrap()).await
+    }
+
+    /// Chooses a file in the page's import form and sends the form.
+    pub async fn import(&self, visitor: &Visitor, name: &str, file: Vec<u8>) -> Self {
+        let form = "form[method=post][action='/import'][enctype='multipart/form-data']";
+        assert_eq!(
+            self.attributes(&format!("{form} input[type=file]"), "name"),
+            ["file"]
+        );
+        let membership = self.attributes(
+            &format!("{form} select[name=membership_id] option"),
+            "value",
+        );
+        let file = Part::bytes(file).file_name(name.to_owned());
+        let form = Form::new()
+            .text("membership_id", membership[0].clone())
+            .part("file", file);
+        Self::read(
+            visitor
+                .post("/import")
+                .multipart(form)
+                .send()
+                .await
+                .unwrap(),
+        )
+        .await
+    }
+
+    /// Chooses a file in the page's form that goes to `action` and sends it.
+    pub async fn attach(&self, visitor: &Visitor, action: &str, name: &str, file: Vec<u8>) -> Self {
+        let field = format!(
+            "form[method=post][action='{action}'][enctype='multipart/form-data'] input[type=file]"
+        );
+        let field = self.attributes(&field, "name");
+        let field = field.first().expect("no file field").clone();
+        let file = Part::bytes(file).file_name(name.to_owned());
+        let form = Form::new().part(field, file);
+        Self::read(visitor.post(action).multipart(form).send().await.unwrap()).await
+    }
+
+    pub async fn read(response: Response) -> Self {
+        Self {
+            status: response.status().as_u16(),
+            path: response.url().path().to_owned(),
+            html: Html::parse_document(&response.text().await.unwrap()),
+        }
+    }
+
+    /// Everything the page says, with single spaces.
+    pub fn text(&self) -> String {
+        let text: String = self.html.root_element().text().collect();
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// The text of each element that `selector` finds, with single spaces.
+    pub fn texts(&self, selector: &str) -> Vec<String> {
+        let selector = Selector::parse(selector).unwrap();
+        let found = self.html.select(&selector);
+        found
+            .map(|element| {
+                let text: String = element.text().collect();
+                text.split_whitespace().collect::<Vec<_>>().join(" ")
+            })
+            .collect()
+    }
+
+    /// What each element that `selector` finds has as this attribute.
+    pub fn attributes(&self, selector: &str, name: &str) -> Vec<String> {
+        let selector = Selector::parse(selector).unwrap();
+        let found = self.html.select(&selector);
+        found
+            .map(|element| element.attr(name).unwrap_or_default().to_owned())
+            .collect()
+    }
+
+    pub fn values(&self, selector: &str) -> Vec<String> {
+        self.attributes(selector, "value")
+    }
+
+    pub fn links(&self, selector: &str) -> Vec<String> {
+        self.attributes(selector, "href")
     }
 }
