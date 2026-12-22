@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Corg, Error,
+    locks::lock_purchase,
     purchases::{Purchase, invalid, load_purchase},
 };
 use crate::db::{price_adjustment, purchase_line};
@@ -130,6 +131,11 @@ impl Corg {
         details: PriceAdjustmentDetails,
     ) -> Result<Purchase, Error> {
         let transaction = self.db.begin().await?;
+        // Of several people adjusting this purchase at once, each sees
+        // what the others recorded before the total is checked.
+        if !lock_purchase(&transaction, purchase_id).await? {
+            return Err(Error::NotFound("purchase line"));
+        }
         require_line(&transaction, purchase_id, line_id).await?;
         let adjusted_on = details.checked()?;
         price_adjustment::ActiveModel {
@@ -155,6 +161,10 @@ impl Corg {
         details: PriceAdjustmentDetails,
     ) -> Result<Purchase, Error> {
         let transaction = self.db.begin().await?;
+        // As when one is recorded.
+        if !lock_purchase(&transaction, purchase_id).await? {
+            return Err(Error::NotFound("purchase line"));
+        }
         let adjustment = require_adjustment(&transaction, purchase_id, line_id, id).await?;
         let adjusted_on = details.checked()?;
         let mut adjustment: price_adjustment::ActiveModel = adjustment.into();

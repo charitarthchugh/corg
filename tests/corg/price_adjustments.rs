@@ -511,3 +511,28 @@ async fn a_line_with_price_adjustments_cannot_be_cancelled_down_to_less_than_the
     let response = owner.put(&path).json(&progress).send().await.unwrap();
     assert_eq!(response.status(), 200);
 }
+
+#[tokio::test]
+async fn people_adjusting_at_once_cannot_get_back_more_than_was_paid_for_the_line() {
+    let (installation, owner, purchase) = household().await;
+    let member = installation.member("Sam").await;
+
+    // Eight adjustments of 9.00 at once, on a line that cost 27.98.
+    let mut attempts = tokio::task::JoinSet::new();
+    for attempt in 0..8 {
+        let person = if attempt % 2 == 0 { &owner } else { &member };
+        let adjustment = json!({ "adjusted_on": "2026-01-29", "amount_cents": 900 });
+        let request = person.post(&adjustments_of(&purchase, 0)).json(&adjustment);
+        attempts.spawn(request.send());
+    }
+    let mut statuses = Vec::new();
+    while let Some(response) = attempts.join_next().await {
+        statuses.push(response.unwrap().unwrap().status().as_u16());
+    }
+
+    statuses.sort_unstable();
+    assert_eq!(statuses, [201, 201, 201, 422, 422, 422, 422, 422]);
+    let path = format!("/api/purchases/{}", purchase["id"]);
+    let opened = owner.get_json(&path).await;
+    assert_eq!(opened["lines"][0]["price_adjustments_cents"], 2700);
+}
