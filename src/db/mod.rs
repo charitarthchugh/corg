@@ -1,5 +1,6 @@
 pub mod category;
 pub mod document;
+pub mod extension_connection;
 pub mod installation;
 pub mod membership;
 mod migration;

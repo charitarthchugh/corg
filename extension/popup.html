@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Corg</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <h1>Corg</h1>
+
+    <section id="notice" hidden>
+      <h2>Before you use this</h2>
+      <p>This extension reads the receipt or order shown on a costco.com page and sends it to your own Corg installation.</p>
+      <p><strong>It may not comply with Costco's terms of use</strong>, which restrict software that reads the site. Whether to use it is your decision. Without it, you can save a page or a PDF yourself and upload it in Corg under Import.</p>
+      <p>It reads a page only when you press Save, sends only the receipt or order, and never reads or sends your Costco login, cookies or the page's scripts. It does not call Costco itself.</p>
+      <button id="accept">I understand and want to use it</button>
+    </section>
+
+    <section id="connect" hidden>
+      <h2>Connect to your installation</h2>
+      <p>In Corg, open Browser extension, make a connection and copy its code.</p>
+      <form id="connect-form">
+        <label>Corg's address
+          <input id="address" placeholder="http://localhost:3000" autocomplete="off" required>
+        </label>
+        <label>Connection code
+          <input id="code" type="password" autocomplete="off" required>
+        </label>
+        <button>Connect</button>
+      </form>
+      <p>Your browser will ask to let the extension reach that address. It is the only site the extension can reach.</p>
+    </section>
+
+    <section id="main" hidden>
+      <p id="connected-to"></p>
+      <label id="membership-choice" hidden>Membership it was bought on
+        <select id="membership"></select>
+      </label>
+      <button id="save">Save this page</button>
+      <h2>Saved from this browser</h2>
+      <p id="no-saves">Nothing yet.</p>
+      <ol id="saves"></ol>
+      <button id="disconnect" class="quiet">Disconnect this browser</button>
+      <p class="small">To revoke this browser's access, open Browser extension in Corg.</p>
+    </section>
+
+    <p id="message" role="alert" hidden></p>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

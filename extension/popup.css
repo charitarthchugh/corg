@@ -1,0 +1,72 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+body {
+  margin: 0;
+  padding: 0.75rem;
+  width: 22rem;
+}
+
+h1 {
+  font-size: 1.2rem;
+  margin: 0 0 0.5rem;
+}
+
+h2 {
+  font-size: 1rem;
+  margin: 0.75rem 0 0.25rem;
+}
+
+form,
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+form {
+  gap: 0.5rem;
+}
+
+input,
+select,
+button {
+  font: inherit;
+}
+
+button.quiet {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+}
+
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+li {
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  padding: 0.4rem 0;
+}
+
+.status {
+  font-weight: 600;
+}
+
+.small,
+time {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+[role="alert"] {
+  font-weight: 600;
+}

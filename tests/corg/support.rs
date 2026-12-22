@@ -100,6 +100,11 @@ impl Installation {
         member
     }
 
+    /// Where the installation is reached.
+    pub fn address(&self) -> &str {
+        &self.url
+    }
+
     /// Someone with their own browser, not signed in.
     pub fn visitor(&self) -> Visitor {
         // Corg's own downloads use HTTPS, which makes every client in this

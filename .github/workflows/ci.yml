@@ -63,6 +63,19 @@ jobs:
       - run: scripts/download-photo-models.sh photo-models
       - run: cargo test --locked --test photo_reader -- --ignored
 
+  # The extension's smoke test captures the sample pages and saves them to
+  # a Corg built here. It never contacts costco.com.
+  test-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: scripts/test-extension.sh
+
   image:
     runs-on: ubuntu-latest
     steps:
