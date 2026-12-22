@@ -37,7 +37,6 @@ pub fn router() -> Router<AppState> {
         )
         .route("/online-orders", post(record_online_order))
         .route("/online-orders/new", get(new_online_order_page))
-        .route("/products/{id}", get(product_page))
 }
 
 /// The form fields as the browser sent them, in the order of the page.
@@ -95,6 +94,9 @@ struct LineRow {
     item_number: String,
     product_id: i32,
     product_name: String,
+    is_service: bool,
+    /// Empty for a product without a category.
+    category: String,
     quantity: i32,
     price: String,
     progress: Progress,
@@ -125,7 +127,7 @@ fn in_words(progress: &Progress, quantity: i32) -> String {
 }
 
 /// Where a purchase was made: its warehouse, or its order number.
-fn bought(warehouse: Option<String>, order_number: Option<String>) -> String {
+pub(super) fn bought(warehouse: Option<String>, order_number: Option<String>) -> String {
     match (warehouse, order_number) {
         (Some(warehouse), _) => warehouse,
         (None, Some(order_number)) => format!("Online Order {order_number}"),
@@ -183,23 +185,6 @@ struct MembershipChoice {
     id: i32,
     name: String,
     chosen: bool,
-}
-
-#[derive(Template)]
-#[template(path = "product.html")]
-struct ProductPage {
-    signed_in_as: String,
-    name: String,
-    item_number: String,
-    lines: Vec<ProductLineRow>,
-}
-
-struct ProductLineRow {
-    purchase_id: i32,
-    purchased_on: String,
-    bought: String,
-    quantity: i32,
-    price: String,
 }
 
 /// What a purchase form holds: what a person typed, or what is recorded.
@@ -617,6 +602,11 @@ fn show_purchase(signed_in_as: String, purchase: Purchase, error: Option<String>
                 item_number: line.product.item_number,
                 product_id: line.product.id,
                 product_name: line.product.name,
+                is_service: line.product.is_service,
+                category: line
+                    .product
+                    .category
+                    .map_or_else(String::new, |category| category.name),
                 quantity: line.quantity,
                 price: money::dollars(line.price_cents),
                 progress_in_words: in_words(&progress, line.quantity),
@@ -683,30 +673,4 @@ async fn correct_purchase(
     Form(fields): Form<Fields>,
 ) -> Result<Response, WebError> {
     save_purchase(&corg, session, FormFor::Correction(id), fields).await
-}
-
-async fn product_page(
-    State(corg): State<Corg>,
-    SignedIn(session): SignedIn,
-    Path(id): Path<i32>,
-) -> Result<Response, WebError> {
-    let history = corg.product(id).await?;
-    let lines = history
-        .purchase_lines
-        .into_iter()
-        .map(|line| ProductLineRow {
-            purchase_id: line.purchase.id,
-            purchased_on: line.purchase.purchased_on,
-            bought: bought(line.purchase.warehouse, line.purchase.order_number),
-            quantity: line.quantity,
-            price: money::dollars(line.price_cents),
-        })
-        .collect();
-    let template = ProductPage {
-        signed_in_as: session.person.name,
-        name: history.product.name,
-        item_number: history.product.item_number,
-        lines,
-    };
-    Ok(page(StatusCode::OK, template))
 }

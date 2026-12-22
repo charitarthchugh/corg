@@ -1,3 +1,4 @@
+mod categories;
 mod memberships;
 mod online_orders;
 mod purchases;
@@ -30,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .route("/people", get(people).post(add_member))
         .route("/people/{id}", delete(remove_person))
         .route("/settings", get(settings).put(change_settings))
+        .merge(categories::router())
         .merge(memberships::router())
         .merge(online_orders::router())
         .merge(purchases::router())

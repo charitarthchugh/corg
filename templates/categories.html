@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Categories{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Categories</h1>
+  <p>The kinds of thing the household buys. A product has one category at most, chosen on the product's page.</p>
+  {% include "error.html" %}
+  {% for category in categories %}
+  <form method="post" action="/categories/{{ category.id }}">
+    <label>Name
+      <input name="name" value="{{ category.name }}" required>
+    </label>
+    <button>Rename</button>
+  </form>
+  {% endfor %}
+  <h2>Add a category</h2>
+  <form method="post" action="/categories">
+    <label>Name
+      <input name="name" value="" required>
+    </label>
+    <button>Add category</button>
+  </form>
+</main>
+{% endblock %}

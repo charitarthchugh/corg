@@ -1,5 +1,6 @@
 pub mod memberships;
 pub mod online_orders;
+pub mod products;
 pub mod purchases;
 
 use std::sync::Arc;

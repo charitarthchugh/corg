@@ -5,6 +5,27 @@
 <main>
   <h1>{{ name }}</h1>
   <p>Item number {{ item_number }}</p>
+  <p>Printed on the receipt as {{ receipt_name }}</p>
+  {% include "error.html" %}
+  <form method="post" action="/products/{{ id }}">
+    <label>Name
+      <input name="name" value="{{ entered_name }}" required>
+    </label>
+    <label>Category
+      <select name="category_id">
+        <option value="">No category</option>
+        {% for category in categories %}
+        <option value="{{ category.id }}"{% if category.chosen %} selected{% endif %}>{{ category.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="tick">
+      <input type="checkbox" name="is_service"{% if is_service %} checked{% endif %}>
+      Service: something that cannot be kept or returned, such as fuel, a car wash or a membership fee
+    </label>
+    <button>Save product</button>
+  </form>
+  <p><a href="/categories">Add or rename categories</a></p>
   {% if lines.is_empty() %}
   <p>No purchase line is recorded for this product.</p>
   {% else %}

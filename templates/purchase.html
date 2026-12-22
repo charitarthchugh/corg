@@ -21,13 +21,14 @@
   {% if order_number.is_some() %}
   <table>
     <thead>
-      <tr><th>Item number</th><th>Product</th><th>Quantity</th><th>Progress</th><th class="money">Price</th></tr>
+      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th>Progress</th><th class="money">Price</th></tr>
     </thead>
     <tbody>
       {% for line in lines %}
       <tr>
         <td>{{ line.item_number }}</td>
-        <td><a href="/products/{{ line.product_id }}">{{ line.product_name }}</a></td>
+        <td><a href="/products/{{ line.product_id }}">{{ line.product_name }}</a>{% if line.is_service %} <span class="service">Service</span>{% endif %}</td>
+        <td>{{ line.category }}</td>
         <td>{{ line.quantity }}</td>
         <td>{{ line.progress_in_words }}</td>
         <td class="money">${{ line.price }}</td>
@@ -35,10 +36,10 @@
       {% endfor %}
     </tbody>
     <tfoot>
-      <tr><th colspan="4">Shipping</th><td class="money">${{ shipping }}</td></tr>
-      <tr><th colspan="4">Fees</th><td class="money">${{ fees }}</td></tr>
-      <tr><th colspan="4">Tax</th><td class="money">${{ tax }}</td></tr>
-      <tr><th colspan="4">Total</th><td class="money">${{ total }}</td></tr>
+      <tr><th colspan="5">Shipping</th><td class="money">${{ shipping }}</td></tr>
+      <tr><th colspan="5">Fees</th><td class="money">${{ fees }}</td></tr>
+      <tr><th colspan="5">Tax</th><td class="money">${{ tax }}</td></tr>
+      <tr><th colspan="5">Total</th><td class="money">${{ total }}</td></tr>
     </tfoot>
   </table>
   <h2>Progress</h2>
@@ -58,21 +59,22 @@
   {% else %}
   <table>
     <thead>
-      <tr><th>Item number</th><th>Product</th><th>Quantity</th><th class="money">Price</th></tr>
+      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th class="money">Price</th></tr>
     </thead>
     <tbody>
       {% for line in lines %}
       <tr>
         <td>{{ line.item_number }}</td>
-        <td><a href="/products/{{ line.product_id }}">{{ line.product_name }}</a></td>
+        <td><a href="/products/{{ line.product_id }}">{{ line.product_name }}</a>{% if line.is_service %} <span class="service">Service</span>{% endif %}</td>
+        <td>{{ line.category }}</td>
         <td>{{ line.quantity }}</td>
         <td class="money">${{ line.price }}</td>
       </tr>
       {% endfor %}
     </tbody>
     <tfoot>
-      <tr><th colspan="3">Tax</th><td class="money">${{ tax }}</td></tr>
-      <tr><th colspan="3">Total</th><td class="money">${{ total }}</td></tr>
+      <tr><th colspan="4">Tax</th><td class="money">${{ tax }}</td></tr>
+      <tr><th colspan="4">Total</th><td class="money">${{ total }}</td></tr>
     </tfoot>
   </table>
   <p><a href="/purchases/{{ id }}/edit">Correct this purchase</a></p>
