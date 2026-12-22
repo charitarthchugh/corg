@@ -12,9 +12,11 @@ axum = { version = "0.8", features = ["macros", "multipart"] }
 axum-extra = { version = "0.12", features = ["cookie"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 hex = "0.4"
+pdf-extract = "0.12.1"
 rand = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+scraper = { version = "0.29", default-features = false }
 sea-orm = { version = "2.0", default-features = false, features = ["macros", "runtime-tokio-rustls", "sqlx-postgres", "sqlx-sqlite", "with-chrono"] }
 sea-orm-migration = { version = "2.0", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-sqlite"] }
 serde = { version = "1", features = ["derive"] }
@@ -27,9 +29,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
-pdf-extract = "0.12.1"
 reqwest = { version = "0.13", default-features = false, features = ["cookies", "form", "json", "multipart"] }
-scraper = "0.29"
 tempfile = "3"
 
 # Password hashing is too slow for the tests without optimisation.

@@ -68,6 +68,7 @@ struct PurchaseRow {
     bought: String,
     membership: String,
     total: String,
+    needs_review: bool,
 }
 
 #[derive(Template)]
@@ -92,6 +93,9 @@ struct PurchasePage {
     total: String,
     documents: Vec<DocumentRow>,
     max_document_megabytes: usize,
+    needs_review: bool,
+    /// Why it Needs Review, as found when it was imported.
+    review_note: Option<String>,
 }
 
 struct DocumentRow {
@@ -595,6 +599,7 @@ async fn purchases_page(
             bought: bought(purchase.warehouse, purchase.order_number),
             membership: purchase.membership.name,
             total: money::dollars(purchase.total_cents),
+            needs_review: purchase.needs_review,
         })
         .collect();
     let template = PurchasesPage {
@@ -666,6 +671,7 @@ pub(super) async fn show_purchase(
                 MediaType::Pdf => "PDF",
                 MediaType::Jpeg => "JPEG",
                 MediaType::Png => "PNG",
+                MediaType::Html => "Saved page",
             },
             size: readable_size(document.size_bytes),
         })
@@ -711,6 +717,8 @@ pub(super) async fn show_purchase(
         total: money::dollars(purchase.total_cents),
         documents,
         max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+        needs_review: purchase.needs_review,
+        review_note: purchase.review_note,
     };
     Ok(page(status, template))
 }

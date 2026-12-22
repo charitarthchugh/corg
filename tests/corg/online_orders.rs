@@ -336,6 +336,7 @@ async fn online_orders_and_warehouse_purchases_are_listed_together_and_told_apar
                 "order_number": "1122334456",
                 "membership": gold_star,
                 "total_cents": 40535,
+                "needs_review": false,
             },
             {
                 "id": warehouse_purchase["id"],
@@ -344,6 +345,7 @@ async fn online_orders_and_warehouse_purchases_are_listed_together_and_told_apar
                 "warehouse": "Seattle",
                 "membership": gold_star,
                 "total_cents": 3398,
+                "needs_review": false,
             },
             {
                 "id": order["id"],
@@ -352,6 +354,7 @@ async fn online_orders_and_warehouse_purchases_are_listed_together_and_told_apar
                 "order_number": "1122334455",
                 "membership": gold_star,
                 "total_cents": 40535,
+                "needs_review": false,
             },
         ])
     );

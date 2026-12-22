@@ -1,5 +1,7 @@
 //! Receiving and sending the files of documents, for the API and the pages alike.
 
+use std::collections::HashMap;
+
 use axum::{
     extract::{
         DefaultBodyLimit,
@@ -39,13 +41,26 @@ pub fn body_limit() -> DefaultBodyLimit {
 
 /// Reads the file out of a form sent as `multipart/form-data`.
 pub async fn upload(form: Result<Multipart, MultipartRejection>) -> Result<Upload, Error> {
+    Ok(upload_with_fields(form).await?.0)
+}
+
+/// Reads the file out of a form, and the form's other fields by name.
+pub async fn upload_with_fields(
+    form: Result<Multipart, MultipartRejection>,
+) -> Result<(Upload, HashMap<String, String>), Error> {
     let Ok(mut form) = form else {
         return Err(Error::Invalid(format!(
             "Send the file in a multipart/form-data form, in a field called \"{FIELD}\"."
         )));
     };
+    let mut upload = None;
+    let mut fields = HashMap::new();
     while let Some(mut field) = form.next_field().await.map_err(unreadable)? {
-        if field.name() != Some(FIELD) {
+        let Some(field_name) = field.name().map(str::to_owned) else {
+            continue;
+        };
+        if field_name != FIELD {
+            fields.insert(field_name, field.text().await.map_err(unreadable)?);
             continue;
         }
         let name = field.file_name().unwrap_or_default().to_owned();
@@ -56,9 +71,23 @@ pub async fn upload(form: Result<Multipart, MultipartRejection>) -> Result<Uploa
             }
             contents.extend_from_slice(&chunk);
         }
-        return Ok(Upload { name, contents });
+        upload = Some(Upload { name, contents });
     }
-    Err(Error::Invalid("Choose a file to attach.".to_owned()))
+    match upload {
+        Some(upload) => Ok((upload, fields)),
+        None => Err(Error::Invalid("Choose a file to attach.".to_owned())),
+    }
+}
+
+/// The membership chosen in a form, if one was.
+pub fn membership_field(fields: &HashMap<String, String>) -> Result<Option<i32>, Error> {
+    match fields.get("membership_id").map(|id| id.trim()) {
+        None | Some("") => Ok(None),
+        Some(id) => id
+            .parse()
+            .map(Some)
+            .map_err(|_| Error::Invalid("Choose one of the household's memberships.".to_owned())),
+    }
 }
 
 fn unreadable(error: MultipartError) -> Error {
@@ -84,14 +113,18 @@ pub enum Disposition {
 /// guess otherwise. Corg only keeps PDFs, JPEGs and PNGs, and none of those
 /// can run scripts in Corg's pages when shown as what they are. An image is
 /// also sandboxed. A PDF is not, because browsers then refuse to show it.
+///
+/// A saved page is sent as plain text, so a browser shows what it says and
+/// never runs it or lays it out as a page. It is sandboxed too.
 pub fn file(file: DocumentFile, disposition: Disposition) -> Response {
     let DocumentFile { document, contents } = file;
     let disposition = content_disposition(disposition, &document.name);
+    let content_type = match document.media_type {
+        MediaType::Html => "text/plain; charset=utf-8",
+        media_type => media_type.as_str(),
+    };
     let headers = [
-        (
-            CONTENT_TYPE,
-            HeaderValue::from_static(document.media_type.as_str()),
-        ),
+        (CONTENT_TYPE, HeaderValue::from_static(content_type)),
         (CONTENT_DISPOSITION, disposition),
         (X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
     ];

@@ -6,6 +6,7 @@
   <h1>Purchases</h1>
   <p><a href="/purchases/new">Record a Warehouse Purchase</a></p>
   <p><a href="/online-orders/new">Record an Online Order</a></p>
+  <p><a href="/import">Import a receipt</a></p>
   {% if purchases.is_empty() %}
   <p>No purchase is recorded yet.</p>
   {% else %}
@@ -17,7 +18,7 @@
       {% for purchase in purchases %}
       <tr>
         <td><a href="/purchases/{{ purchase.id }}">{{ purchase.purchased_on }}</a></td>
-        <td>{{ purchase.bought }}</td>
+        <td>{{ purchase.bought }}{% if purchase.needs_review %} <span class="review-mark">Needs Review</span>{% endif %}</td>
         <td>{{ purchase.membership }}</td>
         <td class="money">${{ purchase.total }}</td>
       </tr>

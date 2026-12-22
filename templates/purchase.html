@@ -5,6 +5,14 @@
 <main>
   <h1>{% if order_number.is_some() %}Online Order{% else %}Warehouse Purchase{% endif %}</h1>
   {% include "error.html" %}
+  {% if needs_review %}
+  <section class="review">
+    <h2>Needs Review</h2>
+    <p>This purchase was imported and does not count until someone has checked it against its document.{% if let Some(review_note) = review_note %} {{ review_note }}{% endif %}</p>
+    <p>Correct it if it is wrong. Approve it once it is right.</p>
+    <form method="post" action="/purchases/{{ id }}/approve"><button>Approve</button></form>
+  </section>
+  {% endif %}
   <dl>
     {% if let Some(order_number) = order_number %}
     <dt>Order number</dt><dd>{{ order_number }}</dd>

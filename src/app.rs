@@ -1,4 +1,5 @@
 pub mod documents;
+pub mod imports;
 pub mod kept;
 pub mod memberships;
 pub mod online_orders;
@@ -25,6 +26,7 @@ use crate::{
         person::{self, Role},
         session,
     },
+    import,
     photo_models::{self, PhotoModels},
 };
 
@@ -85,6 +87,9 @@ pub enum Error {
         "That file is not a PDF, a JPEG or a PNG, whatever its name says. Only those can be documents."
     )]
     UnsupportedDocument,
+    /// An uploaded document that no purchase could be read from.
+    #[error("{0} You can enter it by hand instead.")]
+    Unreadable(#[from] import::Unreadable),
     #[error(transparent)]
     Database(#[from] DbErr),
     #[error("could not use the document folder: {0}")]

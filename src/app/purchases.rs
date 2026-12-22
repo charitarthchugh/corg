@@ -73,6 +73,15 @@ pub struct Purchase {
     pub total_cents: i64,
     /// Empty once the person who added the purchase has lost access.
     pub added_by: Option<String>,
+    /// The number under the barcode of the receipt the purchase was
+    /// imported from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receipt_number: Option<String>,
+    /// An imported purchase that does not count until a person approves it.
+    pub needs_review: bool,
+    /// Why it Needs Review, as found when it was imported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_note: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -104,6 +113,9 @@ pub struct PurchaseSummary {
     pub order_number: Option<String>,
     pub membership: membership::Model,
     pub total_cents: i64,
+    pub needs_review: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_note: Option<String>,
 }
 
 /// A product with every purchase line for it.
@@ -338,13 +350,26 @@ impl Corg {
 
     /// Every purchase in the household, newest first.
     pub async fn purchases(&self) -> Result<Vec<PurchaseSummary>, Error> {
+        self.purchase_summaries(false).await
+    }
+
+    /// The purchases, newest first: all of them, or only those that Need
+    /// Review.
+    pub(super) async fn purchase_summaries(
+        &self,
+        only_needing_review: bool,
+    ) -> Result<Vec<PurchaseSummary>, Error> {
         let memberships: HashMap<i32, membership::Model> = membership::Entity::find()
             .all(&self.db)
             .await?
             .into_iter()
             .map(|membership| (membership.id, membership))
             .collect();
-        let purchases = purchase::Entity::find()
+        let mut purchases = purchase::Entity::find();
+        if only_needing_review {
+            purchases = purchases.filter(purchase::Column::NeedsReview.eq(true));
+        }
+        let purchases = purchases
             .order_by_desc(purchase::Column::PurchasedOn)
             .order_by_desc(purchase::Column::Id)
             .all(&self.db)
@@ -360,6 +385,8 @@ impl Corg {
                     order_number: purchase.order_number,
                     membership: memberships.get(&purchase.membership_id)?.clone(),
                     total_cents: purchase.total_cents,
+                    needs_review: purchase.needs_review,
+                    review_note: purchase.review_note,
                 })
             })
             .collect())
@@ -548,5 +575,8 @@ pub(super) async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<
         tax_cents: purchase.tax_cents,
         total_cents: purchase.total_cents,
         added_by,
+        receipt_number: purchase.receipt_number,
+        needs_review: purchase.needs_review,
+        review_note: purchase.review_note,
     })
 }
