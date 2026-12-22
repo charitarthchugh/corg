@@ -1,0 +1,184 @@
+//! A smoke test of importing a Warehouse Purchase and reviewing it in the
+//! pages. The rules behind them are tested through the API.
+
+use reqwest::{
+    Response,
+    multipart::{Form, Part},
+};
+use scraper::{Html, Selector};
+
+use crate::support::{Installation, Visitor};
+
+fn sample(name: &str) -> Vec<u8> {
+    std::fs::read(format!("tests/samples/costco/{name}")).unwrap()
+}
+
+/// What a person sees in their browser.
+struct Page {
+    status: u16,
+    path: String,
+    html: Html,
+}
+
+impl Page {
+    async fn open(visitor: &Visitor, path: &str) -> Self {
+        Self::read(visitor.get(path).send().await.unwrap()).await
+    }
+
+    /// Chooses a file in the page's import form and sends the form.
+    async fn import(&self, visitor: &Visitor, name: &str, file: Vec<u8>) -> Self {
+        let form = "form[method=post][action='/import'][enctype='multipart/form-data']";
+        assert_eq!(
+            self.attributes(&format!("{form} input[type=file]"), "name"),
+            ["file"]
+        );
+        let membership = self.attributes(
+            &format!("{form} select[name=membership_id] option"),
+            "value",
+        );
+        let file = Part::bytes(file).file_name(name.to_owned());
+        let form = Form::new()
+            .text("membership_id", membership[0].clone())
+            .part("file", file);
+        Self::read(
+            visitor
+                .post("/import")
+                .multipart(form)
+                .send()
+                .await
+                .unwrap(),
+        )
+        .await
+    }
+
+    /// Presses the button of the page's form that goes to `action`.
+    async fn press(&self, visitor: &Visitor, action: &str) -> Self {
+        let form = format!("form[method=post][action='{action}'] button");
+        assert_eq!(self.texts(&form).len(), 1, "no form to {action}");
+        Self::read(visitor.post(action).send().await.unwrap()).await
+    }
+
+    async fn read(response: Response) -> Self {
+        Self {
+            status: response.status().as_u16(),
+            path: response.url().path().to_owned(),
+            html: Html::parse_document(&response.text().await.unwrap()),
+        }
+    }
+
+    fn text(&self) -> String {
+        let text: String = self.html.root_element().text().collect();
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// The text of each element that `selector` finds, with single spaces.
+    fn texts(&self, selector: &str) -> Vec<String> {
+        let selector = Selector::parse(selector).unwrap();
+        let found = self.html.select(&selector);
+        found
+            .map(|element| {
+                let text: String = element.text().collect();
+                text.split_whitespace().collect::<Vec<_>>().join(" ")
+            })
+            .collect()
+    }
+
+    fn attributes(&self, selector: &str, name: &str) -> Vec<String> {
+        let selector = Selector::parse(selector).unwrap();
+        let found = self.html.select(&selector);
+        found
+            .map(|element| element.attr(name).unwrap_or_default().to_owned())
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn a_receipt_can_be_imported_reviewed_and_approved() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    owner.add_membership("Gold Star").await;
+
+    // The way to the import page and to the list is on every page.
+    let purchases = Page::open(&owner, "/purchases").await;
+    let links = purchases.attributes("a", "href");
+    assert!(links.contains(&"/import".to_owned()));
+    assert!(links.contains(&"/needs-review".to_owned()));
+    let list = Page::open(&owner, "/needs-review").await;
+    assert_eq!(list.status, 200);
+    assert!(list.text().contains("Nothing Needs Review"));
+
+    let page = Page::open(&owner, "/import").await;
+    assert_eq!(page.status, 200);
+    assert_eq!(
+        page.texts("select[name=membership_id] option"),
+        ["Gold Star"]
+    );
+
+    // A file Corg cannot read stays on the page, with the way to enter it by hand.
+    let refused = page
+        .import(&owner, "notes.txt", b"eggs and bananas".to_vec())
+        .await;
+    assert_eq!((refused.status, refused.path.as_str()), (422, "/import"));
+    assert_eq!(
+        refused.texts("[role=alert]"),
+        ["This file is not a PDF or a saved Costco page. You can enter it by hand instead."]
+    );
+    assert_eq!(
+        refused.attributes("[role=alert] + p a", "href"),
+        ["/purchases/new"]
+    );
+
+    // A receipt that does not add up opens as a purchase that Needs Review.
+    let name = "warehouse_receipt_wrong_total.pdf";
+    let purchase = refused.import(&owner, name, sample(name)).await;
+    assert_eq!(purchase.status, 200);
+    assert!(purchase.path.starts_with("/purchases/"));
+    let approve = format!("{}/approve", purchase.path);
+    let review = purchase.texts(".review").join(" ");
+    assert!(review.contains("Needs Review"), "{review}");
+    assert!(review.contains("prints a subtotal of $48.47"), "{review}");
+    assert!(review.contains("does not count"), "{review}");
+    assert_eq!(purchase.texts(".documents li a:first-child"), [name]);
+    assert_eq!(purchase.texts("tbody tr").len(), 3);
+
+    let list = Page::open(&owner, "/needs-review").await;
+    assert_eq!(list.attributes("tbody a", "href"), [purchase.path.as_str()]);
+    assert!(list.text().contains("SYNTHVILLE #999"));
+    assert!(list.text().contains("prints a subtotal of $48.47"));
+    let purchases = Page::open(&owner, "/purchases").await;
+    assert!(purchases.texts("tbody tr")[0].contains("Needs Review"));
+    let kept = Page::open(&owner, "/kept").await;
+    assert!(kept.text().contains("Nothing is Kept yet."));
+
+    // Importing it again opens the same purchase.
+    let again = page.import(&owner, name, sample(name)).await;
+    assert_eq!((again.status, &again.path), (200, &purchase.path));
+    assert_eq!(again.texts(".documents li").len(), 1);
+
+    let approved = purchase.press(&owner, &approve).await;
+    assert_eq!((approved.status, &approved.path), (200, &purchase.path));
+    assert!(approved.texts(".review").is_empty());
+    assert!(!approved.texts("main")[0].contains("Needs Review"));
+    let list = Page::open(&owner, "/needs-review").await;
+    assert!(list.text().contains("Nothing Needs Review"));
+    let kept = Page::open(&owner, "/kept").await;
+    assert!(kept.text().contains("KS OLIVE OIL"));
+}
+
+#[tokio::test]
+async fn a_saved_page_kept_as_a_document_opens_as_text() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    owner.add_membership("Gold Star").await;
+    let page = Page::open(&owner, "/import").await;
+
+    let name = "warehouse_receipt.html";
+    let purchase = page.import(&owner, name, sample(name)).await;
+    assert_eq!(purchase.status, 200);
+    assert!(purchase.texts(".review").is_empty());
+    assert!(purchase.texts(".documents li span")[0].starts_with("Saved page, "));
+
+    let link = purchase.attributes(".documents a", "href")[0].clone();
+    let file = owner.get(&link).send().await.unwrap();
+    assert_eq!(file.headers()["content-type"], "text/plain; charset=utf-8");
+}

@@ -1006,3 +1006,40 @@ async fn a_document_for_a_return_is_refused_like_one_for_a_purchase() {
     assert_eq!(owner.get_json(&of_return).await, json!([]));
     assert!(!installation.data.path().join("documents").exists());
 }
+
+#[tokio::test]
+async fn a_purchase_that_needs_review_cannot_be_matched_until_it_is_approved() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    // Its lines do not add up to its printed total, so it Needs Review.
+    let receipt = fs::read("tests/samples/costco/warehouse_receipt_wrong_total.pdf").unwrap();
+    let form = Form::new()
+        .text("membership_id", membership.to_string())
+        .part("file", Part::bytes(receipt).file_name("receipt.pdf"));
+    let response = owner
+        .post("/api/imports")
+        .multipart(form)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 201);
+    let imported: Value = response.json().await.unwrap();
+    let purchase = &imported["purchase"];
+    assert_eq!(purchase["needs_review"], true);
+    let a_return = returned(&owner, membership, "2026-12-01", &[("9000101", 1)]).await;
+
+    let message = refused(&owner, &a_return, 0, &purchase["lines"][0]).await;
+    assert_eq!(
+        message,
+        "That purchase Needs Review, so nothing on it counts yet. Approve it before matching a return line to it."
+    );
+    assert_eq!(unmatched(&owner).await.len(), 1);
+
+    let path = format!("/api/purchases/{}/approve", purchase["id"]);
+    assert_eq!(owner.post(&path).send().await.unwrap().status(), 200);
+    confirmed(&owner, &a_return, 0, &purchase["lines"][0]).await;
+    let eggs = kept(&owner).await;
+    assert!(eggs.iter().all(|(_, quantity)| *quantity == 1), "{eggs:?}");
+    assert_eq!(eggs.len(), 2);
+}

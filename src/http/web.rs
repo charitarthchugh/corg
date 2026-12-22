@@ -1,4 +1,5 @@
 mod documents;
+mod imports;
 mod kept;
 mod products;
 mod purchases;
@@ -37,6 +38,7 @@ pub fn router() -> Router<AppState> {
         .route("/people/{id}/remove", post(remove_person))
         .route("/settings", get(settings_page).post(change_settings))
         .merge(documents::router())
+        .merge(imports::router())
         .route("/setup/photo-reading", get(setup_photo_reading_page))
         .route("/photo-models", get(photo_models_part))
         .route("/photo-models/download", post(download_photo_models))

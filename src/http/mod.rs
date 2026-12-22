@@ -53,7 +53,8 @@ fn describe(error: &Error) -> (StatusCode, String) {
         Error::NameMissing
         | Error::PasswordTooShort
         | Error::HouseholdNameTooLong
-        | Error::Invalid(_) => StatusCode::UNPROCESSABLE_ENTITY,
+        | Error::Invalid(_)
+        | Error::Unreadable(_) => StatusCode::UNPROCESSABLE_ENTITY,
         Error::WrongCredentials | Error::NotSignedIn => StatusCode::UNAUTHORIZED,
         Error::DocumentTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         Error::UnsupportedDocument => StatusCode::UNSUPPORTED_MEDIA_TYPE,

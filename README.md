@@ -12,13 +12,15 @@ On a product's page, anyone in the household can correct its name, which keeps t
 
 They can also record an Online Order by its order number, with its purchase lines, shipping, fees, tax and total. Corg refuses a second purchase with the same order number and points to the first. Each line of an Online Order is Ordered, Shipped, Delivered or Cancelled, and its quantity can be divided between these for a split shipment. Anyone can change a line's progress, also to put right progress set by mistake. Online Orders appear in the list of purchases with their order number, where a Warehouse Purchase shows its warehouse.
 
-Anyone in the household can record a return by hand: its date, its membership, its return lines with their item number, quantity and refund, and the refund total. A return line starts Unmatched and changes nothing. On the return's page, a person chooses the purchase line its goods came from and confirms the match, and what is Kept on that purchase line goes down by the returned quantity. The lines of one return can come from several purchases, and part of a purchase line can be returned while the rest stays Kept. Corg refuses a match for more than was received and not already returned, for a service, and for goods that were Cancelled or not yet Delivered. A confirmed match can be undone, which makes the return line Unmatched again. Under Returns, a list shows every Unmatched return line. While a purchase line has confirmed return lines, it cannot be removed, and its quantity, or what is Delivered of it, cannot be corrected to less than was returned: undo the matches first.
+Anyone in the household can record a return by hand: its date, its membership, its return lines with their item number, quantity and refund, and the refund total. A return line starts Unmatched and changes nothing. On the return's page, a person chooses the purchase line its goods came from and confirms the match, and what is Kept on that purchase line goes down by the returned quantity. The lines of one return can come from several purchases, and part of a purchase line can be returned while the rest stays Kept. Corg refuses a match for more than was received and not already returned, for a service, for goods that were Cancelled or not yet Delivered, and for a purchase that still Needs Review. A confirmed match can be undone, which makes the return line Unmatched again. Under Returns, a list shows every Unmatched return line. While a purchase line has confirmed return lines, it cannot be removed, and its quantity, or what is Delivered of it, cannot be corrected to less than was returned: undo the matches first.
 
 Under Kept, everyone sees the goods the household received and has not returned: each product with the quantity Kept and the purchase lines behind it. What is on confirmed return lines is taken off. Warehouse goods count as soon as they are purchased, and online goods once they are Delivered. Services and Cancelled lines never count. Kept is worked out from the purchases, so correcting a purchase or a line's progress changes it at once.
 
 On a purchase's page, anyone can record a Price Adjustment against a purchase line: money Costco gave back on goods the household keeps, with its date and amount. It is not a return, so it never changes what is Kept. Price Paid stays what the line cost, and the line's Price Adjustments are shown beside it. Adjustments that would total more than the line's Price Paid are refused, and so is correcting a purchase so that a line costs less than its adjustments. A Price Adjustment can be corrected or removed.
 
 Anyone in the household can attach documents to a purchase or a return as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake.
+
+Under Import, anyone in the household can upload the receipt of a Warehouse Purchase instead of typing it. See [Import a receipt](#import-a-receipt).
 
 ## Run it with Docker
 
@@ -31,6 +33,22 @@ Open <http://localhost:3000> and create your sign-in. The first person to do thi
 
 Once signed in, the Owner adds everyone else under People. A Member signs in with the name and password the Owner chose for them. Removing a person signs them out everywhere at once.
 
+## Import a receipt
+
+On costco.com, open Orders and Purchases, choose Warehouse, and open a receipt with View Receipt. Then either save the page with the receipt open, or choose Print Receipt and save it as a PDF. Upload that file under Import and choose the membership the purchase was made on.
+
+Corg reads the warehouse, the date, the purchase lines, the tax and the total, and records a Warehouse Purchase. A discount printed under a line, such as `/ 5331 4.00-`, is taken off the purchase line for the item it names. The file is kept as a document of the purchase, so you can check what was read.
+
+If the purchase lines do not add up to the printed subtotal and total, the purchase Needs Review. It says what the difference is, and it does not count towards Kept. Everything that Needs Review is listed under Needs Review. Open a purchase there, correct it if it was read wrongly, and approve it: from then on it counts. Correcting alone does not approve it.
+
+Corg recognises a receipt by the number under its barcode. Importing the same receipt again, as a page or as a PDF, opens the purchase it already has and changes nothing, so corrections stay.
+
+If Corg cannot read a file, it says why and offers to record the purchase by hand. It reads only warehouse receipts so far: not online orders, returns or photos.
+
+A saved page comes from outside, so Corg never runs it or shows it as a page. Before keeping it, Corg removes its scripts, fields and attributes named after a login token or other credential, and anything shaped like a login token. Viewing the document shows the page's source as plain text.
+
+The PDFs Corg was tested on are browser prints of sample pages, not PDFs that Costco produced. If a real one is read wrongly, the purchase will usually Need Review because it does not add up.
+
 ## Photo-reading models
 
 Corg will read photos of paper receipts on your own server. The models for this do not come with Corg. After creating the Owner's sign-in, setup offers to download them and shows the size first, about 31 MB. You can skip this and finish setup: the Owner can start the download later under Settings, which also show whether the models are installed. Only the Owner can start it.
@@ -41,7 +59,7 @@ The models are kept in the `photo-models` folder of the data folder, so they sur
 
 ## Where the data is
 
-The documents are kept in the `documents` folder of the data folder, one file each under a name Corg chooses.
+The documents are kept in the `documents` folder of the data folder, one file each under a name Corg chooses. That includes the files purchases were imported from.
 
 In Docker, the data, documents included, is in the `corg-data` volume. It survives restarts and replacing the container.
 

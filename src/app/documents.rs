@@ -169,7 +169,39 @@ impl Corg {
             return Err(Error::DocumentTooLarge);
         }
         let media_type = MediaType::of(&contents).ok_or(Error::UnsupportedDocument)?;
+        let document = self
+            .store(&self.db, added_by, evidence_of, name, media_type, contents)
+            .await?;
+        Ok(described(document, Some(added_by.name.clone())))
+    }
 
+    /// Keeps a file as a document of a purchase: the file in the document
+    /// folder and its record in `db`. If `db` is a transaction that is
+    /// then abandoned, the caller removes the file with
+    /// [`Self::discard_document_file`].
+    pub(super) async fn store_document(
+        &self,
+        db: &impl ConnectionTrait,
+        added_by: &person::Model,
+        purchase_id: i32,
+        name: &str,
+        media_type: MediaType,
+        contents: Vec<u8>,
+    ) -> Result<document::Model, Error> {
+        let evidence_of = EvidenceOf::Purchase(purchase_id);
+        self.store(db, added_by, evidence_of, name, media_type, contents)
+            .await
+    }
+
+    async fn store(
+        &self,
+        db: &impl ConnectionTrait,
+        added_by: &person::Model,
+        evidence_of: EvidenceOf,
+        name: &str,
+        media_type: MediaType,
+        contents: Vec<u8>,
+    ) -> Result<document::Model, Error> {
         let stored_as = hex::encode(rand::random::<[u8; 16]>());
         let path = self.documents.join(&stored_as);
         fs::create_dir_all(&*self.documents).await?;
@@ -185,25 +217,21 @@ impl Corg {
             added_at: Set(self.clock.now()),
             ..Default::default()
         }
-        .insert(&self.db)
+        .insert(db)
         .await;
-        let document = match document {
-            Ok(document) => document,
+        match document {
+            Ok(document) => Ok(document),
             Err(error) => {
                 // Without its record, nothing would ever remove the file.
                 let _ = fs::remove_file(&path).await;
-                return Err(error.into());
+                Err(error.into())
             }
-        };
-        Ok(Document {
-            id: document.id,
-            purchase_id: document.purchase_id,
-            return_id: document.return_id,
-            name: document.name,
-            media_type,
-            size_bytes: document.size_bytes,
-            added_by: Some(added_by.name.clone()),
-        })
+        }
+    }
+
+    /// Removes the file of a document whose record was never kept.
+    pub(super) async fn discard_document_file(&self, document: &document::Model) {
+        let _ = fs::remove_file(self.documents.join(&document.stored_as)).await;
     }
 
     async fn documents_of(&self, evidence_of: EvidenceOf) -> Result<Vec<Document>, Error> {

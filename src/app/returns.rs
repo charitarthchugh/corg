@@ -226,6 +226,11 @@ impl Corg {
             .one(&transaction)
             .await?
             .ok_or(Error::NotFound("product"))?;
+        if purchase.needs_review {
+            return invalid(
+                "That purchase Needs Review, so nothing on it counts yet. Approve it before matching a return line to it.",
+            );
+        }
         if product.is_service {
             return invalid(format!(
                 "{} is a service, and a service cannot be returned.",

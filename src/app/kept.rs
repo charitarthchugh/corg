@@ -60,6 +60,10 @@ impl Corg {
             .into_iter()
             .filter_map(|line| {
                 let purchase = purchases.get(&line.purchase_id)?;
+                // What a person has not checked yet does not count.
+                if purchase.needs_review {
+                    return None;
+                }
                 // What is on confirmed return lines is no longer Kept.
                 let returned = returned.get(&line.id).copied().unwrap_or(0);
                 let kept_quantity = i64::from(received_quantity(purchase, &line)) - returned;

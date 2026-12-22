@@ -1,0 +1,99 @@
+//! Reading purchases out of the documents a person uploads. Each layout
+//! Corg supports has a parser, and every parser gives the same result.
+//! Whether that result counts is not decided here.
+
+mod pdf_text;
+mod saved_page;
+mod warehouse_receipt;
+
+use chrono::NaiveDate;
+
+/// A Warehouse Purchase as its receipt prints it. Amounts are whole cents.
+#[derive(Debug, PartialEq, Eq)]
+pub struct WarehouseReceipt {
+    /// The number under the barcode. No two receipts share one.
+    pub receipt_number: String,
+    pub warehouse: String,
+    pub purchased_on: NaiveDate,
+    pub lines: Vec<ReceiptLine>,
+    /// Discounts that name an item the receipt has no line for.
+    pub unapplied_discount_cents: i64,
+    pub subtotal_cents: Option<i64>,
+    pub tax_cents: i64,
+    pub total_cents: i64,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ReceiptLine {
+    pub item_number: String,
+    /// The name as printed, without the asterisks around some names.
+    pub name: String,
+    pub quantity: i32,
+    /// The price of the whole quantity, before its discounts.
+    pub price_cents: i64,
+    /// The discounts printed for this line's item, in all.
+    pub discount_cents: i64,
+}
+
+/// What was read from an upload, and the file to keep as its document.
+pub struct Read {
+    pub receipt: WarehouseReceipt,
+    pub original: Original,
+}
+
+/// The upload as it is kept.
+pub enum Original {
+    Pdf(Vec<u8>),
+    /// A saved page, without its scripts and without anything that looks
+    /// like a login token.
+    SavedPage(Vec<u8>),
+}
+
+/// Why an upload could not be read. Each says what a person can do.
+#[derive(Debug, thiserror::Error)]
+pub enum Unreadable {
+    #[error("This file is not a PDF or a saved Costco page.")]
+    NotADocument,
+    #[error("Corg cannot read a purchase from a photo yet.")]
+    Photo,
+    #[error("Corg could not read this PDF. It may be damaged, protected, or a scan without text.")]
+    Pdf,
+    #[error(
+        "Corg did not find a warehouse receipt in this document. On costco.com, open the receipt with View Receipt before you save the page or print it to a PDF."
+    )]
+    NotAReceipt,
+    #[error("This is the receipt of a return. Corg cannot import returns yet.")]
+    Return,
+    #[error("Corg found a warehouse receipt but could not read its {0}.")]
+    Incomplete(&'static str),
+    /// The receipt was read, but what it says cannot be a purchase.
+    #[error("Corg read the receipt, but it cannot be right: {0}")]
+    Implausible(String),
+}
+
+/// Reads an uploaded document. What it is, is judged by its contents.
+///
+/// This parses a whole file, so call it where it does not hold up other
+/// requests.
+pub fn read(upload: Vec<u8>) -> Result<Read, Unreadable> {
+    if upload.starts_with(b"%PDF-") {
+        let text = pdf_text::read(&upload).ok_or(Unreadable::Pdf)?;
+        let receipt = warehouse_receipt::from_pdf_text(&text)?;
+        return Ok(Read {
+            receipt,
+            original: Original::Pdf(upload),
+        });
+    }
+    if upload.starts_with(&[0xFF, 0xD8, 0xFF]) || upload.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err(Unreadable::Photo);
+    }
+    let page = std::str::from_utf8(&upload).map_err(|_| Unreadable::NotADocument)?;
+    if !saved_page::is_page(page) {
+        return Err(Unreadable::NotADocument);
+    }
+    let receipt = warehouse_receipt::from_page(page)?;
+    Ok(Read {
+        receipt,
+        original: Original::SavedPage(saved_page::without_secrets(page).into_bytes()),
+    })
+}

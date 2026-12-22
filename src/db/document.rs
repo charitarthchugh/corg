@@ -35,6 +35,11 @@ pub enum MediaType {
     #[sea_orm(string_value = "image/png")]
     #[serde(rename = "image/png")]
     Png,
+    /// A saved Costco page that a purchase was imported from. It is kept
+    /// as text to read, never as a page to show.
+    #[sea_orm(string_value = "text/html")]
+    #[serde(rename = "text/html")]
+    Html,
 }
 
 impl MediaType {
@@ -43,6 +48,7 @@ impl MediaType {
             Self::Pdf => "application/pdf",
             Self::Jpeg => "image/jpeg",
             Self::Png => "image/png",
+            Self::Html => "text/html",
         }
     }
 }
