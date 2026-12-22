@@ -8,6 +8,12 @@
   {% if enter_by_hand %}
   <p><a href="/purchases/new">Record the purchase by hand</a></p>
   {% endif %}
+  {% if let Some(in_trash) = in_trash %}
+  <section class="in-trash">
+    <p>This {{ in_trash.what }} is in Trash. Nothing was imported.</p>
+    <form method="post" action="/trash/{{ in_trash.under }}/{{ in_trash.id }}/restore"><button>Restore the {{ in_trash.what }}</button></form>
+  </section>
+  {% endif %}
   {% if memberships.is_empty() %}
   <p>A purchase is made on a membership. <a href="/memberships">Add a membership</a> first.</p>
   {% else %}

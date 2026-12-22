@@ -66,6 +66,8 @@ impl Installation {
         let corg = Corg::new(db, clock.clone(), photo_models, &documents).with_photo_reader(
             Arc::new(move |_| Ok(reader.clone() as Arc<dyn PhotoReader>)),
         );
+        // As when Corg starts.
+        corg.remove_expired_from_trash().await.unwrap();
         let router = http::router(corg, false);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());

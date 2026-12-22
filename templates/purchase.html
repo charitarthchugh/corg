@@ -132,6 +132,9 @@
     </form>
   </section>
   {% endfor %}
+  <h2>Delete</h2>
+  <p>A deleted purchase moves to <a href="/trash">Trash</a>, where it no longer counts. It can be restored from there for 30 days.</p>
+  <form method="post" action="/purchases/{{ id }}/delete"><button>Delete this purchase</button></form>
   <h2>Documents</h2>
   {% if documents.is_empty() %}
   <p>No document is attached to this purchase.</p>

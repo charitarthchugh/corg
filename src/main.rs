@@ -80,6 +80,10 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
     )?;
     let documents = config.data_dir.join("documents");
     let corg = Corg::new(db, Arc::new(SystemClock), photo_models, &documents);
+    // What has been in Trash for 30 days is permanently removed, also when
+    // the 30 days ended while Corg was not running.
+    corg.remove_expired_from_trash().await?;
+    tokio::spawn(corg.clone().keep_trash_emptied());
     let router = http::router(corg, config.secure_cookies);
 
     // Docker stops a container with SIGTERM.

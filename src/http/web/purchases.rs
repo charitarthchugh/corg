@@ -277,6 +277,8 @@ struct PurchaseFormPage {
     error: Option<String>,
     /// The purchase that already has the order number a person entered.
     already_recorded: Option<i32>,
+    /// The purchase in Trash that has the order number a person entered.
+    in_trash: Option<i32>,
     online: bool,
     heading: &'static str,
     button: &'static str,
@@ -545,6 +547,10 @@ async fn purchase_form(
         Some(Error::OrderAlreadyRecorded { purchase_id, .. }) => Some(purchase_id),
         _ => None,
     };
+    let in_trash = match error {
+        Some(Error::OrderInTrash { purchase_id, .. }) => Some(purchase_id),
+        _ => None,
+    };
     let (status, error) = match &error {
         Some(error) => {
             let (status, message) = crate::http::describe(error);
@@ -556,6 +562,7 @@ async fn purchase_form(
         signed_in_as,
         error,
         already_recorded,
+        in_trash,
         online: matches!(form_for, FormFor::NewOnlineOrder),
         heading,
         button,
@@ -600,9 +607,11 @@ async fn save_purchase(
     };
     match saved {
         Ok(purchase) => Ok(Redirect::to(&format!("/purchases/{}", purchase.id)).into_response()),
-        Err(error @ (Error::Invalid(_) | Error::OrderAlreadyRecorded { .. })) => {
-            purchase_form(corg, signed_in_as, &form_for, entered, Some(error)).await
-        }
+        Err(
+            error @ (Error::Invalid(_)
+            | Error::OrderAlreadyRecorded { .. }
+            | Error::OrderInTrash { .. }),
+        ) => purchase_form(corg, signed_in_as, &form_for, entered, Some(error)).await,
         Err(error) => Err(error.into()),
     }
 }
