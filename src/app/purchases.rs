@@ -7,7 +7,10 @@ use sea_orm::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::{Corg, Error};
+use super::{
+    Corg, Error,
+    products::{self, Product},
+};
 use crate::db::{
     membership, person, product,
     purchase::{self, Kind},
@@ -57,7 +60,7 @@ pub struct Purchase {
 #[derive(Serialize)]
 pub struct PurchaseLine {
     pub id: i32,
-    pub product: product::Model,
+    pub product: Product,
     pub quantity: i32,
     pub price_cents: i64,
 }
@@ -77,7 +80,7 @@ pub struct PurchaseSummary {
 #[derive(Serialize)]
 pub struct ProductHistory {
     #[serde(flatten)]
-    pub product: product::Model,
+    pub product: Product,
     pub purchase_lines: Vec<ProductPurchaseLine>,
 }
 
@@ -275,6 +278,10 @@ impl Corg {
             .one(&self.db)
             .await?
             .ok_or(Error::NotFound("product"))?;
+        let product = products::described(&self.db, vec![product])
+            .await?
+            .remove(&id)
+            .ok_or(Error::NotFound("product"))?;
         let lines = purchase_line::Entity::find()
             .filter(purchase_line::Column::ProductId.eq(id))
             .all(&self.db)
@@ -344,6 +351,7 @@ async fn product_for(
     let added = product::Entity::insert(product::ActiveModel {
         item_number: Set(line.item_number.clone()),
         name: Set(line.name.clone()),
+        receipt_name: Set(line.name.clone()),
         ..Default::default()
     })
     .on_conflict(
@@ -400,13 +408,11 @@ async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Purchase, E
         .order_by_asc(purchase_line::Column::Id)
         .all(db)
         .await?;
-    let products: HashMap<i32, product::Model> = product::Entity::find()
+    let products = product::Entity::find()
         .filter(product::Column::Id.is_in(lines.iter().map(|line| line.product_id)))
         .all(db)
-        .await?
-        .into_iter()
-        .map(|product| (product.id, product))
-        .collect();
+        .await?;
+    let products = products::described(db, products).await?;
     let lines = lines
         .into_iter()
         .filter_map(|line| {

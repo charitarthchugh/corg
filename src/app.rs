@@ -1,4 +1,5 @@
 pub mod memberships;
+pub mod products;
 pub mod purchases;
 
 use std::sync::Arc;

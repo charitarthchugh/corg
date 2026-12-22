@@ -4,6 +4,8 @@
 use reqwest::Response;
 use scraper::{Html, Selector};
 
+use serde_json::{Value, json};
+
 use crate::support::{Installation, Visitor};
 
 #[tokio::test]
@@ -131,12 +133,97 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
 }
 
 #[tokio::test]
+async fn a_product_can_be_renamed_categorised_and_marked_as_a_service() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let purchase = owner.post("/api/purchases").json(&json!({
+        "purchased_on": "2026-01-15",
+        "warehouse": "Seattle",
+        "membership_id": membership,
+        "lines": [{ "item_number": "9000001", "name": "REG GAS", "quantity": 1, "price_cents": 4210 }],
+        "tax_cents": 0,
+        "total_cents": 4210,
+    }));
+    let purchase: Value = purchase.send().await.unwrap().json().await.unwrap();
+
+    let page = Page::open(&owner, "/categories").await;
+    let page = page
+        .submit(&owner, "/categories", &[("name", "Food")])
+        .await;
+    assert_eq!((page.status, page.path.as_str()), (200, "/categories"));
+    assert_eq!(page.values("input[name=name]"), ["Food", ""]);
+    let rename = page.attributes("form", "action")[1].clone();
+    let refused = page.submit(&owner, &rename, &[("name", " ")]).await;
+    assert_eq!(refused.status, 422);
+    assert!(refused.text().contains("Enter a name for the category."));
+    let page = refused.submit(&owner, &rename, &[("name", "Fuel")]).await;
+    assert_eq!(page.values("input[name=name]"), ["Fuel", ""]);
+
+    let purchase_path = format!("/purchases/{}", purchase["id"]);
+    let page = Page::open(&owner, &purchase_path).await;
+    assert_eq!(page.texts("tbody tr"), ["9000001 REG GAS 1 $42.10"]);
+    let product_path = page.links("tbody a")[0].clone();
+    let page = Page::open(&owner, &product_path).await;
+    assert_eq!(page.values("input[name=name]"), ["REG GAS"]);
+    assert_eq!(
+        page.texts("select[name=category_id] option"),
+        ["No category", "Fuel"]
+    );
+    assert!(
+        page.texts("select[name=category_id] option[selected]")
+            .is_empty()
+    );
+    assert!(page.values("input[name=is_service][checked]").is_empty());
+    let category = page.values("select[name=category_id] option")[1].clone();
+
+    let fields = [
+        ("name", "Regular Gas"),
+        ("category_id", category.as_str()),
+        ("is_service", "on"),
+    ];
+    let refused = page
+        .submit(
+            &owner,
+            &product_path,
+            &[&[("name", "")], &fields[1..]].concat(),
+        )
+        .await;
+    assert_eq!(refused.status, 422);
+    assert!(refused.text().contains("Enter a name for the product."));
+    let page = refused.submit(&owner, &product_path, &fields).await;
+
+    assert_eq!((page.status, &page.path), (200, &product_path));
+    assert_eq!(page.texts("h1"), ["Regular Gas"]);
+    assert!(page.text().contains("Printed on the receipt as REG GAS"));
+    assert_eq!(page.values("input[name=name]"), ["Regular Gas"]);
+    assert_eq!(
+        page.texts("select[name=category_id] option[selected]"),
+        ["Fuel"]
+    );
+    assert_eq!(page.values("input[name=is_service][checked]").len(), 1);
+    let page = Page::open(&owner, &purchase_path).await;
+    assert_eq!(
+        page.texts("tbody tr"),
+        ["9000001 Regular Gas Service Fuel 1 $42.10"]
+    );
+
+    // Leaving the box unticked and choosing no category undoes both.
+    let page = Page::open(&owner, &product_path).await;
+    let fields = [("name", "Regular Gas"), ("category_id", "")];
+    page.submit(&owner, &product_path, &fields).await;
+    let page = Page::open(&owner, &purchase_path).await;
+    assert_eq!(page.texts("tbody tr"), ["9000001 Regular Gas 1 $42.10"]);
+}
+
+#[tokio::test]
 async fn the_purchase_pages_send_people_who_are_not_signed_in_to_sign_in() {
     let installation = Installation::with_owner().await;
     let visitor = installation.visitor();
 
     for path in [
         "/memberships",
+        "/categories",
         "/purchases",
         "/purchases/new",
         "/purchases/1",

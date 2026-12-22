@@ -84,3 +84,16 @@ nav {
   gap: 1rem;
   justify-content: space-between;
 }
+
+label.tick {
+  align-items: start;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.service {
+  border: 1px solid;
+  border-radius: 0.25rem;
+  font-size: 0.85em;
+  padding: 0 0.25rem;
+}
