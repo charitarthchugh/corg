@@ -2,7 +2,7 @@
 
 A self-hosted record, shared by one household, of what it bought from Costco US and what it took back.
 
-Corg is at an early stage. So far you can set up an installation, sign in and sign out. The Owner can also add people to the household as Members, remove their access, and name the household in the settings.
+Corg is at an early stage. So far you can set up an installation, sign in and sign out. The Owner can also add people to the household as Members, remove their access, name the household in the settings, and download the photo-reading models.
 
 ## Run it with Docker
 
@@ -15,7 +15,17 @@ Open <http://localhost:3000> and create your sign-in. The first person to do thi
 
 Once signed in, the Owner adds everyone else under People. A Member signs in with the name and password the Owner chose for them. Removing a person signs them out everywhere at once.
 
-The data is in the `corg-data` volume. It survives restarts and replacing the container.
+## Photo-reading models
+
+Corg will read photos of paper receipts on your own server. The models for this do not come with Corg. After creating the Owner's sign-in, setup offers to download them and shows the size first, about 31 MB. You can skip this and finish setup: the Owner can start the download later under Settings, which also show whether the models are installed. Only the Owner can start it.
+
+Corg downloads one fixed version of the PP-OCRv6 Small models from `huggingface.co` and checks every file against a known checksum. A file that does not match is deleted and never used. If the download fails or is interrupted, start it again from the same page. Files that already arrived whole are not downloaded again.
+
+The models are kept in the `photo-models` folder of the data folder, so they survive restarts and upgrades.
+
+## Where the data is
+
+In Docker, the data is in the `corg-data` volume. It survives restarts and replacing the container.
 
 To reach Corg from other devices, put it behind a reverse proxy that provides HTTPS and set `CORG_SECURE_COOKIES=true`.
 
@@ -34,11 +44,12 @@ Corg reads its settings from environment variables.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `CORG_DATABASE_URL` | `sqlite://corg.db?mode=rwc` | The database. `mode=rwc` lets SQLite create the file. For Postgres, use `postgres://user:password@host/database`. |
+| `CORG_DATA_DIR` | `data` | The folder for data that is not in the database, such as the photo-reading models. |
 | `CORG_LISTEN` | `127.0.0.1:3000` | The address and port to listen on. |
 | `CORG_SECURE_COOKIES` | `false` | Set to `true` when people reach Corg over HTTPS. Signing in then stops working over plain HTTP. |
 | `RUST_LOG` | `info` | How much to log. |
 
-The Docker image sets `CORG_DATABASE_URL` to `sqlite:///data/corg.db?mode=rwc` and `CORG_LISTEN` to `0.0.0.0:3000`.
+The Docker image sets `CORG_DATABASE_URL` to `sqlite:///data/corg.db?mode=rwc`, `CORG_DATA_DIR` to `/data` and `CORG_LISTEN` to `0.0.0.0:3000`.
 
 Changing `CORG_DATABASE_URL` does not move existing data.
 
