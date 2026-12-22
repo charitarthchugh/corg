@@ -836,7 +836,7 @@ progress {
   justify-content: space-between;
 }
 
-.rows > label > input,
+.rows > label:not(.tick) > input,
 .rows > label > select {
   flex: 0 1 300px;
   min-width: 0;
@@ -939,7 +939,7 @@ legend {
     gap: 3px;
   }
 
-  .rows > label > input,
+  .rows > label:not(.tick) > input,
   .rows > label > select,
   .rows > form > label > input {
     flex: none;
@@ -1213,6 +1213,62 @@ ul.left-alone {
 
 .status-page .actions {
   margin-top: var(--s2);
+}
+
+/* ---------- Touch ---------- */
+
+/* A phone-sized screen is a first-class target (docs/adr/0006): there, and
+   wherever the pointer is a finger, every control is about 44px tall. */
+@media (max-width: 700px), (pointer: coarse) {
+  :root {
+    --headerbar-height: 56px;
+  }
+
+  button,
+  .btn,
+  input,
+  select,
+  input[type="file"]::file-selector-button,
+  .sidebar-nav a,
+  .theme-switch button {
+    min-height: 44px;
+  }
+
+  .btn.icon-only,
+  button.icon-only {
+    min-width: 44px;
+  }
+
+  td .btn,
+  td button {
+    min-height: 44px;
+  }
+
+  input[type="checkbox"] {
+    height: 24px;
+    min-height: 0;
+    width: 24px;
+  }
+
+  /* A link alone in a cell or a heading is as tall as a control too. */
+  td > a,
+  .documents li > a,
+  .sidebar-header a,
+  .group-header h2 > a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+
+  .headerbar-start:has(.sidebar-toggle) {
+    min-width: 44px;
+  }
+
+  .rows > *,
+  .boxed-list > li,
+  .boxed-list a.row {
+    min-height: 56px;
+  }
 }
 
 /* ---------- Pages ---------- */
