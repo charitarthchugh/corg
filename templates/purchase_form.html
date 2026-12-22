@@ -33,9 +33,9 @@
       </select>
     </label>
     <table>
-      <caption>Purchase lines. The price is for the whole quantity, before tax. Leave a line empty to leave it out.</caption>
+      <caption>Purchase lines. The price is for the whole quantity, before its discount and tax. Leave a line empty to leave it out.</caption>
       <thead>
-        <tr><th>Item number</th><th>Product name</th><th>Quantity</th><th>Price</th></tr>
+        <tr><th>Item number</th><th>Product name</th><th>Quantity</th><th>Price</th><th>Discount</th></tr>
       </thead>
       <tbody>
         {% for line in entered.lines %}
@@ -47,6 +47,7 @@
           <td><input name="product_name" value="{{ line.product_name }}" aria-label="Product name"></td>
           <td><input name="quantity" value="{{ line.quantity }}" inputmode="numeric" size="4" placeholder="1" aria-label="Quantity"></td>
           <td><input name="price" value="{{ line.price }}" inputmode="decimal" size="8" aria-label="Price"></td>
+          <td><input name="discount" value="{{ line.discount }}" inputmode="decimal" size="8" aria-label="Discount"></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -61,6 +62,9 @@
       <input name="fees" value="{{ entered.fees }}" inputmode="decimal">
     </label>
     {% endif %}
+    <label>Order-wide discount, shared between the lines
+      <input name="order_discount" value="{{ entered.order_discount }}" inputmode="decimal">
+    </label>
     <label>Tax
       <input name="tax" value="{{ entered.tax }}" inputmode="decimal">
     </label>

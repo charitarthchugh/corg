@@ -18,6 +18,8 @@ pub struct Model {
     pub shipped_quantity: i32,
     pub delivered_quantity: i32,
     pub cancelled_quantity: i32,
+    /// What the line's own discounts took off its price.
+    pub discount_cents: i64,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

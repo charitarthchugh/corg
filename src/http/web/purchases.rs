@@ -86,6 +86,8 @@ struct PurchasePage {
     lines: Vec<LineRow>,
     shipping: String,
     fees: String,
+    /// Empty for a purchase without an order-wide discount.
+    order_discount: String,
     tax: String,
     total: String,
     documents: Vec<DocumentRow>,
@@ -125,6 +127,9 @@ struct LineRow {
     progress: Progress,
     /// The progress in words, such as `1 Ordered, 2 Shipped`.
     progress_in_words: String,
+    /// Empty for a line without a discount.
+    discount: String,
+    price_paid: String,
 }
 
 /// The progress as a person reads it. A line wholly at one stage needs no
@@ -220,6 +225,7 @@ struct Entered {
     lines: Vec<EnteredLine>,
     shipping: String,
     fees: String,
+    order_discount: String,
     tax: String,
     total: String,
 }
@@ -231,6 +237,15 @@ struct EnteredLine {
     product_name: String,
     quantity: String,
     price: String,
+    discount: String,
+}
+
+/// A discount as a form or page holds it: nothing when there is none.
+fn discount(cents: i64) -> String {
+    match cents {
+        0 => String::new(),
+        cents => money::dollars(cents),
+    }
 }
 
 impl EnteredLine {
@@ -253,6 +268,7 @@ impl Entered {
                 ("shipping", _) => entered.shipping = value,
                 ("fees", _) => entered.fees = value,
                 ("membership_id", _) => entered.membership_id = value,
+                ("order_discount", _) => entered.order_discount = value,
                 ("tax", _) => entered.tax = value,
                 ("total", _) => entered.total = value,
                 // Each line of the form starts with its id.
@@ -264,6 +280,7 @@ impl Entered {
                 ("product_name", Some(line)) => line.product_name = value,
                 ("quantity", Some(line)) => line.quantity = value,
                 ("price", Some(line)) => line.price = value,
+                ("discount", Some(line)) => line.discount = value,
                 _ => {}
             }
         }
@@ -287,8 +304,10 @@ impl Entered {
                     product_name: line.product.name.clone(),
                     quantity: line.quantity.to_string(),
                     price: money::dollars(line.price_cents),
+                    discount: discount(line.discount_cents),
                 })
                 .collect(),
+            order_discount: discount(purchase.order_discount_cents),
             tax: money::dollars(purchase.tax_cents),
             total: money::dollars(purchase.total_cents),
         }
@@ -308,6 +327,11 @@ impl Entered {
             warehouse: self.warehouse.clone(),
             membership_id: self.membership()?,
             lines: self.line_details()?,
+            order_discount_cents: optional_amount(
+                &self.order_discount,
+                "order-wide discount",
+                "10.00",
+            )?,
             tax_cents: optional_amount(&self.tax, "tax", "2.05")?,
             total_cents: self.total_cents()?,
         })
@@ -320,6 +344,11 @@ impl Entered {
             purchased_on: self.purchased_on.clone(),
             membership_id: self.membership()?,
             lines: self.line_details()?,
+            order_discount_cents: optional_amount(
+                &self.order_discount,
+                "order-wide discount",
+                "10.00",
+            )?,
             shipping_cents: optional_amount(&self.shipping, "shipping", "5.99")?,
             fees_cents: optional_amount(&self.fees, "fees", "2.50")?,
             tax_cents: optional_amount(&self.tax, "tax", "2.05")?,
@@ -363,12 +392,21 @@ impl Entered {
                     "Enter the price of item {item_number} in dollars and cents, like 12.99."
                 ))
             })?;
+            let discount_cents = match line.discount.trim() {
+                "" => 0,
+                discount => money::cents(discount).ok_or_else(|| {
+                    invalid(format!(
+                        "Enter the discount on item {item_number} in dollars and cents, like 4.00."
+                    ))
+                })?,
+            };
             lines.push(PurchaseLineDetails {
                 id,
                 item_number: item_number.to_owned(),
                 name: line.product_name.clone(),
                 quantity,
                 price_cents,
+                discount_cents,
             });
         }
         Ok(lines)
@@ -649,6 +687,8 @@ pub(super) async fn show_purchase(
                     .map_or_else(String::new, |category| category.name),
                 quantity: line.quantity,
                 price: money::dollars(line.price_cents),
+                discount: discount(line.discount_cents),
+                price_paid: money::dollars(line.price_paid_cents),
                 progress_in_words: in_words(&progress, line.quantity),
                 progress,
             }
@@ -666,6 +706,7 @@ pub(super) async fn show_purchase(
         lines,
         shipping: money::dollars(purchase.shipping_cents.unwrap_or_default()),
         fees: money::dollars(purchase.fees_cents.unwrap_or_default()),
+        order_discount: discount(purchase.order_discount_cents),
         tax: money::dollars(purchase.tax_cents),
         total: money::dollars(purchase.total_cents),
         documents,
