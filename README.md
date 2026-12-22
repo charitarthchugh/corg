@@ -43,7 +43,9 @@ If the purchase lines do not add up to the printed subtotal and total, the purch
 
 Corg recognises a receipt by the number under its barcode. Importing the same receipt again, as a page or as a PDF, opens the purchase it already has and changes nothing, so corrections stay.
 
-If Corg cannot read a file, it says why and offers to record the purchase by hand. It reads only warehouse receipts so far: not online orders, returns or photos.
+Corg recognises the receipt of a return made in a warehouse by itself, and records a return instead: its date, its return lines with what was given back for each, and the refund total with the tax. The file is kept as a document of the return. Every return line starts Unmatched, so the return changes nothing about what is Kept until a person confirms where its goods came from. A return that does not add up to its printed total Needs Review: it is listed under Needs Review, and its return lines cannot be matched until someone approves it. Importing the same return receipt again opens the return Corg already has. No real return receipt was available, so the layout Corg reads is a guess: a purchase receipt with a minus after every amount.
+
+If Corg cannot read a file, it says why and offers to record the purchase by hand. It reads only warehouse receipts so far, of purchases and of returns: not online orders or photos.
 
 A saved page comes from outside, so Corg never runs it or shows it as a page. Before keeping it, Corg removes its scripts, fields and attributes named after a login token or other credential, and anything shaped like a login token. Viewing the document shows the page's source as plain text.
 

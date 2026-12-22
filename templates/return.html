@@ -5,6 +5,14 @@
 <main>
   <h1>Return</h1>
   {% include "error.html" %}
+  {% if needs_review %}
+  <section class="review">
+    <h2>Needs Review</h2>
+    <p>This return was imported and does not count until someone has checked it against its document.{% if let Some(review_note) = review_note %} {{ review_note }}{% endif %}</p>
+    <p>Its return lines cannot be matched until it is approved. Approve it once you have checked it.</p>
+    <form method="post" action="/returns/{{ id }}/approve"><button>Approve</button></form>
+  </section>
+  {% endif %}
   <dl>
     <dt>Date</dt><dd>{{ returned_on }}</dd>
     <dt>Membership</dt><dd>{{ membership }}</dd>

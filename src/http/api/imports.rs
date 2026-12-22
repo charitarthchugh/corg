@@ -14,6 +14,7 @@ use crate::{
         Corg,
         imports::{Import, NeedsReview, Outcome},
         purchases::Purchase,
+        returns::Return,
     },
     http::{AppState, documents},
 };
@@ -23,10 +24,12 @@ pub fn router() -> Router<AppState> {
         .route("/imports", post(import).layer(documents::body_limit()))
         .route("/needs-review", get(needs_review))
         .route("/purchases/{id}/approve", post(approve_purchase))
+        .route("/returns/{id}/approve", post(approve_return))
 }
 
-/// Imports the document in the form's "file" field. "membership_id" says
-/// which membership the purchase was made on.
+/// Imports the document in the form's "file" field as the purchase or the
+/// return it is the receipt of. "membership_id" says which membership that
+/// was made on.
 async fn import(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
@@ -57,4 +60,12 @@ async fn approve_purchase(
     Path(id): Path<i32>,
 ) -> Result<Json<Purchase>, ApiError> {
     Ok(Json(corg.approve_purchase(id).await?))
+}
+
+async fn approve_return(
+    State(corg): State<Corg>,
+    _: SignedIn,
+    Path(id): Path<i32>,
+) -> Result<Json<Return>, ApiError> {
+    Ok(Json(corg.approve_return(id).await?))
 }

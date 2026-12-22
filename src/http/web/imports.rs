@@ -12,7 +12,7 @@ use axum::{
 
 use super::{SignedIn, WebError, page, purchases::bought};
 use crate::{
-    app::{Corg, Error, documents::MAX_DOCUMENT_BYTES},
+    app::{Corg, Error, documents::MAX_DOCUMENT_BYTES, imports::Imported},
     db::membership,
     http::{AppState, documents},
     money,
@@ -26,6 +26,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/needs-review", get(needs_review_page))
         .route("/purchases/{id}/approve", post(approve_purchase))
+        .route("/returns/{id}/approve", post(approve_return))
 }
 
 #[derive(Template)]
@@ -45,6 +46,16 @@ struct ImportPage {
 struct NeedsReviewPage {
     signed_in_as: String,
     purchases: Vec<ReviewRow>,
+    returns: Vec<ReturnReviewRow>,
+}
+
+struct ReturnReviewRow {
+    id: i32,
+    returned_on: String,
+    membership: String,
+    refund_total: String,
+    /// Why it Needs Review. Empty if nothing was noted.
+    note: String,
 }
 
 struct ReviewRow {
@@ -80,8 +91,8 @@ async fn import_page(
     show_import_page(&corg, session.person.name, StatusCode::OK, None).await
 }
 
-/// Opens the purchase that was imported, or the one the receipt was
-/// imported as before. A file that cannot be imported stays on the page.
+/// Opens the purchase or return that was imported, or the one the receipt
+/// was imported as before. A file that cannot be imported stays on the page.
 async fn import(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
@@ -99,7 +110,11 @@ async fn import(
     };
     match imported {
         Ok(import) => {
-            Ok(Redirect::to(&format!("/purchases/{}", import.purchase.id)).into_response())
+            let opens = match import.imported {
+                Imported::Purchase(purchase) => format!("/purchases/{}", purchase.id),
+                Imported::Return(a_return) => format!("/returns/{}", a_return.id),
+            };
+            Ok(Redirect::to(&opens).into_response())
         }
         Err(error @ (Error::Invalid(_) | Error::DocumentTooLarge | Error::Unreadable(_))) => {
             let (status, _) = crate::http::describe(&error);
@@ -113,8 +128,19 @@ async fn needs_review_page(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
 ) -> Result<Response, WebError> {
-    let purchases = corg.needs_review().await?.purchases;
-    let purchases = purchases
+    let needs_review = corg.needs_review().await?;
+    let returns = needs_review.returns.into_iter();
+    let returns = returns
+        .map(|a_return| ReturnReviewRow {
+            id: a_return.id,
+            returned_on: a_return.returned_on,
+            membership: a_return.membership.name,
+            refund_total: money::dollars(a_return.refund_total_cents),
+            note: a_return.review_note.unwrap_or_default(),
+        })
+        .collect();
+    let purchases = needs_review
+        .purchases
         .into_iter()
         .map(|purchase| ReviewRow {
             id: purchase.id,
@@ -127,6 +153,7 @@ async fn needs_review_page(
     let template = NeedsReviewPage {
         signed_in_as: session.person.name,
         purchases,
+        returns,
     };
     Ok(page(StatusCode::OK, template))
 }
@@ -138,4 +165,13 @@ async fn approve_purchase(
 ) -> Result<Redirect, WebError> {
     corg.approve_purchase(id).await?;
     Ok(Redirect::to(&format!("/purchases/{id}")))
+}
+
+async fn approve_return(
+    State(corg): State<Corg>,
+    _: SignedIn,
+    Path(id): Path<i32>,
+) -> Result<Redirect, WebError> {
+    corg.approve_return(id).await?;
+    Ok(Redirect::to(&format!("/returns/{id}")))
 }

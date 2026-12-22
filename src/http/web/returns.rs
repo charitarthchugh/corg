@@ -50,6 +50,7 @@ struct ReturnRow {
     returned_on: String,
     membership: String,
     refund_total: String,
+    needs_review: bool,
 }
 
 #[derive(Template)]
@@ -78,6 +79,8 @@ struct ReturnPage {
     returned_on: String,
     membership: String,
     added_by: Option<String>,
+    needs_review: bool,
+    review_note: Option<String>,
     lines: Vec<LineRow>,
     refund_total: String,
     documents: Vec<DocumentRow>,
@@ -256,6 +259,7 @@ async fn returns_page(
             returned_on: a_return.returned_on,
             membership: a_return.membership.name,
             refund_total: money::dollars(a_return.refund_total_cents),
+            needs_review: a_return.needs_review,
         })
         .collect();
     let template = ReturnsPage {
@@ -382,6 +386,8 @@ async fn show_return(
         returned_on: a_return.returned_on,
         membership: a_return.membership.name,
         added_by: a_return.added_by,
+        needs_review: a_return.needs_review,
+        review_note: a_return.review_note,
         lines,
         refund_total: money::dollars(a_return.refund_total_cents),
         documents,

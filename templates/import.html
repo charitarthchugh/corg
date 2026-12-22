@@ -11,7 +11,7 @@
   {% if memberships.is_empty() %}
   <p>A purchase is made on a membership. <a href="/memberships">Add a membership</a> first.</p>
   {% else %}
-  <p>Corg reads a Warehouse Purchase from its receipt on costco.com. Under Orders and Purchases, choose Warehouse and View Receipt. Then either save the page with the receipt open, or choose Print Receipt and save it as a PDF.</p>
+  <p>Corg reads a Warehouse Purchase, or a return made in a warehouse, from its receipt on costco.com. Under Orders and Purchases, choose Warehouse and View Receipt. Then either save the page with the receipt open, or choose Print Receipt and save it as a PDF.</p>
   <form method="post" action="/import" enctype="multipart/form-data">
     <label>The saved page or PDF
       <input type="file" name="file" accept="application/pdf,text/html,.pdf,.html,.htm" required>
@@ -23,10 +23,10 @@
         {% endfor %}
       </select>
     </label>
-    <p>The file can be at most {{ max_document_megabytes }} MB. Corg keeps it as a document of the purchase. A saved page is kept without its scripts and without login tokens.</p>
+    <p>The file can be at most {{ max_document_megabytes }} MB. Corg keeps it as a document of the purchase or return. A saved page is kept without its scripts and without login tokens.</p>
     <button>Import</button>
   </form>
-  <p>If the purchase lines do not add up to the printed total, the purchase Needs Review and does not count until someone approves it.</p>
+  <p>If the lines do not add up to the printed total, the purchase or return Needs Review and does not count until someone approves it. The lines of an imported return start Unmatched.</p>
   {% endif %}
 </main>
 {% endblock %}

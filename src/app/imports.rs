@@ -3,19 +3,21 @@ use serde::Serialize;
 
 use super::{
     Corg, Error,
-    documents::MAX_DOCUMENT_BYTES,
+    documents::{EvidenceOf, MAX_DOCUMENT_BYTES},
     purchases::{
         Purchase, PurchaseLineDetails, PurchaseSummary, check_lines, invalid, load_purchase,
-        new_line, product_for, require_membership,
+        new_line, product_for, product_numbered, require_membership,
     },
+    returns::{Return, ReturnSummary, load_return},
 };
 use crate::{
     db::{
         document::MediaType,
         membership, person,
         purchase::{self, Kind},
+        return_line, returns,
     },
-    import::{self, Original, Unreadable, WarehouseReceipt},
+    import::{self, Original, ReceiptOf, Unreadable, WarehouseReceipt},
     money,
 };
 
@@ -23,13 +25,23 @@ use crate::{
 #[derive(Serialize)]
 pub struct Import {
     pub outcome: Outcome,
-    pub purchase: Purchase,
+    #[serde(flatten)]
+    pub imported: Imported,
+}
+
+/// What a document was imported as: the purchase or the return that Corg
+/// recognised in it.
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Imported {
+    Purchase(Box<Purchase>),
+    Return(Box<Return>),
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
-    /// The purchase is new. It may Need Review.
+    /// The purchase or return is new. It may Need Review.
     Imported,
     /// The receipt was imported before. Nothing was changed.
     AlreadyImported,
@@ -39,10 +51,15 @@ pub enum Outcome {
 #[derive(Serialize)]
 pub struct NeedsReview {
     pub purchases: Vec<PurchaseSummary>,
+    pub returns: Vec<ReturnSummary>,
 }
 
 /// Why a receipt does not add up to what it prints, if it does not.
 fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
+    let (a_line, the_lines) = match receipt.receipt_of {
+        ReceiptOf::Purchase => ("purchase line", "purchase lines"),
+        ReceiptOf::Return => ("return line", "return lines"),
+    };
     let difference = |printed: i64, found: i64| {
         let more_or_less = if printed > found { "more" } else { "less" };
         format!(
@@ -58,7 +75,7 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
     let mut notes = Vec::new();
     if receipt.unapplied_discount_cents > 0 {
         notes.push(format!(
-            "A discount of ${} names an item that is not on the receipt, so it was not taken off any purchase line.",
+            "A discount of ${} names an item that is not on the receipt, so it was not taken off any {a_line}.",
             money::dollars(receipt.unapplied_discount_cents)
         ));
     }
@@ -66,7 +83,7 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
         && subtotal != lines
     {
         notes.push(format!(
-            "The purchase lines come to ${} after their discounts, but the receipt prints a subtotal of ${}: {}.",
+            "The {the_lines} come to ${} after their discounts, but the receipt prints a subtotal of ${}: {}.",
             money::dollars(lines),
             money::dollars(subtotal),
             difference(subtotal, lines)
@@ -74,7 +91,7 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
     }
     let (before_tax, named) = match receipt.subtotal_cents {
         Some(subtotal) => (subtotal, "subtotal"),
-        None => (lines, "purchase lines"),
+        None => (lines, the_lines),
     };
     let with_tax = before_tax + receipt.tax_cents;
     if with_tax != receipt.total_cents {
@@ -89,11 +106,12 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
 }
 
 impl Corg {
-    /// Reads a purchase from an uploaded document and records it, with the
-    /// upload as its document. This is the one way in for every import.
+    /// Reads a purchase or a return from an uploaded document and records
+    /// it, with the upload as its document. This is the one way in for
+    /// every import. Which of the two it is, is read from the document.
     ///
-    /// A purchase whose lines do not add up to the printed total Needs
-    /// Review. A receipt that was imported before changes nothing.
+    /// A purchase or return whose lines do not add up to the printed total
+    /// Needs Review. A receipt that was imported before changes nothing.
     pub async fn import_document(
         &self,
         added_by: &person::Model,
@@ -109,6 +127,11 @@ impl Corg {
         }
         let read = tokio::task::spawn_blocking(move || import::read(contents)).await??;
         let receipt = read.receipt;
+        if receipt.receipt_of == ReceiptOf::Return {
+            return self
+                .import_return(added_by, membership_id, name, receipt, read.original)
+                .await;
+        }
         if let Some(purchase) = self.imported_before(&receipt.receipt_number).await? {
             return Ok(purchase);
         }
@@ -128,10 +151,7 @@ impl Corg {
         check_lines(&mut lines).map_err(|error| Unreadable::Implausible(error.to_string()))?;
         let review_note = why_review(&receipt);
         let membership_id = self.membership_of_import(membership_id).await?;
-        let (media_type, original) = match read.original {
-            Original::Pdf(pdf) => (MediaType::Pdf, pdf),
-            Original::SavedPage(page) => (MediaType::Html, page),
-        };
+        let (media_type, original) = as_document(read.original);
 
         let transaction = self.db.begin().await?;
         let purchase = purchase::ActiveModel {
@@ -172,7 +192,7 @@ impl Corg {
             .store_document(
                 &transaction,
                 added_by,
-                purchase.id,
+                EvidenceOf::Purchase(purchase.id),
                 name,
                 media_type,
                 original,
@@ -188,7 +208,101 @@ impl Corg {
         match recorded {
             Ok(purchase) => Ok(Import {
                 outcome: Outcome::Imported,
-                purchase,
+                imported: Imported::Purchase(Box::new(purchase)),
+            }),
+            Err(error) => {
+                self.discard_document_file(&document).await;
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Records the return that a receipt was read as. Its lines start
+    /// Unmatched, so it changes nothing about what is Kept.
+    async fn import_return(
+        &self,
+        added_by: &person::Model,
+        membership_id: Option<i32>,
+        name: &str,
+        receipt: WarehouseReceipt,
+        original: Original,
+    ) -> Result<Import, Error> {
+        if let Some(a_return) = self.return_imported_before(&receipt.receipt_number).await? {
+            return Ok(a_return);
+        }
+        for line in &receipt.lines {
+            if line.discount_cents > line.price_cents {
+                let why = format!(
+                    "the refund for item {} would be less than zero.",
+                    line.item_number
+                );
+                return Err(Unreadable::Implausible(why).into());
+            }
+        }
+        let review_note = why_review(&receipt);
+        let membership_id = self.membership_of_import(membership_id).await?;
+        let (media_type, original) = as_document(original);
+
+        let transaction = self.db.begin().await?;
+        let a_return = returns::ActiveModel {
+            returned_on: Set(receipt.purchased_on),
+            membership_id: Set(membership_id),
+            refund_total_cents: Set(receipt.total_cents),
+            added_by_person_id: Set(Some(added_by.id)),
+            added_at: Set(self.clock.now()),
+            receipt_number: Set(Some(receipt.receipt_number.clone())),
+            needs_review: Set(review_note.is_some()),
+            review_note: Set(review_note),
+            ..Default::default()
+        }
+        .insert(&transaction)
+        .await;
+        let a_return = match a_return {
+            Ok(a_return) => a_return,
+            Err(error) => {
+                // Someone else may have imported the same receipt just now.
+                let taken = matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_)));
+                drop(transaction);
+                return match self.return_imported_before(&receipt.receipt_number).await? {
+                    Some(a_return) if taken => Ok(a_return),
+                    _ => Err(error.into()),
+                };
+            }
+        };
+        for (position, line) in receipt.lines.iter().enumerate() {
+            let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
+            return_line::ActiveModel {
+                return_id: Set(a_return.id),
+                product_id: Set(product.id),
+                position: Set(position as i32),
+                quantity: Set(line.quantity),
+                refund_cents: Set(line.price_cents - line.discount_cents),
+                ..Default::default()
+            }
+            .insert(&transaction)
+            .await?;
+        }
+        let document = self
+            .store_document(
+                &transaction,
+                added_by,
+                EvidenceOf::Return(a_return.id),
+                name,
+                media_type,
+                original,
+            )
+            .await?;
+        let recorded = match load_return(&transaction, a_return.id).await {
+            Ok(a_return) => transaction.commit().await.map(|()| a_return),
+            Err(error) => {
+                self.discard_document_file(&document).await;
+                return Err(error);
+            }
+        };
+        match recorded {
+            Ok(a_return) => Ok(Import {
+                outcome: Outcome::Imported,
+                imported: Imported::Return(Box::new(a_return)),
             }),
             Err(error) => {
                 self.discard_document_file(&document).await;
@@ -201,7 +315,24 @@ impl Corg {
     pub async fn needs_review(&self) -> Result<NeedsReview, Error> {
         Ok(NeedsReview {
             purchases: self.purchase_summaries(true).await?,
+            returns: self.return_summaries(true).await?,
         })
+    }
+
+    /// Records that a person has checked a return, so that its return
+    /// lines can be matched from now on.
+    pub async fn approve_return(&self, id: i32) -> Result<Return, Error> {
+        let a_return = returns::Entity::find_by_id(id)
+            .one(&self.db)
+            .await?
+            .ok_or(Error::NotFound("return"))?;
+        if a_return.needs_review {
+            let mut a_return: returns::ActiveModel = a_return.into();
+            a_return.needs_review = Set(false);
+            a_return.review_note = Set(None);
+            a_return.update(&self.db).await?;
+        }
+        load_return(&self.db, id).await
     }
 
     /// Records that a person has checked a purchase, so that it counts
@@ -229,7 +360,22 @@ impl Corg {
         Ok(match purchase {
             Some(purchase) => Some(Import {
                 outcome: Outcome::AlreadyImported,
-                purchase: load_purchase(&self.db, purchase.id).await?,
+                imported: Imported::Purchase(Box::new(load_purchase(&self.db, purchase.id).await?)),
+            }),
+            None => None,
+        })
+    }
+
+    /// The return a receipt was imported as, if it was imported before.
+    async fn return_imported_before(&self, receipt_number: &str) -> Result<Option<Import>, Error> {
+        let a_return = returns::Entity::find()
+            .filter(returns::Column::ReceiptNumber.eq(receipt_number))
+            .one(&self.db)
+            .await?;
+        Ok(match a_return {
+            Some(a_return) => Some(Import {
+                outcome: Outcome::AlreadyImported,
+                imported: Imported::Return(Box::new(load_return(&self.db, a_return.id).await?)),
             }),
             None => None,
         })
@@ -250,5 +396,13 @@ impl Corg {
             [only] => Ok(only.id),
             _ => invalid("Choose the membership the purchase was made on."),
         }
+    }
+}
+
+/// The media type and the contents to keep an upload as.
+fn as_document(original: Original) -> (MediaType, Vec<u8>) {
+    match original {
+        Original::Pdf(pdf) => (MediaType::Pdf, pdf),
+        Original::SavedPage(page) => (MediaType::Html, page),
     }
 }

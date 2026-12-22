@@ -9,7 +9,7 @@
 use chrono::NaiveDate;
 use scraper::{Html, Selector};
 
-use super::{ReceiptLine, Unreadable, WarehouseReceipt};
+use super::{ReceiptLine, ReceiptOf, Unreadable, WarehouseReceipt};
 use crate::money;
 
 /// What a receipt prints, whatever it was read from.
@@ -119,10 +119,19 @@ impl Printed {
         else {
             return Err(Unreadable::NotAReceipt);
         };
-        if self.rows.iter().any(|row| row.contains("REFUND")) {
-            return Err(Unreadable::Return);
-        }
         let (above, below) = self.rows.split_at(subtotal_row);
+        let printed = |label: &str| {
+            below.iter().find_map(|row| {
+                let row = row.trim_start_matches('*').trim_start();
+                Some(row.strip_prefix(label)?.trim_start())
+            })
+        };
+        let subtotal = printed("SUBTOTAL").ok_or(Unreadable::NotAReceipt)?;
+        let total = printed("Total").ok_or(Unreadable::Incomplete("total"))?;
+        // The receipt of a return prints a minus after every amount.
+        let is_return = self.rows.iter().any(|row| row.contains("REFUND"))
+            || is_refunded(subtotal)
+            || is_refunded(total);
 
         let mut lines: Vec<ReceiptLine> = Vec::new();
         let mut unapplied_discount_cents = 0;
@@ -135,6 +144,15 @@ impl Printed {
                     rest
                 }
                 None => row,
+            };
+            // On a return, what is given back has the minus and a discount
+            // taken back does not: the other way round from a purchase.
+            let turned;
+            let row = if is_return {
+                turned = with_amount_turned(row);
+                &turned
+            } else {
+                row
             };
             match Row::read(row) {
                 Some(Row::Line {
@@ -162,25 +180,22 @@ impl Printed {
             }
         }
         if lines.is_empty() {
-            return Err(Unreadable::Incomplete("purchase lines"));
-        }
-
-        let printed = |label: &str| {
-            below.iter().find_map(|row| {
-                let row = row.trim_start_matches('*').trim_start();
-                Some(row.strip_prefix(label)?.trim_start())
-            })
-        };
-        let subtotal = printed("SUBTOTAL").ok_or(Unreadable::NotAReceipt)?;
-        let total = printed("Total").ok_or(Unreadable::Incomplete("total"))?;
-        if is_refunded(subtotal) || is_refunded(total) {
-            return Err(Unreadable::Return);
+            return Err(Unreadable::Incomplete(if is_return {
+                "return lines"
+            } else {
+                "purchase lines"
+            }));
         }
         let tax_cents = match printed("TAX") {
             Some(tax) => amount(tax).ok_or(Unreadable::Incomplete("tax"))?,
             None => 0,
         };
         Ok(WarehouseReceipt {
+            receipt_of: if is_return {
+                ReceiptOf::Return
+            } else {
+                ReceiptOf::Purchase
+            },
             receipt_number: self
                 .receipt_number
                 .ok_or(Unreadable::Incomplete("receipt number"))?,
@@ -255,7 +270,29 @@ fn bought_several(row: &str) -> Option<(i32, &str)> {
         .ok()
         .filter(|quantity| *quantity > 0)?;
     let rest = rest.trim_start();
-    Some((quantity, rest[amount_length(rest)?..].trim_start()))
+    // The receipt of a return has a minus after the unit price.
+    let rest = rest[amount_length(rest)?..].trim_start_matches('-');
+    Some((quantity, rest.trim_start()))
+}
+
+/// A row with the minus after its amount taken away, or added if it had
+/// none: "9000103 KS ALMOND MLK 6.99- N" becomes "9000103 KS ALMOND MLK
+/// 6.99 N".
+fn with_amount_turned(row: &str) -> String {
+    let mut words: Vec<String> = row.split(' ').map(str::to_owned).collect();
+    let is_flag = |word: &String| word.len() == 1 && word.chars().all(|c| c.is_ascii_alphabetic());
+    let amount = match &words[..] {
+        [.., amount, flag] if is_flag(flag) && amount.contains('.') => words.len() - 2,
+        _ => words.len() - 1,
+    };
+    let word = &mut words[amount];
+    if word.contains('.') {
+        *word = match word.strip_suffix('-') {
+            Some(given_back) => given_back.to_owned(),
+            None => format!("{word}-"),
+        };
+    }
+    words.join(" ")
 }
 
 /// How many bytes at the start of a text are an amount such as "1,234.56".

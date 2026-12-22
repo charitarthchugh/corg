@@ -49,6 +49,13 @@ pub struct Return {
     pub refund_total_cents: i64,
     /// Empty once the person who added the return has lost access.
     pub added_by: Option<String>,
+    /// The number under the barcode of the receipt the return was imported
+    /// from. A return entered by hand has none.
+    pub receipt_number: Option<String>,
+    /// Whether a person must check the return before it counts.
+    pub needs_review: bool,
+    /// Why the return Needs Review, as found when it was imported.
+    pub review_note: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -80,6 +87,8 @@ pub struct ReturnSummary {
     pub returned_on: String,
     pub membership: membership::Model,
     pub refund_total_cents: i64,
+    pub needs_review: bool,
+    pub review_note: Option<String>,
 }
 
 /// A return line that no person has matched to a purchase line yet.
@@ -177,7 +186,20 @@ impl Corg {
 
     /// Every return in the household, newest first.
     pub async fn returns(&self) -> Result<Vec<ReturnSummary>, Error> {
-        let returns = returns::Entity::find().all(&self.db).await?;
+        self.return_summaries(false).await
+    }
+
+    /// The returns, newest first: all of them, or only those that Need
+    /// Review.
+    pub(super) async fn return_summaries(
+        &self,
+        only_needing_review: bool,
+    ) -> Result<Vec<ReturnSummary>, Error> {
+        let mut returns = returns::Entity::find();
+        if only_needing_review {
+            returns = returns.filter(returns::Column::NeedsReview.eq(true));
+        }
+        let returns = returns.all(&self.db).await?;
         let mut returns = summaries(&self.db, returns).await?;
         returns
             .sort_by(|one, other| (&other.returned_on, other.id).cmp(&(&one.returned_on, one.id)));
@@ -214,6 +236,15 @@ impl Corg {
             .one(&transaction)
             .await?
             .ok_or(Error::NotFound("return line"))?;
+        let needs_review = returns::Entity::find_by_id(return_id)
+            .one(&transaction)
+            .await?
+            .is_some_and(|a_return| a_return.needs_review);
+        if needs_review {
+            return invalid(
+                "This return Needs Review, so its return lines do not count yet. Approve it before matching them.",
+            );
+        }
         let purchase_line = purchase_line::Entity::find_by_id(chosen.purchase_line_id)
             .one(&transaction)
             .await?
@@ -371,12 +402,14 @@ async fn summaries(
                 returned_on: a_return.returned_on.to_string(),
                 membership: memberships.get(&a_return.membership_id)?.clone(),
                 refund_total_cents: a_return.refund_total_cents,
+                needs_review: a_return.needs_review,
+                review_note: a_return.review_note,
             })
         })
         .collect())
 }
 
-async fn load_return(db: &impl ConnectionTrait, id: i32) -> Result<Return, Error> {
+pub(super) async fn load_return(db: &impl ConnectionTrait, id: i32) -> Result<Return, Error> {
     let a_return = returns::Entity::find_by_id(id)
         .one(db)
         .await?
@@ -458,6 +491,9 @@ async fn load_return(db: &impl ConnectionTrait, id: i32) -> Result<Return, Error
         lines,
         refund_total_cents: a_return.refund_total_cents,
         added_by: name_of(a_return.added_by_person_id),
+        receipt_number: a_return.receipt_number,
+        needs_review: a_return.needs_review,
+        review_note: a_return.review_note,
     })
 }
 
