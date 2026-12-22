@@ -24,6 +24,8 @@ Anyone in the household can delete a purchase or a return from its page. It move
 
 Under Import, anyone in the household can upload the receipt of a Warehouse Purchase or the details of an Online Order instead of typing it. See [Import a receipt](#import-a-receipt) and [Import an Online Order](#import-an-online-order).
 
+With the browser extension, anyone in the household can save the receipt or order they are viewing on costco.com with one click, instead of saving the page and uploading it. See [The browser extension](#the-browser-extension).
+
 ## Suggested Matches
 
 For an Unmatched return line, Corg proposes the purchase line its goods most likely came from. The return's page starts on it, and the list of Unmatched return lines shows it. A suggestion is only a proposal: the return line stays Unmatched, and what is Kept does not change, until a person confirms it or chooses another purchase line.
@@ -78,6 +80,46 @@ Corg recognises an order by its order number, also one that was recorded by hand
 Progress is never moved back. What is Ordered can become Shipped, Delivered or Cancelled, what is Shipped can become Delivered or Cancelled, and what is Delivered or Cancelled stays so. If someone set a line's progress by hand and the document is behind it, the line stays as it is and Corg says so. If the document is further on, the line moves on and Corg says what it was before. Corg also says where the document's lines or total differ from what is recorded, and leaves those as they are.
 
 Only the page of a delivered order follows a real costco.com page. How Costco words a shipment that is Ordered, Shipped or Cancelled, a fee, or a discount is a guess, so check the progress of the first orders you import. A line whose name is long enough to wrap in a PDF may get only the end of its name.
+
+## The browser extension
+
+The extension saves the warehouse receipt, return receipt or Online Order that costco.com is showing you. It sends the page to your installation, where it goes through the same import as an upload: the same records, the same Needs Review, the same recognition of something imported before. Everything it can save, you can also save yourself and upload under Import.
+
+**The extension may not comply with Costco's terms of use**, which restrict software that reads the site. It says so before first use and does nothing until you accept. Corg works without it.
+
+What it does and does not do:
+
+- It reads a page only when you press Save this page, and only the tab you pressed it on.
+- It sends only the receipt or the order: its text and the shape of its tables. The rest of the page is left out, and so are all scripts, fields, links, pictures and attributes. Of an order it also leaves out the address, contact details, payment method and membership number.
+- It never reads or sends your Costco login token, cookies or the site's stored data, and it never calls Costco's private API or anything else of Costco's.
+- It asks for three permissions: the tab you use it on (`activeTab`), running the capture in that tab (`scripting`), and keeping its connection (`storage`). When you connect, the browser asks to let it reach your installation's address. That is the only site it can reach: it has no access to costco.com beyond the tab you press Save on.
+
+### Install it
+
+The extension is the `extension` folder of this repository. It is not in a browser store. In a Chromium-based browser such as Chrome, Edge or Chromium:
+
+1. Download this repository and unpack it, or clone it.
+2. Open `chrome://extensions` and switch on Developer mode.
+3. Choose Load unpacked and pick the `extension` folder.
+4. Pin Corg to the toolbar so its button is at hand.
+
+It has only been tried in Chromium. It has no build step: the browser runs the files as they are.
+
+### Connect it
+
+1. In Corg, open Browser extension, give the connection a name, such as the browser it is for, and make it. Corg shows a connection code once.
+2. Press the extension's button, read the notice and accept it.
+3. Enter your installation's address, such as `http://localhost:3000`, and the connection code, and press Connect. Allow the extension to reach that address when the browser asks.
+
+The extension saves pages as the person who made the connection. A connection code can save pages and nothing else: it cannot read the household's purchases. It is not your password, and Corg keeps only a hash of it.
+
+To revoke access, open Browser extension in Corg and revoke the connection. The extension stops working at once. Removing a person revokes their connections too. Disconnecting in the extension only makes that browser forget the code.
+
+### Save a page
+
+On costco.com, open Orders and Purchases. Open a receipt with View Receipt, or an order with View Order Details, then press the extension's button and Save this page. If the household has several memberships, choose the one it was bought on first.
+
+The extension lists what it saved from this browser. Each save is Saved, Needs Review or Failed, with a link to the purchase or return in Corg, or to entering it by hand when Corg could not read it. Something that is in Trash is not saved again: the extension says so and links to Trash. A page with only a list of purchases or orders is not saved: open one first.
 
 ## Photo-reading models
 
@@ -175,6 +217,12 @@ The photo reader has its own tests, which run the real models on the sample phot
 ```sh
 scripts/download-photo-models.sh photo-models
 CORG_PHOTO_MODELS=photo-models cargo test --test photo_reader -- --ignored
+```
+
+The browser extension has a smoke test, which needs Node.js 20 or newer. It captures the sample pages as the extension would, with made-up credentials planted in them, checks that none gets into a capture, and saves the captures to a Corg built from the source. It never contacts costco.com:
+
+```sh
+scripts/test-extension.sh
 ```
 
 To test the Docker image, and that it can read a photo:

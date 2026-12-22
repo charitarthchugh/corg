@@ -1,4 +1,5 @@
 mod discounts;
+mod extension_connections;
 mod import_returns;
 mod imports;
 mod online_orders;
@@ -31,6 +32,7 @@ impl MigratorTrait for Migrator {
             Box::new(return_documents::AttachDocumentsToReturns),
             Box::new(import_returns::ImportReturns),
             Box::new(trash::MoveToTrash),
+            Box::new(extension_connections::ConnectExtensions),
         ]
     }
 }
