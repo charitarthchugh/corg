@@ -15,7 +15,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let config = Config::from_env()?;
     let db = db::connect(&config.database_url).await?;
-    let router = http::router(Corg::new(db, Arc::new(SystemClock)), config.secure_cookies);
+    let corg = Corg::new(db, Arc::new(SystemClock), &config.documents_dir);
+    let router = http::router(corg, config.secure_cookies);
 
     // Docker stops a container with SIGTERM.
     let mut terminate = signal(SignalKind::terminate())?;

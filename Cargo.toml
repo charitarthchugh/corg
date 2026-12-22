@@ -8,7 +8,7 @@ publish = false
 [dependencies]
 argon2 = { version = "0.6", features = ["getrandom"] }
 askama = "0.16"
-axum = { version = "0.8", features = ["macros"] }
+axum = { version = "0.8", features = ["macros", "multipart"] }
 axum-extra = { version = "0.12", features = ["cookie"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 hex = "0.4"
@@ -20,13 +20,13 @@ serde_json = "1"
 sha2 = "0.11"
 thiserror = "2"
 time = { version = "0.3", default-features = false }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
 pdf-extract = "0.12.1"
-reqwest = { version = "0.13", default-features = false, features = ["cookies", "form", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["cookies", "form", "json", "multipart"] }
 scraper = "0.29"
 tempfile = "3"
 

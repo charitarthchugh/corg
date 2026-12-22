@@ -1,3 +1,4 @@
+mod documents;
 mod memberships;
 mod people;
 mod products;

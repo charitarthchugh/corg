@@ -1,7 +1,10 @@
 //! A smoke test of recording a Warehouse Purchase in the pages. The rules
 //! behind them are tested through the API.
 
-use reqwest::Response;
+use reqwest::{
+    Response,
+    multipart::{Form, Part},
+};
 use scraper::{Html, Selector};
 
 use serde_json::{Value, json};
@@ -217,6 +220,65 @@ async fn a_product_can_be_renamed_categorised_and_marked_as_a_service() {
 }
 
 #[tokio::test]
+async fn a_document_can_be_attached_viewed_and_removed_on_the_page_of_its_purchase() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let purchase = owner.post("/api/purchases").json(&json!({
+        "purchased_on": "2026-01-15",
+        "warehouse": "Seattle",
+        "membership_id": membership,
+        "lines": [{ "item_number": "1234567", "name": "Olive Oil 2 L", "quantity": 1, "price_cents": 1699 }],
+        "tax_cents": 0,
+        "total_cents": 1699,
+    }));
+    let purchase: Value = purchase.send().await.unwrap().json().await.unwrap();
+    let purchase_path = format!("/purchases/{}", purchase["id"]);
+    let attach_path = format!("{purchase_path}/documents");
+    let photo = std::fs::read("tests/samples/costco/warehouse_receipt_photo.jpg").unwrap();
+
+    let page = Page::open(&owner, &purchase_path).await;
+    assert!(page.text().contains("No document is attached"));
+    assert!(page.text().contains("at most 20 MB"));
+
+    let refused = page
+        .attach(&owner, &attach_path, "notes.txt", b"olive oil".to_vec())
+        .await;
+    assert_eq!((refused.status, &refused.path), (415, &attach_path));
+    assert!(refused.text().contains("not a PDF, a JPEG or a PNG"));
+    assert_eq!(
+        refused.texts("tbody tr"),
+        ["1234567 Olive Oil 2 L 1 $16.99"]
+    );
+
+    // A name is shown as text, whatever it contains.
+    let name = "<img src=x onerror=alert(1)>.jpg";
+    let page = refused
+        .attach(&owner, &attach_path, name, photo.clone())
+        .await;
+    assert_eq!((page.status, &page.path), (200, &purchase_path));
+    assert_eq!(page.texts(".documents li a:first-child"), [name]);
+    assert!(page.texts(".documents img").is_empty());
+    assert!(!page.text().contains("No document is attached"));
+
+    let links = page.links(".documents a");
+    assert_eq!(links.len(), 2);
+    assert!(links[0].ends_with("/file") && links[1].ends_with("/download"));
+    for link in &links {
+        let sent = owner.get(link).send().await.unwrap();
+        assert_eq!(sent.headers()["content-type"], "image/jpeg");
+        assert_eq!(sent.bytes().await.unwrap(), photo);
+    }
+
+    let remove = page.attributes(".documents form", "action")[0].clone();
+    let page = page.submit(&owner, &remove, &[]).await;
+    assert_eq!((page.status, &page.path), (200, &purchase_path));
+    assert!(page.text().contains("No document is attached"));
+    let gone = owner.get(&links[0]).send().await.unwrap();
+    assert_eq!(gone.status(), 404);
+}
+
+#[tokio::test]
 async fn the_purchase_pages_send_people_who_are_not_signed_in_to_sign_in() {
     let installation = Installation::with_owner().await;
     let visitor = installation.visitor();
@@ -228,6 +290,8 @@ async fn the_purchase_pages_send_people_who_are_not_signed_in_to_sign_in() {
         "/purchases/new",
         "/purchases/1",
         "/products/1",
+        "/documents/1/file",
+        "/documents/1/download",
     ] {
         assert_eq!(Page::open(&visitor, path).await.path, "/sign-in", "{path}");
     }
@@ -254,6 +318,18 @@ impl Page {
             assert!(form.select(&field).next().is_some(), "no field {name}");
         }
         Self::read(visitor.post(action).form(fields).send().await.unwrap()).await
+    }
+
+    /// Chooses a file in the page's form that goes to `action` and sends it.
+    async fn attach(&self, visitor: &Visitor, action: &str, name: &str, file: Vec<u8>) -> Self {
+        let field = format!(
+            "form[method=post][action='{action}'][enctype='multipart/form-data'] input[type=file]"
+        );
+        let field = self.attributes(&field, "name");
+        let field = field.first().expect("no file field").clone();
+        let file = Part::bytes(file).file_name(name.to_owned());
+        let form = Form::new().part(field, file);
+        Self::read(visitor.post(action).multipart(form).send().await.unwrap()).await
     }
 
     async fn read(response: Response) -> Self {

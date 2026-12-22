@@ -11,10 +11,11 @@ use super::{SignedIn, WebError, page};
 use crate::{
     app::{
         Corg, Error,
+        documents::MAX_DOCUMENT_BYTES,
         memberships::MembershipDetails,
         purchases::{Purchase, PurchaseLineDetails, WarehousePurchaseDetails},
     },
-    db::membership,
+    db::{document::MediaType, membership},
     http::AppState,
     money,
 };
@@ -70,6 +71,30 @@ struct PurchasePage {
     lines: Vec<LineRow>,
     tax: String,
     total: String,
+    documents: Vec<DocumentRow>,
+    max_document_megabytes: usize,
+    /// Why a file could not be attached.
+    error: Option<String>,
+}
+
+struct DocumentRow {
+    id: i32,
+    name: String,
+    kind: &'static str,
+    size: String,
+}
+
+/// A size as people say it, such as "340 KB".
+fn readable_size(bytes: i64) -> String {
+    match bytes {
+        ..1024 => format!("{bytes} bytes"),
+        1024..1_048_576 => format!("{} KB", bytes / 1024),
+        _ => format!(
+            "{}.{} MB",
+            bytes / 1_048_576,
+            bytes % 1_048_576 * 10 / 1_048_576
+        ),
+    }
 }
 
 struct LineRow {
@@ -417,7 +442,33 @@ async fn purchase_page(
     SignedIn(session): SignedIn,
     Path(id): Path<i32>,
 ) -> Result<Response, WebError> {
+    show_purchase(&corg, session.person.name, id, StatusCode::OK, None).await
+}
+
+/// The page of a purchase, with why a file could not be attached to it when
+/// that is what just happened.
+pub(super) async fn show_purchase(
+    corg: &Corg,
+    signed_in_as: String,
+    id: i32,
+    status: StatusCode,
+    error: Option<String>,
+) -> Result<Response, WebError> {
     let purchase = corg.purchase(id).await?;
+    let documents = corg.purchase_documents(id).await?;
+    let documents = documents
+        .into_iter()
+        .map(|document| DocumentRow {
+            id: document.id,
+            name: document.name,
+            kind: match document.media_type {
+                MediaType::Pdf => "PDF",
+                MediaType::Jpeg => "JPEG",
+                MediaType::Png => "PNG",
+            },
+            size: readable_size(document.size_bytes),
+        })
+        .collect();
     let lines = purchase
         .lines
         .into_iter()
@@ -435,7 +486,7 @@ async fn purchase_page(
         })
         .collect();
     let template = PurchasePage {
-        signed_in_as: session.person.name,
+        signed_in_as,
         id: purchase.id,
         purchased_on: purchase.purchased_on,
         warehouse: purchase.warehouse,
@@ -444,8 +495,11 @@ async fn purchase_page(
         lines,
         tax: money::dollars(purchase.tax_cents),
         total: money::dollars(purchase.total_cents),
+        documents,
+        max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+        error,
     };
-    Ok(page(StatusCode::OK, template))
+    Ok(page(status, template))
 }
 
 async fn correct_purchase_page(

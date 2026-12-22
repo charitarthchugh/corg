@@ -1,4 +1,5 @@
 mod product_categories;
+mod purchase_documents;
 mod warehouse_purchases;
 
 use sea_orm_migration::{prelude::*, schema::*};
@@ -13,6 +14,7 @@ impl MigratorTrait for Migrator {
             Box::new(AddHouseholdName),
             Box::new(warehouse_purchases::RecordWarehousePurchases),
             Box::new(product_categories::CategoriseProducts),
+            Box::new(purchase_documents::AttachDocumentsToPurchases),
         ]
     }
 }

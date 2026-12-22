@@ -8,6 +8,8 @@ Everyone in the household can record its Costco memberships, and record a Wareho
 
 On a product's page, anyone in the household can correct its name, which keeps the text printed on the receipt beside it, give it one category, and mark it as a service, such as fuel, a car wash or a membership fee. Each change applies to every purchase line for the product. Categories are added and renamed under Categories.
 
+Anyone in the household can attach documents to a purchase as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake.
+
 ## Run it with Docker
 
 ```sh
@@ -19,7 +21,7 @@ Open <http://localhost:3000> and create your sign-in. The first person to do thi
 
 Once signed in, the Owner adds everyone else under People. A Member signs in with the name and password the Owner chose for them. Removing a person signs them out everywhere at once.
 
-The data is in the `corg-data` volume. It survives restarts and replacing the container.
+The data, documents included, is in the `corg-data` volume. It survives restarts and replacing the container.
 
 To reach Corg from other devices, put it behind a reverse proxy that provides HTTPS and set `CORG_SECURE_COOKIES=true`.
 
@@ -38,13 +40,16 @@ Corg reads its settings from environment variables.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `CORG_DATABASE_URL` | `sqlite://corg.db?mode=rwc` | The database. `mode=rwc` lets SQLite create the file. For Postgres, use `postgres://user:password@host/database`. |
+| `CORG_DOCUMENTS_DIR` | `documents` | The folder that holds the files of the documents. Corg creates it when the first document is attached. |
 | `CORG_LISTEN` | `127.0.0.1:3000` | The address and port to listen on. |
 | `CORG_SECURE_COOKIES` | `false` | Set to `true` when people reach Corg over HTTPS. Signing in then stops working over plain HTTP. |
 | `RUST_LOG` | `info` | How much to log. |
 
-The Docker image sets `CORG_DATABASE_URL` to `sqlite:///data/corg.db?mode=rwc` and `CORG_LISTEN` to `0.0.0.0:3000`.
+The Docker image sets `CORG_DATABASE_URL` to `sqlite:///data/corg.db?mode=rwc`, `CORG_DOCUMENTS_DIR` to `/data/documents` and `CORG_LISTEN` to `0.0.0.0:3000`.
 
-Changing `CORG_DATABASE_URL` does not move existing data.
+Changing `CORG_DATABASE_URL` or `CORG_DOCUMENTS_DIR` does not move existing data. The database and the document folder belong together: back up and move both.
+
+If a reverse proxy is in front of Corg, let it pass requests of at least 21 MB, or large documents are refused before they reach Corg.
 
 ## Test it
 

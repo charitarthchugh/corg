@@ -1,4 +1,5 @@
 mod api;
+mod documents;
 mod session;
 mod web;
 
@@ -53,7 +54,9 @@ fn describe(error: &Error) -> (StatusCode, String) {
         | Error::HouseholdNameTooLong
         | Error::Invalid(_) => StatusCode::UNPROCESSABLE_ENTITY,
         Error::WrongCredentials | Error::NotSignedIn => StatusCode::UNAUTHORIZED,
-        Error::Database(_) | Error::PasswordHash(_) | Error::Task(_) => {
+        Error::DocumentTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        Error::UnsupportedDocument => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        Error::Database(_) | Error::DocumentFolder(_) | Error::PasswordHash(_) | Error::Task(_) => {
             tracing::error!("{error}");
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,

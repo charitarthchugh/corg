@@ -1,9 +1,11 @@
-use std::{env, net::SocketAddr};
+use std::{env, net::SocketAddr, path::PathBuf};
 
 /// Settings read from the environment when Corg starts.
 #[derive(Debug)]
 pub struct Config {
     pub database_url: String,
+    /// The folder that holds the files of the documents.
+    pub documents_dir: PathBuf,
     pub listen: SocketAddr,
     /// Mark cookies as HTTPS-only.
     pub secure_cookies: bool,
@@ -20,6 +22,7 @@ impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         Ok(Self {
             database_url: read("CORG_DATABASE_URL", "sqlite://corg.db?mode=rwc")?,
+            documents_dir: read("CORG_DOCUMENTS_DIR", "documents")?,
             listen: read("CORG_LISTEN", "127.0.0.1:3000")?,
             secure_cookies: read("CORG_SECURE_COOKIES", "false")?,
         })
