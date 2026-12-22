@@ -318,6 +318,9 @@ impl Corg {
         progress.set_on(&mut line);
         line.update(&transaction).await?;
         let purchase = load_purchase(&transaction, purchase_id).await?;
+        // What is Cancelled is not charged, which can leave less paid for
+        // the line than its Price Adjustments gave back.
+        price_adjustments::check_within_price_paid(&purchase)?;
         transaction.commit().await?;
         Ok(purchase)
     }

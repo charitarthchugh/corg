@@ -63,6 +63,7 @@ struct ProductLineRow {
     bought: String,
     quantity: i32,
     price: String,
+    price_paid: String,
 }
 
 /// The product form as the browser sent it.
@@ -184,6 +185,7 @@ async fn show_product(
             bought: super::purchases::bought(line.purchase.warehouse, line.purchase.order_number),
             quantity: line.quantity,
             price: money::dollars(line.price_cents),
+            price_paid: money::dollars(line.price_paid_cents),
         })
         .collect();
     let template = ProductPage {

@@ -167,7 +167,10 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
 
     let product = Page::open(&owner, &corrected.links("tbody a")[0]).await;
     assert!(product.text().contains("Olive Oil 2 L"));
-    assert_eq!(product.texts("tbody tr"), ["2026-01-15 Seattle 2 $30.00"]);
+    assert_eq!(
+        product.texts("tbody tr"),
+        ["2026-01-15 Seattle 2 $30.00 $30.00"]
+    );
     assert_eq!(product.links("tbody a"), [purchase.path.as_str()]);
 }
 
@@ -537,8 +540,8 @@ async fn an_online_order_can_be_recorded_and_its_progress_changed() {
     assert_eq!(
         product.texts("tbody tr"),
         [
-            "2026-03-05 Seattle 1 $19.99",
-            "2026-03-02 Online Order 1122334455 3 $59.97",
+            "2026-03-05 Seattle 1 $19.99 $19.99",
+            "2026-03-02 Online Order 1122334455 3 $59.97 $59.97",
         ]
     );
 }

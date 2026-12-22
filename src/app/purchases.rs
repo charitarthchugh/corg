@@ -100,7 +100,8 @@ pub struct PurchaseLine {
     /// The line's share of the order-wide discount.
     pub order_discount_share_cents: i64,
     /// What the line cost after its discounts and its share of any
-    /// order-wide discount, before tax, shipping and fees.
+    /// order-wide discount, before tax, shipping and fees. A Cancelled
+    /// quantity is not charged, so it costs nothing.
     pub price_paid_cents: i64,
     /// Money given back on the line since. Not a return, and not taken off
     /// Price Paid.
@@ -146,6 +147,10 @@ pub struct ProductPurchaseLine {
     pub purchase: PurchaseOfLine,
     pub quantity: i32,
     pub price_cents: i64,
+    /// What the line cost after its discounts and its share of any
+    /// order-wide discount, before tax, shipping and fees. This is what
+    /// makes prices comparable between purchases.
+    pub price_paid_cents: i64,
 }
 
 #[derive(Clone, Serialize)]
@@ -385,6 +390,31 @@ impl Corg {
             .into_iter()
             .map(|purchase| (purchase.id, purchase))
             .collect();
+        // Price Paid depends on the other lines of the same purchase.
+        let mut lines_of_purchases: HashMap<i32, Vec<purchase_line::Model>> = HashMap::new();
+        let all_lines = purchase_line::Entity::find()
+            .filter(purchase_line::Column::PurchaseId.is_in(purchases.keys().copied()))
+            .order_by_asc(purchase_line::Column::Position)
+            .order_by_asc(purchase_line::Column::Id)
+            .all(&self.db)
+            .await?;
+        for line in all_lines {
+            lines_of_purchases
+                .entry(line.purchase_id)
+                .or_default()
+                .push(line);
+        }
+        let price_paid: HashMap<i32, i64> = lines_of_purchases
+            .iter()
+            .filter_map(|(purchase_id, lines)| Some((purchases.get(purchase_id)?, lines)))
+            .flat_map(|(purchase, lines)| {
+                let paid = paid_for_lines(purchase, lines);
+                lines
+                    .iter()
+                    .zip(paid)
+                    .map(|(line, paid)| (line.id, paid.price_paid_cents))
+            })
+            .collect();
         let mut lines: Vec<_> = lines
             .into_iter()
             .filter_map(|line| Some((purchases.get(&line.purchase_id)?, line)))
@@ -406,6 +436,7 @@ impl Corg {
                 },
                 quantity: line.quantity,
                 price_cents: line.price_cents,
+                price_paid_cents: price_paid.get(&line.id).copied().unwrap_or_default(),
             })
             .collect();
         Ok(ProductHistory {
@@ -600,6 +631,48 @@ pub(super) fn new_line(
     }
 }
 
+/// What a purchase line cost.
+struct Paid {
+    /// The line's share of the order-wide discount.
+    order_discount_share_cents: i64,
+    /// Price Paid: what was charged for the line after its discounts and
+    /// that share, before tax, shipping and fees.
+    price_paid_cents: i64,
+}
+
+/// What each line of a purchase cost, in the order of `lines`, which must
+/// be all the lines of the purchase.
+///
+/// A Cancelled quantity is not charged. So a line is charged its price
+/// after its own discounts for the part of its quantity that is not
+/// Cancelled, and the order-wide discount is shared in proportion to what
+/// the lines were charged: a wholly Cancelled line takes no share and its
+/// Price Paid is zero. The discount never takes off more than was charged.
+fn paid_for_lines(purchase: &purchase::Model, lines: &[purchase_line::Model]) -> Vec<Paid> {
+    let charged: Vec<i64> = lines
+        .iter()
+        .map(|line| {
+            money::part_charged(
+                line.price_cents - line.discount_cents,
+                line.quantity - line.cancelled_quantity,
+                line.quantity,
+            )
+        })
+        .collect();
+    // The sum of many amounts of cents can be too large for 64 bits.
+    let all_charged: i128 = charged.iter().map(|cents| i128::from(*cents)).sum();
+    let discount = i128::from(purchase.order_discount_cents).min(all_charged);
+    let shares = money::shares(i64::try_from(discount).unwrap_or(i64::MAX), &charged);
+    charged
+        .into_iter()
+        .zip(shares)
+        .map(|(charged, share)| Paid {
+            order_discount_share_cents: share,
+            price_paid_cents: charged - share,
+        })
+        .collect()
+}
+
 /// A purchase with its lines. One that is in Trash is not found, so
 /// nothing that ends by loading the purchase can change it there.
 pub(super) async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Purchase, Error> {
@@ -640,16 +713,12 @@ pub(super) async fn described(
         .await?;
     let products = products::described(db, products).await?;
     let online = purchase.kind == Kind::Online;
-    let after_line_discounts: Vec<i64> = lines
-        .iter()
-        .map(|line| line.price_cents - line.discount_cents)
-        .collect();
-    let shares = money::shares(purchase.order_discount_cents, &after_line_discounts);
+    let paid = paid_for_lines(&purchase, &lines);
     let mut adjustments = price_adjustments::of_lines(db, lines.iter().map(|line| line.id)).await?;
     let lines = lines
         .into_iter()
-        .zip(shares)
-        .filter_map(|(line, share)| {
+        .zip(paid)
+        .filter_map(|(line, paid)| {
             let price_adjustments = adjustments.remove(&line.id).unwrap_or_default();
             Some(PurchaseLine {
                 id: line.id,
@@ -658,8 +727,8 @@ pub(super) async fn described(
                 price_cents: line.price_cents,
                 progress: online.then(|| Progress::of(&line)),
                 discount_cents: line.discount_cents,
-                order_discount_share_cents: share,
-                price_paid_cents: line.price_cents - line.discount_cents - share,
+                order_discount_share_cents: paid.order_discount_share_cents,
+                price_paid_cents: paid.price_paid_cents,
                 // The sum of many amounts of cents can be too large for 64 bits.
                 price_adjustments_cents: price_adjustments
                     .iter()
