@@ -1,3 +1,5 @@
+mod warehouse_purchases;
+
 use sea_orm_migration::{prelude::*, schema::*};
 
 pub struct Migrator;
@@ -5,7 +7,10 @@ pub struct Migrator;
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(CreateInstallationAndPeople)]
+        vec![
+            Box::new(CreateInstallationAndPeople),
+            Box::new(warehouse_purchases::RecordWarehousePurchases),
+        ]
     }
 }
 

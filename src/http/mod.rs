@@ -44,7 +44,10 @@ async fn do_not_store(mut response: Response) -> Response {
 fn describe(error: &Error) -> (StatusCode, String) {
     let status = match error {
         Error::AlreadySetUp => StatusCode::CONFLICT,
-        Error::NameMissing | Error::PasswordTooShort => StatusCode::UNPROCESSABLE_ENTITY,
+        Error::NameMissing | Error::PasswordTooShort | Error::Invalid(_) => {
+            StatusCode::UNPROCESSABLE_ENTITY
+        }
+        Error::NotFound(_) => StatusCode::NOT_FOUND,
         Error::WrongCredentials | Error::NotSignedIn => StatusCode::UNAUTHORIZED,
         Error::Database(_) | Error::PasswordHash(_) | Error::Task(_) => {
             tracing::error!("{error}");

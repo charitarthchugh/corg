@@ -2,7 +2,7 @@
 
 A self-hosted record, shared by one household, of what it bought from Costco US and what it took back.
 
-Corg is at an early stage. So far you can set up an installation, sign in and sign out.
+Corg is at an early stage. So far you can set up an installation, sign in and sign out, record the household's Costco memberships, and record a Warehouse Purchase by hand with its purchase lines, tax and total. Everyone who signs in can browse the purchases, newest first, open one and correct it. Purchase lines with the same Costco item number share one product, and the product's page shows every purchase line for it.
 
 ## Run it with Docker
 

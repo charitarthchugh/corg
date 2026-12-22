@@ -46,6 +46,13 @@ impl Installation {
         installation
     }
 
+    /// The Owner of an installation made by [`Self::with_owner`], signed in.
+    pub async fn signed_in_owner(&self) -> Visitor {
+        let owner = self.visitor();
+        assert_eq!(owner.sign_in(NAME, PASSWORD).await.status(), 200);
+        owner
+    }
+
     /// Someone with their own browser, not signed in.
     pub fn visitor(&self) -> Visitor {
         Visitor {
@@ -97,6 +104,14 @@ impl Visitor {
         self.client.post(format!("{}{path}", self.url))
     }
 
+    pub fn put(&self, path: &str) -> RequestBuilder {
+        self.client.put(format!("{}{path}", self.url))
+    }
+
+    pub fn patch(&self, path: &str) -> RequestBuilder {
+        self.client.patch(format!("{}{path}", self.url))
+    }
+
     pub fn delete(&self, path: &str) -> RequestBuilder {
         self.client.delete(format!("{}{path}", self.url))
     }
@@ -114,6 +129,20 @@ impl Visitor {
             .json(&json!({ "name": name, "password": password }))
             .send()
             .await
+            .unwrap()
+    }
+
+    /// Adds a membership and returns its id.
+    pub async fn add_membership(&self, name: &str) -> i64 {
+        let response = self
+            .post("/api/memberships")
+            .json(&json!({ "name": name }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 201);
+        response.json::<Value>().await.unwrap()["id"]
+            .as_i64()
             .unwrap()
     }
 

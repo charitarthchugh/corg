@@ -1,3 +1,5 @@
+mod purchases;
+
 use askama::Template;
 use axum::{
     Form, Router,
@@ -20,6 +22,7 @@ pub fn router() -> Router<AppState> {
         .route("/setup", get(setup_page).post(set_up))
         .route("/sign-in", get(sign_in_page).post(sign_in))
         .route("/sign-out", post(sign_out))
+        .merge(purchases::router())
 }
 
 pub fn assets() -> Router<AppState> {
