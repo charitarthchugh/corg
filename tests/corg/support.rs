@@ -46,6 +46,22 @@ impl Installation {
         installation
     }
 
+    /// The Owner of [`Self::with_owner`], signed in with their own browser.
+    pub async fn owner(&self) -> Visitor {
+        let owner = self.visitor();
+        assert_eq!(owner.sign_in(NAME, PASSWORD).await.status(), 200);
+        owner
+    }
+
+    /// A Member the Owner has added, signed in with their own browser.
+    pub async fn member(&self, name: &str) -> Visitor {
+        let added = self.owner().await.add_member(name, PASSWORD).await;
+        assert_eq!(added.status(), 201);
+        let member = self.visitor();
+        assert_eq!(member.sign_in(name, PASSWORD).await.status(), 200);
+        member
+    }
+
     /// Someone with their own browser, not signed in.
     pub fn visitor(&self) -> Visitor {
         Visitor {
@@ -97,6 +113,10 @@ impl Visitor {
         self.client.post(format!("{}{path}", self.url))
     }
 
+    pub fn put(&self, path: &str) -> RequestBuilder {
+        self.client.put(format!("{}{path}", self.url))
+    }
+
     pub fn delete(&self, path: &str) -> RequestBuilder {
         self.client.delete(format!("{}{path}", self.url))
     }
@@ -111,6 +131,14 @@ impl Visitor {
 
     pub async fn sign_in(&self, name: &str, password: &str) -> Response {
         self.post("/api/session")
+            .json(&json!({ "name": name, "password": password }))
+            .send()
+            .await
+            .unwrap()
+    }
+
+    pub async fn add_member(&self, name: &str, password: &str) -> Response {
+        self.post("/api/people")
             .json(&json!({ "name": name, "password": password }))
             .send()
             .await
