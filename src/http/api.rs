@@ -1,3 +1,4 @@
+mod categories;
 mod memberships;
 mod purchases;
 
@@ -32,6 +33,7 @@ pub fn router() -> Router<AppState> {
         .route("/settings", get(settings).put(change_settings))
         .route("/photo-models", get(photo_models))
         .route("/photo-models/download", post(download_photo_models))
+        .merge(categories::router())
         .merge(memberships::router())
         .merge(purchases::router())
 }
