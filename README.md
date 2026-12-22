@@ -12,7 +12,7 @@ On a product's page, anyone in the household can correct its name, which keeps t
 
 They can also record an Online Order by its order number, with its purchase lines, shipping, fees, tax and total. Corg refuses a second purchase with the same order number and points to the first. Each line of an Online Order is Ordered, Shipped, Delivered or Cancelled, and its quantity can be divided between these for a split shipment. Anyone can change a line's progress, also to put right progress set by mistake. Online Orders appear in the list of purchases with their order number, where a Warehouse Purchase shows its warehouse.
 
-Anyone in the household can record a return by hand: its date, its membership, its return lines with their item number, quantity and refund, and the refund total. A return line starts Unmatched and changes nothing. On the return's page, a person chooses the purchase line its goods came from and confirms the match, and what is Kept on that purchase line goes down by the returned quantity. The lines of one return can come from several purchases, and part of a purchase line can be returned while the rest stays Kept. Corg refuses a match for more than was received and not already returned, for a service, for goods that were Cancelled or not yet Delivered, and for a purchase that still Needs Review. A confirmed match can be undone, which makes the return line Unmatched again. Under Returns, a list shows every Unmatched return line. While a purchase line has confirmed return lines, it cannot be removed, and its quantity, or what is Delivered of it, cannot be corrected to less than was returned: undo the matches first.
+Anyone in the household can record a return by hand: its date, its membership, its return lines with their item number, quantity and refund, and the refund total. A return line starts Unmatched and changes nothing. On the return's page, a person chooses the purchase line its goods came from and confirms the match, and what is Kept on that purchase line goes down by the returned quantity. Corg helps with a Suggested Match: see [Suggested Matches](#suggested-matches). The lines of one return can come from several purchases, and part of a purchase line can be returned while the rest stays Kept. Corg refuses a match for more than was received and not already returned, for a service, for goods that were Cancelled or not yet Delivered, and for a purchase that still Needs Review. A confirmed match can be undone, which makes the return line Unmatched again. Under Returns, a list shows every Unmatched return line. While a purchase line has confirmed return lines, it cannot be removed, and its quantity, or what is Delivered of it, cannot be corrected to less than was returned: undo the matches first.
 
 Under Kept, everyone sees the goods the household received and has not returned: each product with the quantity Kept and the purchase lines behind it. What is on confirmed return lines is taken off. Warehouse goods count as soon as they are purchased, and online goods once they are Delivered. Services and Cancelled lines never count. Kept is worked out from the purchases, so correcting a purchase or a line's progress changes it at once.
 
@@ -20,7 +20,19 @@ On a purchase's page, anyone can record a Price Adjustment against a purchase li
 
 Anyone in the household can attach documents to a purchase or a return as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake.
 
-Under Import, anyone in the household can upload the receipt of a Warehouse Purchase instead of typing it. See [Import a receipt](#import-a-receipt).
+Under Import, anyone in the household can upload the receipt of a Warehouse Purchase or the details of an Online Order instead of typing it. See [Import a receipt](#import-a-receipt) and [Import an Online Order](#import-an-online-order).
+
+## Suggested Matches
+
+For an Unmatched return line, Corg proposes the purchase line its goods most likely came from. The return's page starts on it, and the list of Unmatched return lines shows it. A suggestion is only a proposal: the return line stays Unmatched, and what is Kept does not change, until a person confirms it or chooses another purchase line.
+
+A purchase line can be suggested when all of these hold:
+
+- it is for the same product as the return line, by item number
+- its purchase was made on or before the date of the return
+- at least the return line's quantity is still Kept on it, so goods already returned, not yet Delivered, Cancelled or on a purchase that Needs Review are left out, and so are services
+
+When several purchase lines qualify, Corg suggests the one from the newest purchase. If two purchases have the same date, it takes the one recorded later, and on one purchase the line that comes first. The suggestion is worked out each time it is shown, so the same records always give the same suggestion, and it changes when the records do. Two Unmatched return lines can be offered the same purchase line; once one is confirmed, the other gets a new suggestion or none.
 
 ## Run it with Docker
 
@@ -45,11 +57,25 @@ Corg recognises a receipt by the number under its barcode. Importing the same re
 
 Corg recognises the receipt of a return made in a warehouse by itself, and records a return instead: its date, its return lines with what was given back for each, and the refund total with the tax. The file is kept as a document of the return. Every return line starts Unmatched, so the return changes nothing about what is Kept until a person confirms where its goods came from. A return that does not add up to its printed total Needs Review: it is listed under Needs Review, and its return lines cannot be matched until someone approves it. Importing the same return receipt again opens the return Corg already has. No real return receipt was available, so the layout Corg reads is a guess: a purchase receipt with a minus after every amount.
 
-If Corg cannot read a file, it says why and offers to record the purchase by hand. It reads only warehouse receipts so far, of purchases and of returns: not online orders or photos.
+If Corg cannot read a file, it says why and offers to record the purchase by hand. It reads warehouse receipts, of purchases and of returns, and online orders so far: not photos.
 
 A saved page comes from outside, so Corg never runs it or shows it as a page. Before keeping it, Corg removes its scripts, fields and attributes named after a login token or other credential, and anything shaped like a login token. Viewing the document shows the page's source as plain text.
 
 The PDFs Corg was tested on are browser prints of sample pages, not PDFs that Costco produced. If a real one is read wrongly, the purchase will usually Need Review because it does not add up.
+
+## Import an Online Order
+
+On costco.com, open Orders and Purchases, choose Online, and open an order with View Order Details. Then either save that page, or print it and save it as a PDF. Upload that file under Import and choose the membership the order was placed on. A list of orders cannot be imported: open the order first.
+
+Corg reads the order number, the order date, the purchase lines, the discount on the order, shipping, fees, tax and the total, and records an Online Order. Each purchase line gets the progress of the shipment it is printed in: Ordered, Shipped, Delivered or Cancelled. The file is kept as a document of the order.
+
+An order adds up when its lines that are not Cancelled give the printed subtotal, and the subtotal less the discount, with shipping, fees and tax, gives the printed total. An order that does not add up Needs Review, like a receipt. So does an order with a line whose progress the document does not say in words Corg knows: that line is recorded as Ordered.
+
+Corg recognises an order by its order number, also one that was recorded by hand. Importing it again never records a second order. It moves the progress of its lines on as far as the new document says, keeps that document with the order, and says which lines it changed. It changes nothing else: not the lines, the amounts or an approval.
+
+Progress is never moved back. What is Ordered can become Shipped, Delivered or Cancelled, what is Shipped can become Delivered or Cancelled, and what is Delivered or Cancelled stays so. If someone set a line's progress by hand and the document is behind it, the line stays as it is and Corg says so. If the document is further on, the line moves on and Corg says what it was before. Corg also says where the document's lines or total differ from what is recorded, and leaves those as they are.
+
+Only the page of a delivered order follows a real costco.com page. How Costco words a shipment that is Ordered, Shipped or Cancelled, a fee, or a discount is a guess, so check the progress of the first orders you import. A line whose name is long enough to wrap in a PDF may get only the end of its name.
 
 ## Photo-reading models
 

@@ -41,6 +41,17 @@ struct ImportPage {
     max_document_megabytes: usize,
 }
 
+/// What importing an Online Order again changed and what it left alone.
+#[derive(Template)]
+#[template(path = "imported_again.html")]
+struct ImportedAgainPage {
+    signed_in_as: String,
+    id: i32,
+    order_number: String,
+    changed: Vec<String>,
+    left_alone: Vec<String>,
+}
+
 #[derive(Template)]
 #[template(path = "needs_review.html")]
 struct NeedsReviewPage {
@@ -91,8 +102,10 @@ async fn import_page(
     show_import_page(&corg, session.person.name, StatusCode::OK, None).await
 }
 
-/// Opens the purchase or return that was imported, or the one the receipt
-/// was imported as before. A file that cannot be imported stays on the page.
+/// Opens the purchase or return that was imported, or the one the document
+/// was imported as before. If importing an Online Order again changed its
+/// progress or found it different, a page says so first. A file that cannot
+/// be imported stays on the page.
 async fn import(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
@@ -110,11 +123,23 @@ async fn import(
     };
     match imported {
         Ok(import) => {
-            let opens = match import.imported {
-                Imported::Purchase(purchase) => format!("/purchases/{}", purchase.id),
-                Imported::Return(a_return) => format!("/returns/{}", a_return.id),
+            let purchase = match import.imported {
+                Imported::Purchase(purchase) => purchase,
+                Imported::Return(a_return) => {
+                    return Ok(Redirect::to(&format!("/returns/{}", a_return.id)).into_response());
+                }
             };
-            Ok(Redirect::to(&opens).into_response())
+            if import.changed.is_empty() && import.left_alone.is_empty() {
+                return Ok(Redirect::to(&format!("/purchases/{}", purchase.id)).into_response());
+            }
+            let template = ImportedAgainPage {
+                signed_in_as: session.person.name,
+                id: purchase.id,
+                order_number: purchase.order_number.unwrap_or_default(),
+                changed: import.changed,
+                left_alone: import.left_alone,
+            };
+            Ok(page(StatusCode::OK, template))
         }
         Err(error @ (Error::Invalid(_) | Error::DocumentTooLarge | Error::Unreadable(_))) => {
             let (status, _) = crate::http::describe(&error);

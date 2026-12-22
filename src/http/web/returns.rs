@@ -68,6 +68,8 @@ struct UnmatchedRow {
     product_name: String,
     quantity: i32,
     refund: String,
+    /// The date and place of the purchase of the Suggested Match.
+    suggested: Option<String>,
 }
 
 #[derive(Template)]
@@ -98,6 +100,9 @@ struct LineRow {
     /// Unmatched, and `choices` are what it can be matched to.
     matched: Option<MatchedRow>,
     choices: Vec<Choice>,
+    /// The date and place of the purchase of the Suggested Match, which is
+    /// the choice the form starts on.
+    suggested: Option<String>,
 }
 
 struct MatchedRow {
@@ -114,6 +119,8 @@ struct Choice {
     bought: String,
     quantity: i32,
     kept_quantity: i32,
+    /// This is the Suggested Match.
+    suggested: bool,
 }
 
 #[derive(Template)]
@@ -284,6 +291,14 @@ async fn unmatched_page(
             product_name: line.product.name,
             quantity: line.quantity,
             refund: money::dollars(line.refund_cents),
+            suggested: line.suggested_match.map(|suggested| {
+                let purchase = suggested.purchase;
+                format!(
+                    "{} {}",
+                    purchase.purchased_on,
+                    bought(purchase.warehouse, purchase.order_number)
+                )
+            }),
         })
         .collect();
     let template = UnmatchedPage {
@@ -350,33 +365,45 @@ async fn show_return(
     let lines = a_return
         .lines
         .into_iter()
-        .map(|line| LineRow {
-            id: line.id,
-            item_number: line.product.item_number,
-            product_id: line.product.id,
-            product_name: line.product.name,
-            quantity: line.quantity,
-            refund: money::dollars(line.refund_cents),
-            matched: line.purchase_line.map(|purchase_line| MatchedRow {
-                purchase_id: purchase_line.purchase.id,
-                purchased_on: purchase_line.purchase.purchased_on,
-                bought: bought(
-                    purchase_line.purchase.warehouse,
-                    purchase_line.purchase.order_number,
-                ),
-            }),
-            choices: choices
-                .remove(&line.id)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|choice| Choice {
-                    purchase_line_id: choice.id,
-                    purchased_on: choice.purchase.purchased_on,
-                    bought: bought(choice.purchase.warehouse, choice.purchase.order_number),
-                    quantity: choice.quantity,
-                    kept_quantity: choice.kept_quantity,
-                })
-                .collect(),
+        .map(|line| {
+            let suggested_id = line.suggested_match.as_ref().map(|suggested| suggested.id);
+            LineRow {
+                id: line.id,
+                item_number: line.product.item_number,
+                product_id: line.product.id,
+                product_name: line.product.name,
+                quantity: line.quantity,
+                refund: money::dollars(line.refund_cents),
+                matched: line.purchase_line.map(|purchase_line| MatchedRow {
+                    purchase_id: purchase_line.purchase.id,
+                    purchased_on: purchase_line.purchase.purchased_on,
+                    bought: bought(
+                        purchase_line.purchase.warehouse,
+                        purchase_line.purchase.order_number,
+                    ),
+                }),
+                choices: choices
+                    .remove(&line.id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|choice| Choice {
+                        purchase_line_id: choice.id,
+                        purchased_on: choice.purchase.purchased_on,
+                        bought: bought(choice.purchase.warehouse, choice.purchase.order_number),
+                        quantity: choice.quantity,
+                        kept_quantity: choice.kept_quantity,
+                        suggested: Some(choice.id) == suggested_id,
+                    })
+                    .collect(),
+                suggested: line.suggested_match.map(|suggested| {
+                    let purchase = suggested.purchase;
+                    format!(
+                        "{} {}",
+                        purchase.purchased_on,
+                        bought(purchase.warehouse, purchase.order_number)
+                    )
+                }),
+            }
         })
         .collect();
     let template = ReturnPage {

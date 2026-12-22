@@ -42,7 +42,7 @@ async fn import(
         .await?;
     let status = match import.outcome {
         Outcome::Imported => StatusCode::CREATED,
-        Outcome::AlreadyImported => StatusCode::OK,
+        Outcome::AlreadyImported | Outcome::Updated => StatusCode::OK,
     };
     Ok((status, Json(import)))
 }

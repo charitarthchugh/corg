@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Corg, Error,
-    kept::{KeptPurchaseLine, received_quantity},
+    kept::{KeptProduct, KeptPurchaseLine, received_quantity},
     products::{self, Product},
     purchases::{PurchaseOfLine, invalid, product_numbered, require_membership, warehouse_of},
 };
@@ -67,6 +67,9 @@ pub struct ReturnLine {
     /// The purchase line a person confirmed the goods came from. Empty
     /// while the return line is Unmatched.
     pub purchase_line: Option<MatchedPurchaseLine>,
+    /// The purchase line Corg proposes while the return line is Unmatched.
+    /// It changes nothing until a person confirms it.
+    pub suggested_match: Option<KeptPurchaseLine>,
 }
 
 /// The purchase line of a confirmed match.
@@ -100,6 +103,8 @@ pub struct UnmatchedReturnLine {
     pub product: Product,
     pub quantity: i32,
     pub refund_cents: i64,
+    /// The purchase line Corg proposes, if any. See [`suggested_match`].
+    pub suggested_match: Option<KeptPurchaseLine>,
     /// Where the line comes on its return.
     #[serde(skip)]
     position: i32,
@@ -181,7 +186,7 @@ impl Corg {
         }
         let recorded = load_return(&transaction, recorded.id).await?;
         transaction.commit().await?;
-        Ok(recorded)
+        self.with_suggested_matches(recorded).await
     }
 
     /// Every return in the household, newest first.
@@ -208,7 +213,28 @@ impl Corg {
 
     /// A return with its lines and the purchase line of each confirmed match.
     pub async fn a_return(&self, id: i32) -> Result<Return, Error> {
-        load_return(&self.db, id).await
+        let a_return = load_return(&self.db, id).await?;
+        self.with_suggested_matches(a_return).await
+    }
+
+    /// Fills in the Suggested Match of each Unmatched line of a return. It
+    /// is worked out each time and stored nowhere, so it cannot count.
+    async fn with_suggested_matches(&self, mut a_return: Return) -> Result<Return, Error> {
+        if a_return
+            .lines
+            .iter()
+            .all(|line| line.purchase_line.is_some())
+        {
+            return Ok(a_return);
+        }
+        let kept = self.kept().await?;
+        for line in &mut a_return.lines {
+            if line.purchase_line.is_none() {
+                line.suggested_match =
+                    suggested_match(&kept, line.product.id, line.quantity, &a_return.returned_on);
+            }
+        }
+        Ok(a_return)
     }
 
     /// Confirms that the goods on a return line came from a purchase line,
@@ -294,7 +320,7 @@ impl Corg {
         line.update(&transaction).await?;
         let matched = load_return(&transaction, return_id).await?;
         transaction.commit().await?;
-        Ok(matched)
+        self.with_suggested_matches(matched).await
     }
 
     /// Undoes a confirmed match. The return line is Unmatched again, and
@@ -313,7 +339,7 @@ impl Corg {
         line.update(&transaction).await?;
         let unmatched = load_return(&transaction, return_id).await?;
         transaction.commit().await?;
-        Ok(unmatched)
+        self.with_suggested_matches(unmatched).await
     }
 
     /// The purchase lines each Unmatched line of a return could be matched
@@ -361,12 +387,24 @@ impl Corg {
             .all(&self.db)
             .await?;
         let products = products::described(&self.db, products).await?;
+        let kept = if lines.is_empty() {
+            Vec::new()
+        } else {
+            self.kept().await?
+        };
         let mut unmatched: Vec<UnmatchedReturnLine> = lines
             .into_iter()
             .filter_map(|line| {
+                let of_return = returns.get(&line.return_id)?.clone();
                 Some(UnmatchedReturnLine {
                     id: line.id,
-                    of_return: returns.get(&line.return_id)?.clone(),
+                    suggested_match: suggested_match(
+                        &kept,
+                        line.product_id,
+                        line.quantity,
+                        &of_return.returned_on,
+                    ),
+                    of_return,
                     product: products.get(&line.product_id)?.clone(),
                     quantity: line.quantity,
                     refund_cents: line.refund_cents,
@@ -381,6 +419,33 @@ impl Corg {
         });
         Ok(unmatched)
     }
+}
+
+/// The Suggested Match for an Unmatched return line of a product, with
+/// this quantity, on a return of this date (as `2026-01-15`).
+///
+/// A purchase line is a candidate when it is for the same product, its
+/// purchase was made on or before the day of the return, and at least the
+/// return line's quantity is still Kept on it. That leaves out services,
+/// purchases that Need Review, what is not Delivered yet, and what has
+/// already gone back on confirmed return lines.
+///
+/// Of several candidates, the one from the newest purchase is suggested. If
+/// two purchases have the same date, the one recorded later wins, and on
+/// one purchase the line that comes first. `kept` lists purchase lines in
+/// exactly that order, so the answer is the same each time.
+fn suggested_match(
+    kept: &[KeptProduct],
+    product_id: i32,
+    quantity: i32,
+    returned_on: &str,
+) -> Option<KeptPurchaseLine> {
+    let of_product = kept.iter().find(|kept| kept.product.id == product_id)?;
+    let mut candidates = of_product.purchase_lines.iter().filter(|purchase_line| {
+        purchase_line.kept_quantity >= quantity
+            && purchase_line.purchase.purchased_on.as_str() <= returned_on
+    });
+    candidates.next().cloned()
 }
 
 /// Returns as the lists show them, in no particular order.
@@ -481,6 +546,9 @@ pub(super) async fn load_return(db: &impl ConnectionTrait, id: i32) -> Result<Re
                 quantity: line.quantity,
                 refund_cents: line.refund_cents,
                 purchase_line: matched(line),
+                // Whoever shows the return fills it in: see
+                // `Corg::with_suggested_matches`.
+                suggested_match: None,
             })
         })
         .collect();

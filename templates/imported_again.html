@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Online Order {{ order_number }} imported again{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Online Order {{ order_number }} was already recorded</h1>
+  {% if changed.is_empty() %}
+  <p>Importing it again changed nothing.</p>
+  {% else %}
+  <p>Importing it again moved its progress on:</p>
+  <ul class="changed">
+    {% for sentence in changed %}
+    <li>{{ sentence }}</li>
+    {% endfor %}
+  </ul>
+  <p>The file was kept as a document of the order.</p>
+  {% endif %}
+  {% if !left_alone.is_empty() %}
+  <p>The document differs from what is recorded, and Corg left this as it was:</p>
+  <ul class="left-alone">
+    {% for sentence in left_alone %}
+    <li>{{ sentence }}</li>
+    {% endfor %}
+  </ul>
+  <p>If the document is right, change the progress on the order's page.</p>
+  {% endif %}
+  <p><a href="/purchases/{{ id }}">Open the Online Order</a></p>
+</main>
+{% endblock %}
