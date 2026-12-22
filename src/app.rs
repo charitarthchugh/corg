@@ -1,3 +1,4 @@
+pub mod kept;
 pub mod memberships;
 pub mod online_orders;
 pub mod products;
