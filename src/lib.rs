@@ -5,3 +5,4 @@ pub mod db;
 pub mod http;
 pub mod money;
 pub mod photo_models;
+pub mod photo_reader;

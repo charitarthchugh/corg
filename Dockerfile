@@ -1,4 +1,8 @@
 FROM docker.io/library/rust:1-slim-trixie AS build
+# ONNX Runtime, which reads photos, is C++. The build downloads it and links
+# it into the corg binary, so the image below needs only the C++ standard
+# library, which Debian already includes.
+RUN apt-get update && apt-get install --yes --no-install-recommends g++ && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

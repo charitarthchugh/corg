@@ -128,6 +128,12 @@ impl ModelSet {
     pub fn size(&self) -> u64 {
         self.files.iter().map(|file| file.size).sum()
     }
+
+    /// Where an installation keeps these models in `data`, the folder for
+    /// its data.
+    pub fn folder(&self, data: &Path) -> PathBuf {
+        data.join("photo-models").join(&self.version)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -184,7 +190,7 @@ impl PhotoModels {
     /// Finds the models kept in `data`, the folder for the installation's
     /// data.
     pub fn open(data: &Path, set: ModelSet, source: Arc<dyn ModelSource>) -> io::Result<Self> {
-        let folder = data.join("photo-models").join(&set.version);
+        let folder = set.folder(data);
         std::fs::create_dir_all(&folder)?;
         let mut progress = Progress::Installed;
         for file in &set.files {

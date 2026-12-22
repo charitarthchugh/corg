@@ -9,6 +9,9 @@ pub struct Config {
     pub listen: SocketAddr,
     /// Mark cookies as HTTPS-only.
     pub secure_cookies: bool,
+    /// A folder of photo-reading models for `corg read-photo` to use in
+    /// place of the installation's.
+    pub photo_models: Option<PathBuf>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -25,6 +28,7 @@ impl Config {
             data_dir: read("CORG_DATA_DIR", "data")?,
             listen: read("CORG_LISTEN", "127.0.0.1:3000")?,
             secure_cookies: read("CORG_SECURE_COOKIES", "false")?,
+            photo_models: env::var_os("CORG_PHOTO_MODELS").map(PathBuf::from),
         })
     }
 }
