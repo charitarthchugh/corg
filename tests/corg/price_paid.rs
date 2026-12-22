@@ -334,3 +334,94 @@ async fn correcting_a_line_or_a_discount_updates_price_paid() {
     assert_eq!(of_lines(&corrected, "order_discount_share_cents"), [400]);
     assert_eq!(of_lines(&corrected, "price_paid_cents"), [2600]);
 }
+
+/// An Online Order whose lines have the prices and discounts of `purchase_of`.
+fn online_order_of(
+    membership: i64,
+    order_number: &str,
+    lines: &[(i64, i64)],
+    order_discount_cents: i64,
+) -> Value {
+    let mut order = purchase_of(membership, lines, order_discount_cents);
+    order.as_object_mut().unwrap().remove("warehouse");
+    order["order_number"] = json!(order_number);
+    order["shipping_cents"] = json!(0);
+    order["fees_cents"] = json!(0);
+    order
+}
+
+/// Records an Online Order and returns it as Corg shows it when opened.
+async fn record_online_order(person: &Visitor, order: &Value) -> Value {
+    let response = person
+        .post("/api/online-orders")
+        .json(order)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 201, "{order}");
+    let recorded: Value = response.json().await.unwrap();
+    let opened = person
+        .get_json(&format!("/api/purchases/{}", recorded["id"]))
+        .await;
+    assert_eq!(opened, recorded);
+    opened
+}
+
+#[tokio::test]
+async fn the_price_paid_of_an_online_order_excludes_its_shipping_and_fees() {
+    let (_installation, owner, membership) = household().await;
+    // After their own discounts the lines cost 25.00 and 10.00, and share 3.50.
+    let lines = [(3000, 500), (1000, 0)];
+    let mut order = online_order_of(membership, "1122334455", &lines, 350);
+    order["total_cents"] = json!(3150);
+    let delivered_free = record_online_order(&owner, &order).await;
+    order["order_number"] = json!("1122334456");
+    order["shipping_cents"] = json!(599);
+    order["fees_cents"] = json!(250);
+    order["tax_cents"] = json!(323);
+    order["total_cents"] = json!(4322);
+
+    let shipped = record_online_order(&owner, &order).await;
+
+    assert_eq!(shipped["shipping_cents"], 599);
+    assert_eq!(shipped["fees_cents"], 250);
+    assert_eq!(shipped["order_discount_cents"], 350);
+    assert_eq!(of_lines(&shipped, "discount_cents"), [500, 0]);
+    assert_eq!(of_lines(&shipped, "order_discount_share_cents"), [250, 100]);
+    assert_eq!(of_lines(&shipped, "price_paid_cents"), [2250, 900]);
+    assert_eq!(of_lines(&delivered_free, "price_paid_cents"), [2250, 900]);
+}
+
+#[tokio::test]
+async fn a_discount_larger_than_what_it_applies_to_is_refused_on_an_online_order() {
+    let (_installation, owner, membership) = household().await;
+    let mut too_large_on_a_line = online_order_of(membership, "1122334455", &[(1000, 1001)], 0);
+    too_large_on_a_line["shipping_cents"] = json!(599);
+    let mut too_large_order_wide = online_order_of(membership, "1122334455", &[(1000, 200)], 801);
+    too_large_order_wide["shipping_cents"] = json!(599);
+    let wrong = [
+        (
+            too_large_on_a_line,
+            "The discount on item 9000000 cannot be more than its price of $10.00.",
+        ),
+        (
+            too_large_order_wide,
+            "The order-wide discount cannot be more than $8.00, what the purchase lines cost after their own discounts.",
+        ),
+    ];
+
+    for (order, reason) in &wrong {
+        let response = owner
+            .post("/api/online-orders")
+            .json(order)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 422, "{order}");
+        let refusal = response.text().await.unwrap();
+        assert!(refusal.contains(reason), "{refusal} does not say: {reason}");
+    }
+
+    let purchases = owner.get_json("/api/purchases").await;
+    assert!(purchases.as_array().unwrap().is_empty());
+}

@@ -380,8 +380,8 @@ async fn an_online_order_can_be_recorded_and_its_progress_changed() {
     assert_eq!(
         order.texts("tbody tr"),
         [
-            "4000123 Robot Vacuum 1 Ordered $299.99",
-            "4000456 Bath Towels 6-pack 3 Ordered $59.97",
+            "4000123 Robot Vacuum 1 Ordered $299.99 $299.99",
+            "4000456 Bath Towels 6-pack 3 Ordered $59.97 $59.97",
         ]
     );
     assert_eq!(
@@ -406,8 +406,8 @@ async fn an_online_order_can_be_recorded_and_its_progress_changed() {
     assert_eq!(
         shipped.texts("tbody tr"),
         [
-            "4000123 Robot Vacuum 1 Ordered $299.99",
-            "4000456 Bath Towels 6-pack 3 1 Ordered, 2 Shipped $59.97",
+            "4000123 Robot Vacuum 1 Ordered $299.99 $299.99",
+            "4000456 Bath Towels 6-pack 3 1 Ordered, 2 Shipped $59.97 $59.97",
         ]
     );
     assert_eq!(
