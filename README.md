@@ -4,6 +4,8 @@ A self-hosted record, shared by one household, of what it bought from Costco US 
 
 Corg is at an early stage. So far you can set up an installation, sign in and sign out. The Owner can also add people to the household as Members, remove their access, name the household in the settings, and download the photo-reading models.
 
+Everyone in the household can record its Costco memberships, and record a Warehouse Purchase by hand with its purchase lines, tax and total. They can all browse the purchases, newest first, open one and correct it, and a purchase stays when the person who added it is removed. Purchase lines with the same Costco item number share one product, and the product's page shows every purchase line for it.
+
 ## Run it with Docker
 
 ```sh
@@ -68,6 +70,8 @@ docker run --detach --rm --name corg-test-postgres --env POSTGRES_PASSWORD=corg 
 CORG_TEST_POSTGRES_URL=postgres://postgres:corg@localhost:5432/postgres cargo test
 docker stop corg-test-postgres
 ```
+
+The parsers are tested on the Costco pages, PDFs and photo in `tests/samples/costco`. Its `README.md` says where each came from and what is missing. After changing a page there, print its PDF again with `scripts/print-samples.sh`, which needs Chromium.
 
 To test the Docker image:
 

@@ -46,11 +46,12 @@ fn describe(error: &Error) -> (StatusCode, String) {
         Error::AlreadySetUp | Error::NameTaken | Error::CannotRemoveYourself => {
             StatusCode::CONFLICT
         }
-        Error::NoSuchPerson => StatusCode::NOT_FOUND,
+        Error::NoSuchPerson | Error::NotFound(_) => StatusCode::NOT_FOUND,
         Error::OwnerOnly => StatusCode::FORBIDDEN,
-        Error::NameMissing | Error::PasswordTooShort | Error::HouseholdNameTooLong => {
-            StatusCode::UNPROCESSABLE_ENTITY
-        }
+        Error::NameMissing
+        | Error::PasswordTooShort
+        | Error::HouseholdNameTooLong
+        | Error::Invalid(_) => StatusCode::UNPROCESSABLE_ENTITY,
         Error::WrongCredentials | Error::NotSignedIn => StatusCode::UNAUTHORIZED,
         Error::Database(_) | Error::PasswordHash(_) | Error::Task(_) => {
             tracing::error!("{error}");

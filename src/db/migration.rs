@@ -1,3 +1,5 @@
+mod warehouse_purchases;
+
 use sea_orm_migration::{prelude::*, schema::*};
 
 pub struct Migrator;
@@ -8,6 +10,7 @@ impl MigratorTrait for Migrator {
         vec![
             Box::new(CreateInstallationAndPeople),
             Box::new(AddHouseholdName),
+            Box::new(warehouse_purchases::RecordWarehousePurchases),
         ]
     }
 }

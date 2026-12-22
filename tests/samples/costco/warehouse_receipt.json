@@ -1,0 +1,61 @@
+{
+  "kind": "warehouse_purchase",
+  "adds_up": true,
+  "receipt_number": "21099920100422611071815",
+  "warehouse": "SYNTHVILLE #999",
+  "date": "2026-11-07",
+  "time": "18:15",
+  "lines": [
+    {
+      "item_number": "9000101",
+      "name": "KS ORG EGGS",
+      "quantity": 1,
+      "unit_price_cents": 949,
+      "price_cents": 949,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "9000102",
+      "name": "BANANAS",
+      "quantity": 1,
+      "unit_price_cents": 199,
+      "price_cents": 199,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "9000103",
+      "name": "KS ALMOND MLK",
+      "quantity": 2,
+      "unit_price_cents": 699,
+      "price_cents": 1398,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "9000104",
+      "name": "CHKN THIGHS",
+      "quantity": 1,
+      "unit_price_cents": 1842,
+      "price_cents": 1842,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "9000201",
+      "name": "KS BATH TISS",
+      "quantity": 1,
+      "unit_price_cents": 2399,
+      "price_cents": 2399,
+      "discount_cents": 0,
+      "taxed": true
+    }
+  ],
+  "subtotal_cents": 6787,
+  "order_discount_cents": 0,
+  "shipping_cents": 0,
+  "fees_cents": 0,
+  "tax_cents": 222,
+  "total_cents": 7009
+}

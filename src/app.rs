@@ -1,3 +1,6 @@
+pub mod memberships;
+pub mod purchases;
+
 use std::sync::Arc;
 
 use argon2::{
@@ -59,6 +62,11 @@ pub enum Error {
     NoSuchPerson,
     #[error("You cannot remove yourself: the installation would have no Owner.")]
     CannotRemoveYourself,
+    /// Something a person entered cannot be recorded. The message says what to change.
+    #[error("{0}")]
+    Invalid(String),
+    #[error("There is no such {0}.")]
+    NotFound(&'static str),
     #[error(transparent)]
     Database(#[from] DbErr),
     #[error("could not hash a password: {0}")]

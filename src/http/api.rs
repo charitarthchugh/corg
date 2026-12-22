@@ -1,3 +1,6 @@
+mod memberships;
+mod purchases;
+
 use axum::{
     Json, Router,
     extract::{FromRequestParts, Path, State},
@@ -29,6 +32,8 @@ pub fn router() -> Router<AppState> {
         .route("/settings", get(settings).put(change_settings))
         .route("/photo-models", get(photo_models))
         .route("/photo-models/download", post(download_photo_models))
+        .merge(memberships::router())
+        .merge(purchases::router())
 }
 
 /// Refuses a request unless a person is signed in.

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>{{ name }}</h1>
+  <p>Item number {{ item_number }}</p>
+  {% if lines.is_empty() %}
+  <p>No purchase line is recorded for this product.</p>
+  {% else %}
+  <table>
+    <caption>Every purchase line for this product</caption>
+    <thead>
+      <tr><th>Date</th><th>Warehouse</th><th>Quantity</th><th class="money">Price</th></tr>
+    </thead>
+    <tbody>
+      {% for line in lines %}
+      <tr>
+        <td><a href="/purchases/{{ line.purchase_id }}">{{ line.purchased_on }}</a></td>
+        <td>{{ line.warehouse }}</td>
+        <td>{{ line.quantity }}</td>
+        <td class="money">${{ line.price }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</main>
+{% endblock %}

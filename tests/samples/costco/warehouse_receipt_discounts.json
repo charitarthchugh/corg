@@ -1,0 +1,169 @@
+{
+  "kind": "warehouse_purchase",
+  "adds_up": true,
+  "receipt_number": "21099920200312603211640",
+  "warehouse": "SYNTHVILLE #999",
+  "date": "2026-03-21",
+  "time": "16:40",
+  "lines": [
+    {
+      "item_number": "57554",
+      "name": "BLUEBERRIES",
+      "quantity": 1,
+      "unit_price_cents": 999,
+      "price_cents": 999,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "5331",
+      "name": "ORG CLASSICO",
+      "quantity": 1,
+      "unit_price_cents": 1279,
+      "price_cents": 1279,
+      "discount_cents": 400,
+      "taxed": false
+    },
+    {
+      "item_number": "910220",
+      "name": "RAIN X WASH",
+      "quantity": 1,
+      "unit_price_cents": 769,
+      "price_cents": 769,
+      "discount_cents": 0,
+      "taxed": true
+    },
+    {
+      "item_number": "1984539",
+      "name": "CHARMINBLU",
+      "quantity": 1,
+      "unit_price_cents": 3299,
+      "price_cents": 3299,
+      "discount_cents": 660,
+      "taxed": true
+    },
+    {
+      "item_number": "106913",
+      "name": "SKIM MILK 1G",
+      "quantity": 1,
+      "unit_price_cents": 289,
+      "price_cents": 289,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "664511",
+      "name": "BLACK BEANS",
+      "quantity": 1,
+      "unit_price_cents": 879,
+      "price_cents": 879,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "1876344",
+      "name": "V8 ENERGY",
+      "quantity": 1,
+      "unit_price_cents": 1399,
+      "price_cents": 1399,
+      "discount_cents": 370,
+      "taxed": false
+    },
+    {
+      "item_number": "6323",
+      "name": "3LB ORG PINK",
+      "quantity": 1,
+      "unit_price_cents": 579,
+      "price_cents": 579,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "7267",
+      "name": "ORG BROC 2LB",
+      "quantity": 1,
+      "unit_price_cents": 699,
+      "price_cents": 699,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "1280655",
+      "name": "ORG CSR KIT",
+      "quantity": 1,
+      "unit_price_cents": 899,
+      "price_cents": 899,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "45510",
+      "name": "ST.L RIBS",
+      "quantity": 1,
+      "unit_price_cents": 2277,
+      "price_cents": 2277,
+      "discount_cents": 0,
+      "taxed": true
+    },
+    {
+      "item_number": "512599",
+      "name": "KS TOWEL",
+      "quantity": 1,
+      "unit_price_cents": 2079,
+      "price_cents": 2079,
+      "discount_cents": 0,
+      "taxed": true
+    },
+    {
+      "item_number": "27003",
+      "name": "STRAWBERRIES",
+      "quantity": 2,
+      "unit_price_cents": 549,
+      "price_cents": 1098,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "2619",
+      "name": "ORG BANANAS",
+      "quantity": 1,
+      "unit_price_cents": 249,
+      "price_cents": 249,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "1437087",
+      "name": "BRNBRRY 2/24",
+      "quantity": 1,
+      "unit_price_cents": 619,
+      "price_cents": 619,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "1798577",
+      "name": "3PC SUNSHADE",
+      "quantity": 1,
+      "unit_price_cents": 1699,
+      "price_cents": 1699,
+      "discount_cents": 0,
+      "taxed": true
+    },
+    {
+      "item_number": "841930",
+      "name": "THAI JASMINE",
+      "quantity": 1,
+      "unit_price_cents": 2499,
+      "price_cents": 2499,
+      "discount_cents": 0,
+      "taxed": false
+    }
+  ],
+  "subtotal_cents": 20180,
+  "order_discount_cents": 0,
+  "shipping_cents": 0,
+  "fees_cents": 0,
+  "tax_cents": 520,
+  "total_cents": 20700
+}

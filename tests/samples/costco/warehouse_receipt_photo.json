@@ -1,0 +1,68 @@
+{
+  "kind": "warehouse_purchase",
+  "adds_up": true,
+  "date": "2026-03-01",
+  "time": "09:56",
+  "lines": [
+    {
+      "item_number": "1346909",
+      "name": "KS ORG 2% 4L",
+      "quantity": 1,
+      "unit_price_cents": 1029,
+      "price_cents": 1029,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "435259",
+      "name": "2% FINE-FILT",
+      "quantity": 1,
+      "unit_price_cents": 669,
+      "price_cents": 669,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "435259",
+      "name": "2% FINE-FILT",
+      "quantity": 1,
+      "unit_price_cents": 669,
+      "price_cents": 669,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "1944033",
+      "name": "CHAMP SHORT",
+      "quantity": 1,
+      "unit_price_cents": 1799,
+      "price_cents": 1799,
+      "discount_cents": 500,
+      "taxed": true
+    },
+    {
+      "item_number": "295619",
+      "name": "KS BAGS 60",
+      "quantity": 1,
+      "unit_price_cents": 1299,
+      "price_cents": 1299,
+      "discount_cents": 0,
+      "taxed": true
+    },
+    {
+      "item_number": "430",
+      "name": "XL EGGS",
+      "quantity": 2,
+      "unit_price_cents": 969,
+      "price_cents": 1938,
+      "discount_cents": 0,
+      "taxed": false
+    }
+  ],
+  "subtotal_cents": 6903,
+  "order_discount_cents": 0,
+  "shipping_cents": 0,
+  "fees_cents": 0,
+  "tax_cents": 338,
+  "total_cents": 7241
+}
