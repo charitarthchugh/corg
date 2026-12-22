@@ -58,6 +58,8 @@ CORG_TEST_POSTGRES_URL=postgres://postgres:corg@localhost:5432/postgres cargo te
 docker stop corg-test-postgres
 ```
 
+The parsers are tested on the Costco pages, PDFs and photo in `tests/samples/costco`. Its `README.md` says where each came from and what is missing. After changing a page there, print its PDF again with `scripts/print-samples.sh`, which needs Chromium.
+
 To test the Docker image:
 
 ```sh
