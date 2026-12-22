@@ -23,6 +23,14 @@ pub struct Model {
     /// Empty once the person who added the purchase has lost access.
     pub added_by_person_id: Option<i32>,
     pub added_at: DateTimeUtc,
+    /// The number under the barcode of the receipt the purchase was
+    /// imported from. A purchase entered by hand has none.
+    #[sea_orm(unique)]
+    pub receipt_number: Option<String>,
+    /// An imported purchase that a person must check before it counts.
+    pub needs_review: bool,
+    /// Why the purchase Needs Review, as found when it was imported.
+    pub review_note: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize)]

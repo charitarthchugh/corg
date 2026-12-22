@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Needs Review{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Needs Review</h1>
+  {% if purchases.is_empty() %}
+  <p>Nothing Needs Review.</p>
+  {% else %}
+  <p>These imported purchases do not count until someone has checked them. Open one, correct it if it is wrong, and approve it.</p>
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Warehouse or order</th><th class="money">Total</th><th>Why</th></tr>
+    </thead>
+    <tbody>
+      {% for purchase in purchases %}
+      <tr>
+        <td><a href="/purchases/{{ purchase.id }}">{{ purchase.purchased_on }}</a></td>
+        <td>{{ purchase.bought }}</td>
+        <td class="money">${{ purchase.total }}</td>
+        <td>{{ purchase.note }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</main>
+{% endblock %}

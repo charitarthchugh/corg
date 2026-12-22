@@ -93,7 +93,14 @@ label.tick {
   gap: 0.5rem;
 }
 
-.service {
+.review {
+  border: 1px solid;
+  border-radius: 0.25rem;
+  padding: 0 1rem 1rem;
+}
+
+.service,
+.review-mark {
   border: 1px solid;
   border-radius: 0.25rem;
   font-size: 0.85em;

@@ -1,0 +1,141 @@
+use askama::Template;
+use axum::{
+    Router,
+    extract::{
+        Path, State,
+        multipart::{Multipart, MultipartRejection},
+    },
+    http::StatusCode,
+    response::{IntoResponse, Redirect, Response},
+    routing::{get, post},
+};
+
+use super::{SignedIn, WebError, page, purchases::bought};
+use crate::{
+    app::{Corg, Error, documents::MAX_DOCUMENT_BYTES},
+    db::membership,
+    http::{AppState, documents},
+    money,
+};
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/import",
+            get(import_page).post(import).layer(documents::body_limit()),
+        )
+        .route("/needs-review", get(needs_review_page))
+        .route("/purchases/{id}/approve", post(approve_purchase))
+}
+
+#[derive(Template)]
+#[template(path = "import.html")]
+struct ImportPage {
+    signed_in_as: String,
+    error: Option<String>,
+    /// Whether the error is about a document that Corg cannot read, which
+    /// a person can enter by hand instead.
+    enter_by_hand: bool,
+    memberships: Vec<membership::Model>,
+    max_document_megabytes: usize,
+}
+
+#[derive(Template)]
+#[template(path = "needs_review.html")]
+struct NeedsReviewPage {
+    signed_in_as: String,
+    purchases: Vec<ReviewRow>,
+}
+
+struct ReviewRow {
+    id: i32,
+    purchased_on: String,
+    /// The warehouse, or the order number of an Online Order.
+    bought: String,
+    total: String,
+    /// Why it Needs Review. Empty if nothing was noted.
+    note: String,
+}
+
+async fn show_import_page(
+    corg: &Corg,
+    signed_in_as: String,
+    status: StatusCode,
+    error: Option<Error>,
+) -> Result<Response, WebError> {
+    let template = ImportPage {
+        signed_in_as,
+        enter_by_hand: matches!(error, Some(Error::Unreadable(_))),
+        error: error.map(|error| error.to_string()),
+        memberships: corg.memberships().await?,
+        max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+    };
+    Ok(page(status, template))
+}
+
+async fn import_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Response, WebError> {
+    show_import_page(&corg, session.person.name, StatusCode::OK, None).await
+}
+
+/// Opens the purchase that was imported, or the one the receipt was
+/// imported as before. A file that cannot be imported stays on the page.
+async fn import(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    form: Result<Multipart, MultipartRejection>,
+) -> Result<Response, WebError> {
+    let imported = match documents::upload_with_fields(form).await {
+        Ok((upload, fields)) => match documents::membership_field(&fields) {
+            Ok(membership) => {
+                corg.import_document(&session.person, membership, &upload.name, upload.contents)
+                    .await
+            }
+            Err(error) => Err(error),
+        },
+        Err(error) => Err(error),
+    };
+    match imported {
+        Ok(import) => {
+            Ok(Redirect::to(&format!("/purchases/{}", import.purchase.id)).into_response())
+        }
+        Err(error @ (Error::Invalid(_) | Error::DocumentTooLarge | Error::Unreadable(_))) => {
+            let (status, _) = crate::http::describe(&error);
+            show_import_page(&corg, session.person.name, status, Some(error)).await
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn needs_review_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Response, WebError> {
+    let purchases = corg.needs_review().await?.purchases;
+    let purchases = purchases
+        .into_iter()
+        .map(|purchase| ReviewRow {
+            id: purchase.id,
+            purchased_on: purchase.purchased_on,
+            bought: bought(purchase.warehouse, purchase.order_number),
+            total: money::dollars(purchase.total_cents),
+            note: purchase.review_note.unwrap_or_default(),
+        })
+        .collect();
+    let template = NeedsReviewPage {
+        signed_in_as: session.person.name,
+        purchases,
+    };
+    Ok(page(StatusCode::OK, template))
+}
+
+async fn approve_purchase(
+    State(corg): State<Corg>,
+    _: SignedIn,
+    Path(id): Path<i32>,
+) -> Result<Redirect, WebError> {
+    corg.approve_purchase(id).await?;
+    Ok(Redirect::to(&format!("/purchases/{id}")))
+}

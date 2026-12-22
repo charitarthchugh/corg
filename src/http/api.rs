@@ -1,5 +1,6 @@
 mod categories;
 mod documents;
+mod imports;
 mod kept;
 mod memberships;
 mod online_orders;
@@ -39,6 +40,7 @@ pub fn router() -> Router<AppState> {
         .route("/photo-models/download", post(download_photo_models))
         .merge(categories::router())
         .merge(documents::router())
+        .merge(imports::router())
         .merge(kept::router())
         .merge(memberships::router())
         .merge(online_orders::router())
@@ -211,6 +213,10 @@ impl IntoResponse for ApiError {
         if let Error::OrderAlreadyRecorded { purchase_id, .. } = self.0 {
             // Where to find the purchase that already has the order number.
             body["purchase"] = json!({ "id": purchase_id });
+        }
+        if let Error::Unreadable(_) = self.0 {
+            // The page where the purchase can be entered by hand.
+            body["enter_by_hand"] = json!("/purchases/new");
         }
         (status, Json(body)).into_response()
     }

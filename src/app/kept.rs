@@ -58,6 +58,10 @@ impl Corg {
             .into_iter()
             .filter_map(|line| {
                 let purchase = purchases.get(&line.purchase_id)?;
+                // What a person has not checked yet does not count.
+                if purchase.needs_review {
+                    return None;
+                }
                 let kept_quantity = received_quantity(purchase, &line);
                 (kept_quantity > 0).then_some((purchase, line, kept_quantity))
             })
