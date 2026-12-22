@@ -10,7 +10,7 @@ use axum::{
 
 use serde_json::{Value, json};
 
-use super::{ApiError, SignedIn};
+use super::{ApiError, SignedIn, extension::Saving};
 use crate::{
     app::{
         Corg,
@@ -31,16 +31,17 @@ pub fn router() -> Router<AppState> {
 
 /// Imports the document in the form's "file" field as the purchase or the
 /// return it is the receipt of. "membership_id" says which membership that
-/// was made on.
+/// was made on. The browser extension saves a page here too, so that it
+/// goes the same way as an upload.
 async fn import(
     State(corg): State<Corg>,
-    SignedIn(session): SignedIn,
+    Saving(person): Saving,
     form: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let (upload, fields) = documents::upload_with_fields(form).await?;
     let membership = documents::membership_field(&fields)?;
     let import = corg
-        .import_document(&session.person, membership, &upload.name, upload.contents)
+        .import_document(&person, membership, &upload.name, upload.contents)
         .await?;
     let status = match import.outcome {
         Outcome::Imported => StatusCode::CREATED,

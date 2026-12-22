@@ -1,5 +1,7 @@
 mod backups;
 mod documents;
+mod extension;
+mod extension_web;
 mod imports;
 mod imports_web;
 mod kept;

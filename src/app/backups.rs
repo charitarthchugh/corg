@@ -5,7 +5,8 @@
 //! when the backup was made and every record, table by table. The file of
 //! each document is beside it as `documents/<stored_as>`.
 //!
-//! Sessions are left out, so everyone signs in again after a restore. The
+//! Sessions are left out, so everyone signs in again after a restore, while
+//! a connected browser extension stays connected. The
 //! photo-reading models are left out too: they can be downloaded again.
 
 use std::{
@@ -26,8 +27,8 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, result::ZipError, write::Sim
 use super::{Corg, Error, owner_only};
 use crate::{
     db::{
-        category, document, installation, match_before_trash, membership, person, price_adjustment,
-        product, purchase, purchase_line, return_line, returns,
+        category, document, extension_connection, installation, match_before_trash, membership,
+        person, price_adjustment, product, purchase, purchase_line, return_line, returns,
     },
     photo_models,
 };
@@ -89,6 +90,7 @@ struct Header {
 struct Records {
     installation: Vec<installation::Model>,
     person: Vec<person::Model>,
+    extension_connection: Vec<extension_connection::Model>,
     membership: Vec<membership::Model>,
     category: Vec<category::Model>,
     product: Vec<product::Model>,
@@ -103,8 +105,9 @@ struct Records {
 }
 
 /// The tables whose ids the database hands out.
-const TABLES_WITH_OWN_IDS: [&str; 11] = [
+const TABLES_WITH_OWN_IDS: [&str; 12] = [
     "person",
+    "extension_connection",
     "membership",
     "category",
     "product",
@@ -123,6 +126,7 @@ impl Records {
         Ok(Self {
             installation: installation::Entity::find().all(db).await?,
             person: person::Entity::find().all(db).await?,
+            extension_connection: extension_connection::Entity::find().all(db).await?,
             membership: membership::Entity::find().all(db).await?,
             category: category::Entity::find().all(db).await?,
             product: product::Entity::find().all(db).await?,
@@ -140,6 +144,7 @@ impl Records {
     /// the records it refers to.
     async fn insert(self, db: &DatabaseTransaction) -> Result<(), DbErr> {
         insert_all(db, self.person).await?;
+        insert_all(db, self.extension_connection).await?;
         insert_all(db, self.membership).await?;
         insert_all(db, self.category).await?;
         insert_all(db, self.product).await?;

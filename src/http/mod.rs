@@ -61,7 +61,9 @@ fn describe(error: &Error) -> (StatusCode, String) {
         | Error::Unreadable(_)
         | Error::UnsupportedBackup { .. }
         | Error::DamagedBackup(_) => StatusCode::UNPROCESSABLE_ENTITY,
-        Error::WrongCredentials | Error::NotSignedIn => StatusCode::UNAUTHORIZED,
+        Error::WrongCredentials | Error::NotSignedIn | Error::NotConnected => {
+            StatusCode::UNAUTHORIZED
+        }
         Error::DocumentTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         Error::UnsupportedDocument => StatusCode::UNSUPPORTED_MEDIA_TYPE,
         Error::Database(_) | Error::DocumentFolder(_) | Error::PasswordHash(_) | Error::Task(_) => {

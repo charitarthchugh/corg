@@ -155,7 +155,8 @@ async fn matched(person: &Visitor, a_return: &Value, line: usize, purchase: &Val
     assert_eq!(response.status(), 200);
 }
 
-/// Fills a household with something of every kind of record: people,
+/// Fills a household with something of every kind of record: people, a
+/// connected browser extension,
 /// memberships, categories, a Warehouse Purchase, an Online Order under
 /// way, a discount, a Price Adjustment, returns with a confirmed match and
 /// an Unmatched line, imported receipts of which one Needs Review,
@@ -165,6 +166,8 @@ async fn fill(installation: &Installation) -> Visitor {
     let lees = json!({ "household_name": "The Lees" });
     owner.put("/api/settings").json(&lees).send().await.unwrap();
     installation.member("Sam").await;
+    let firefox = json!({ "name": "Firefox on the laptop" });
+    post(&owner, "/api/extension-connections", &firefox, 201).await;
     let gold = owner.add_membership("Gold Star").await;
     let executive = owner.add_membership("Executive").await;
     let food = post(&owner, "/api/categories", &json!({ "name": "Food" }), 201).await;
@@ -243,6 +246,7 @@ async fn everything(owner: &Visitor) -> Value {
     let mut paths: Vec<String> = [
         "/api/settings",
         "/api/people",
+        "/api/extension-connections",
         "/api/memberships",
         "/api/categories",
         "/api/purchases",
@@ -359,6 +363,8 @@ async fn assert_unchanged(installation: &Installation) {
 async fn assert_moves(old: Installation, new: Installation) {
     assert_eq!(old.visitor().set_up(NAME, PASSWORD).await.status(), 201);
     let owner = fill(&old).await;
+    let chrome = json!({ "name": "Chrome" });
+    let extension = post(&owner, "/api/extension-connections", &chrome, 201).await;
     let before = everything(&owner).await;
     // Of the 3 bottles bought, 1 went back with a confirmed match. The
     // Unmatched bottle and the purchase in Trash change nothing.
@@ -382,6 +388,14 @@ async fn assert_moves(old: Installation, new: Installation) {
     let after = everything(&owner).await;
     assert_eq!(after, before);
     assert_eq!(stored_files(&new), stored_files(&old));
+    // A connected browser extension stays connected.
+    let connected = reqwest::Client::new()
+        .get(format!("{}/api/extension", new.address()))
+        .bearer_auth(extension["code"].as_str().unwrap())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(connected.status(), 200);
     // A Member signs in as before too.
     assert_eq!(new.visitor().sign_in("Sam", PASSWORD).await.status(), 200);
 

@@ -1,5 +1,6 @@
 pub mod backups;
 pub mod documents;
+pub mod extension;
 pub mod imports;
 pub mod kept;
 pub mod memberships;
@@ -26,7 +27,7 @@ use sha2::{Digest, Sha256};
 use crate::{
     clock::Clock,
     db::{
-        installation,
+        extension_connection, installation,
         person::{self, Role},
         session,
     },
@@ -66,6 +67,11 @@ pub enum Error {
     HouseholdNameTooLong,
     #[error("Sign in first.")]
     NotSignedIn,
+    /// The extension sent a connection code that no connection has.
+    #[error(
+        "This connection code does not work. It may have been revoked. Make a new one in Corg under Browser extension."
+    )]
+    NotConnected,
     #[error("Only the Owner can do this.")]
     OwnerOnly,
     #[error("Someone already has that name.")]
@@ -272,7 +278,8 @@ impl Corg {
             })
     }
 
-    /// Takes away a person's access. Their sessions end with it.
+    /// Takes away a person's access. Their sessions and their extension
+    /// connections end with it.
     pub async fn remove_person(&self, actor: &person::Model, id: i32) -> Result<(), Error> {
         owner_only(actor)?;
         if id == actor.id {
@@ -281,6 +288,10 @@ impl Corg {
         let transaction = self.db.begin().await?;
         session::Entity::delete_many()
             .filter(session::Column::PersonId.eq(id))
+            .exec(&transaction)
+            .await?;
+        extension_connection::Entity::delete_many()
+            .filter(extension_connection::Column::PersonId.eq(id))
             .exec(&transaction)
             .await?;
         let removed = person::Entity::delete_by_id(id).exec(&transaction).await?;

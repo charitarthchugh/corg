@@ -1,0 +1,12 @@
+{
+  "name": "corg-extension",
+  "private": true,
+  "type": "module",
+  "description": "The smoke test of the Corg browser extension. The extension itself has no dependencies and no build step.",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

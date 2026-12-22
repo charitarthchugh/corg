@@ -1,6 +1,7 @@
 mod backups;
 mod categories;
 mod documents;
+mod extension;
 mod imports;
 mod kept;
 mod memberships;
@@ -44,6 +45,7 @@ pub fn router() -> Router<AppState> {
         .merge(backups::router())
         .merge(categories::router())
         .merge(documents::router())
+        .merge(extension::router())
         .merge(imports::router())
         .merge(kept::router())
         .merge(memberships::router())
