@@ -21,6 +21,7 @@ use super::{
 use crate::{
     app::{Corg, Credentials, Error, Settings},
     db::person::{self, Role},
+    photo_models,
 };
 
 pub fn router() -> Router<AppState> {
@@ -31,6 +32,8 @@ pub fn router() -> Router<AppState> {
         .route("/people", get(people).post(add_member))
         .route("/people/{id}", delete(remove_person))
         .route("/settings", get(settings).put(change_settings))
+        .route("/photo-models", get(photo_models))
+        .route("/photo-models/download", post(download_photo_models))
         .merge(categories::router())
         .merge(memberships::router())
         .merge(online_orders::router())
@@ -170,6 +173,21 @@ async fn change_settings(
     Json(settings): Json<Settings>,
 ) -> Result<Json<Settings>, ApiError> {
     Ok(Json(corg.change_settings(&session.person, settings).await?))
+}
+
+async fn photo_models(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Json<photo_models::Status>, ApiError> {
+    Ok(Json(corg.photo_models(&session.person)?))
+}
+
+async fn download_photo_models(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<(StatusCode, Json<photo_models::Status>), ApiError> {
+    let status = corg.download_photo_models(&session.person)?;
+    Ok((StatusCode::ACCEPTED, Json(status)))
 }
 
 struct ApiError(Error);

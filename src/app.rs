@@ -23,6 +23,7 @@ use crate::{
         person::{self, Role},
         session,
     },
+    photo_models::{self, PhotoModels},
 };
 
 pub const MIN_PASSWORD_LENGTH: usize = 8;
@@ -38,6 +39,7 @@ pub const SESSION_LENGTH: TimeDelta = TimeDelta::days(30);
 pub struct Corg {
     db: DatabaseConnection,
     clock: Arc<dyn Clock>,
+    photo_models: PhotoModels,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -102,8 +104,12 @@ pub struct SignIn {
 }
 
 impl Corg {
-    pub fn new(db: DatabaseConnection, clock: Arc<dyn Clock>) -> Self {
-        Self { db, clock }
+    pub fn new(db: DatabaseConnection, clock: Arc<dyn Clock>, photo_models: PhotoModels) -> Self {
+        Self {
+            db,
+            clock,
+            photo_models,
+        }
     }
 
     /// Whether the installation is still waiting for its Owner.
@@ -246,6 +252,23 @@ impl Corg {
         Ok(Settings {
             household_name: installation.household_name,
         })
+    }
+
+    /// Whether the photo-reading models are installed, and how a download
+    /// of them is going.
+    pub fn photo_models(&self, actor: &person::Model) -> Result<photo_models::Status, Error> {
+        owner_only(actor)?;
+        Ok(self.photo_models.status())
+    }
+
+    /// Starts downloading the photo-reading models, unless they are
+    /// installed or already on their way.
+    pub fn download_photo_models(
+        &self,
+        actor: &person::Model,
+    ) -> Result<photo_models::Status, Error> {
+        owner_only(actor)?;
+        Ok(self.photo_models.start_download())
     }
 
     /// What the household calls itself, for everyone in it to see. Empty
