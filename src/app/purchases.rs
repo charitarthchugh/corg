@@ -17,6 +17,7 @@ use crate::db::{
     purchase::{self, Kind},
     purchase_line,
 };
+use crate::money;
 
 /// What a person enters about a Warehouse Purchase, to record or correct it.
 #[derive(Deserialize)]
@@ -26,6 +27,9 @@ pub struct WarehousePurchaseDetails {
     pub warehouse: String,
     pub membership_id: i32,
     pub lines: Vec<PurchaseLineDetails>,
+    /// A discount on the purchase as a whole. Its lines share it.
+    #[serde(default)]
+    pub order_discount_cents: i64,
     pub tax_cents: i64,
     pub total_cents: i64,
 }
@@ -40,8 +44,11 @@ pub struct PurchaseLineDetails {
     #[serde(default)]
     pub name: String,
     pub quantity: i32,
-    /// The price of the whole quantity, before tax.
+    /// The price of the whole quantity, before its discounts and tax.
     pub price_cents: i64,
+    /// What the line's own discounts take off its price, in all.
+    #[serde(default)]
+    pub discount_cents: i64,
 }
 
 #[derive(Serialize)]
@@ -61,6 +68,7 @@ pub struct Purchase {
     pub shipping_cents: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fees_cents: Option<i64>,
+    pub order_discount_cents: i64,
     pub tax_cents: i64,
     pub total_cents: i64,
     /// Empty once the person who added the purchase has lost access.
@@ -76,6 +84,12 @@ pub struct PurchaseLine {
     /// Only a line of an Online Order has progress.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<Progress>,
+    pub discount_cents: i64,
+    /// The line's share of the order-wide discount.
+    pub order_discount_share_cents: i64,
+    /// What the line cost after its discounts and its share of any
+    /// order-wide discount, before tax, shipping and fees.
+    pub price_paid_cents: i64,
 }
 
 /// A purchase as it appears in the list of purchases.
@@ -136,6 +150,7 @@ impl WarehousePurchaseDetails {
             return invalid("Enter the warehouse.");
         }
         check_lines(&mut self.lines)?;
+        check_order_discount(self.order_discount_cents, &self.lines)?;
         if self.tax_cents < 0 {
             return invalid("The tax cannot be less than zero.");
         }
@@ -183,6 +198,41 @@ pub(super) fn check_lines(lines: &mut [PurchaseLineDetails]) -> Result<(), Error
                 line.item_number
             ));
         }
+        if line.discount_cents < 0 {
+            return invalid(format!(
+                "The discount on item {} cannot be less than zero.",
+                line.item_number
+            ));
+        }
+        if line.discount_cents > line.price_cents {
+            return invalid(format!(
+                "The discount on item {} cannot be more than its price of ${}.",
+                line.item_number,
+                money::dollars(line.price_cents)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuses an order-wide discount that its checked lines cannot share.
+pub(super) fn check_order_discount(
+    order_discount_cents: i64,
+    lines: &[PurchaseLineDetails],
+) -> Result<(), Error> {
+    if order_discount_cents < 0 {
+        return invalid("The order-wide discount cannot be less than zero.");
+    }
+    // The sum of many amounts of cents can be too large for 64 bits.
+    let after_line_discounts: i128 = lines
+        .iter()
+        .map(|line| i128::from(line.price_cents - line.discount_cents))
+        .sum();
+    if i128::from(order_discount_cents) > after_line_discounts {
+        return invalid(format!(
+            "The order-wide discount cannot be more than ${}, what the purchase lines cost after their own discounts.",
+            money::dollars(i64::try_from(after_line_discounts).unwrap_or(i64::MAX))
+        ));
     }
     Ok(())
 }
@@ -202,6 +252,7 @@ impl Corg {
             purchased_on: Set(purchased_on),
             warehouse: Set(details.warehouse),
             membership_id: Set(details.membership_id),
+            order_discount_cents: Set(details.order_discount_cents),
             tax_cents: Set(details.tax_cents),
             total_cents: Set(details.total_cents),
             added_by_person_id: Set(Some(added_by.id)),
@@ -246,6 +297,7 @@ impl Corg {
         purchase.purchased_on = Set(purchased_on);
         purchase.warehouse = Set(details.warehouse);
         purchase.membership_id = Set(details.membership_id);
+        purchase.order_discount_cents = Set(details.order_discount_cents);
         purchase.tax_cents = Set(details.tax_cents);
         purchase.total_cents = Set(details.total_cents);
         purchase.update(&transaction).await?;
@@ -428,6 +480,7 @@ pub(super) fn new_line(
         position: Set(position as i32),
         quantity: Set(line.quantity),
         price_cents: Set(line.price_cents),
+        discount_cents: Set(line.discount_cents),
         ..Default::default()
     }
 }
@@ -460,15 +513,24 @@ pub(super) async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<
         .await?;
     let products = products::described(db, products).await?;
     let online = purchase.kind == Kind::Online;
+    let after_line_discounts: Vec<i64> = lines
+        .iter()
+        .map(|line| line.price_cents - line.discount_cents)
+        .collect();
+    let shares = money::shares(purchase.order_discount_cents, &after_line_discounts);
     let lines = lines
         .into_iter()
-        .filter_map(|line| {
+        .zip(shares)
+        .filter_map(|(line, share)| {
             Some(PurchaseLine {
                 id: line.id,
                 product: products.get(&line.product_id)?.clone(),
                 quantity: line.quantity,
                 price_cents: line.price_cents,
                 progress: online.then(|| Progress::of(&line)),
+                discount_cents: line.discount_cents,
+                order_discount_share_cents: share,
+                price_paid_cents: line.price_cents - line.discount_cents - share,
             })
         })
         .collect();
@@ -482,6 +544,7 @@ pub(super) async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<
         lines,
         shipping_cents: online.then_some(purchase.shipping_cents),
         fees_cents: online.then_some(purchase.fees_cents),
+        order_discount_cents: purchase.order_discount_cents,
         tax_cents: purchase.tax_cents,
         total_cents: purchase.total_cents,
         added_by,

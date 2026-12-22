@@ -1,3 +1,4 @@
+mod discounts;
 mod online_orders;
 mod product_categories;
 mod warehouse_purchases;
@@ -15,6 +16,7 @@ impl MigratorTrait for Migrator {
             Box::new(warehouse_purchases::RecordWarehousePurchases),
             Box::new(product_categories::CategoriseProducts),
             Box::new(online_orders::RecordOnlineOrders),
+            Box::new(discounts::RecordDiscounts),
         ]
     }
 }
