@@ -648,12 +648,12 @@ pub(super) fn new_line(
 }
 
 /// What a purchase line cost.
-struct Paid {
+pub(super) struct Paid {
     /// The line's share of the order-wide discount.
     order_discount_share_cents: i64,
     /// Price Paid: what was charged for the line after its discounts and
     /// that share, before tax, shipping and fees.
-    price_paid_cents: i64,
+    pub(super) price_paid_cents: i64,
 }
 
 /// What each line of a purchase cost, in the order of `lines`, which must
@@ -664,7 +664,10 @@ struct Paid {
 /// Cancelled, and the order-wide discount is shared in proportion to what
 /// the lines were charged: a wholly Cancelled line takes no share and its
 /// Price Paid is zero. The discount never takes off more than was charged.
-fn paid_for_lines(purchase: &purchase::Model, lines: &[purchase_line::Model]) -> Vec<Paid> {
+pub(super) fn paid_for_lines(
+    purchase: &purchase::Model,
+    lines: &[purchase_line::Model],
+) -> Vec<Paid> {
     let charged: Vec<i64> = lines
         .iter()
         .map(|line| {
