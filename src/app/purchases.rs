@@ -7,7 +7,7 @@ use sea_orm::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::{Corg, Error};
+use super::{Corg, Error, online_orders::Progress};
 use crate::db::{
     membership, person, product,
     purchase::{self, Kind},
@@ -45,9 +45,18 @@ pub struct Purchase {
     pub id: i32,
     pub kind: Kind,
     pub purchased_on: String,
-    pub warehouse: String,
+    /// Only a Warehouse Purchase has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warehouse: Option<String>,
+    /// Only an Online Order has one, and shipping and fees.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_number: Option<String>,
     pub membership: membership::Model,
     pub lines: Vec<PurchaseLine>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shipping_cents: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fees_cents: Option<i64>,
     pub tax_cents: i64,
     pub total_cents: i64,
     /// Empty once the person who added the purchase has lost access.
@@ -60,6 +69,9 @@ pub struct PurchaseLine {
     pub product: product::Model,
     pub quantity: i32,
     pub price_cents: i64,
+    /// Only a line of an Online Order has progress.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<Progress>,
 }
 
 /// A purchase as it appears in the list of purchases.
@@ -68,7 +80,10 @@ pub struct PurchaseSummary {
     pub id: i32,
     pub kind: Kind,
     pub purchased_on: String,
-    pub warehouse: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warehouse: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_number: Option<String>,
     pub membership: membership::Model,
     pub total_cents: i64,
 }
@@ -93,46 +108,30 @@ pub struct ProductPurchaseLine {
 pub struct PurchaseOfLine {
     pub id: i32,
     pub purchased_on: String,
-    pub warehouse: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warehouse: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_number: Option<String>,
 }
 
-fn invalid<T>(message: impl Into<String>) -> Result<T, Error> {
+/// The warehouse of a Warehouse Purchase. An Online Order has none.
+fn warehouse_of(purchase: &purchase::Model) -> Option<String> {
+    (purchase.kind == Kind::Warehouse).then(|| purchase.warehouse.clone())
+}
+
+pub(super) fn invalid<T>(message: impl Into<String>) -> Result<T, Error> {
     Err(Error::Invalid(message.into()))
 }
 
 impl WarehousePurchaseDetails {
     /// Tidies what was entered and refuses what cannot be a purchase.
     fn checked(mut self) -> Result<(NaiveDate, Self), Error> {
-        let Ok(purchased_on) = NaiveDate::parse_from_str(self.purchased_on.trim(), "%Y-%m-%d")
-        else {
-            return invalid("Enter the date of the purchase, like 2026-01-15.");
-        };
+        let purchased_on = date_of_purchase(&self.purchased_on)?;
         self.warehouse = self.warehouse.trim().to_owned();
         if self.warehouse.is_empty() {
             return invalid("Enter the warehouse.");
         }
-        if self.lines.is_empty() {
-            return invalid("Enter at least one purchase line.");
-        }
-        for line in &mut self.lines {
-            line.item_number = line.item_number.trim().to_owned();
-            line.name = line.name.trim().to_owned();
-            if line.item_number.is_empty() {
-                return invalid("Enter an item number for every purchase line.");
-            }
-            if line.quantity < 1 {
-                return invalid(format!(
-                    "Enter a quantity of at least 1 for item {}.",
-                    line.item_number
-                ));
-            }
-            if line.price_cents < 0 {
-                return invalid(format!(
-                    "The price of item {} cannot be less than zero.",
-                    line.item_number
-                ));
-            }
-        }
+        check_lines(&mut self.lines)?;
         if self.tax_cents < 0 {
             return invalid("The tax cannot be less than zero.");
         }
@@ -141,6 +140,47 @@ impl WarehousePurchaseDetails {
         }
         Ok((purchased_on, self))
     }
+}
+
+/// Why an Online Order is refused where a Warehouse Purchase is corrected.
+pub fn only_a_warehouse_purchase_is_corrected() -> Error {
+    Error::Invalid(
+        "Only a Warehouse Purchase can be corrected this way. Change an Online Order's progress on its lines."
+            .to_owned(),
+    )
+}
+
+/// The date a person entered for a purchase.
+pub(super) fn date_of_purchase(entered: &str) -> Result<NaiveDate, Error> {
+    NaiveDate::parse_from_str(entered.trim(), "%Y-%m-%d")
+        .or_else(|_| invalid("Enter the date of the purchase, like 2026-01-15."))
+}
+
+/// Tidies the purchase lines a person entered and refuses what cannot be one.
+pub(super) fn check_lines(lines: &mut [PurchaseLineDetails]) -> Result<(), Error> {
+    if lines.is_empty() {
+        return invalid("Enter at least one purchase line.");
+    }
+    for line in lines {
+        line.item_number = line.item_number.trim().to_owned();
+        line.name = line.name.trim().to_owned();
+        if line.item_number.is_empty() {
+            return invalid("Enter an item number for every purchase line.");
+        }
+        if line.quantity < 1 {
+            return invalid(format!(
+                "Enter a quantity of at least 1 for item {}.",
+                line.item_number
+            ));
+        }
+        if line.price_cents < 0 {
+            return invalid(format!(
+                "The price of item {} cannot be less than zero.",
+                line.item_number
+            ));
+        }
+    }
+    Ok(())
 }
 
 impl Corg {
@@ -194,6 +234,9 @@ impl Corg {
             .one(&transaction)
             .await?
             .ok_or(Error::NotFound("purchase"))?;
+        if purchase.kind != Kind::Warehouse {
+            return Err(only_a_warehouse_purchase_is_corrected());
+        }
         require_membership(&transaction, details.membership_id).await?;
         let mut purchase: purchase::ActiveModel = purchase.into();
         purchase.purchased_on = Set(purchased_on);
@@ -257,7 +300,8 @@ impl Corg {
                     id: purchase.id,
                     kind: purchase.kind,
                     purchased_on: purchase.purchased_on.to_string(),
-                    warehouse: purchase.warehouse,
+                    warehouse: warehouse_of(&purchase),
+                    order_number: purchase.order_number,
                     membership: memberships.get(&purchase.membership_id)?.clone(),
                     total_cents: purchase.total_cents,
                 })
@@ -302,7 +346,8 @@ impl Corg {
                 purchase: PurchaseOfLine {
                     id: purchase.id,
                     purchased_on: purchase.purchased_on.to_string(),
-                    warehouse: purchase.warehouse.clone(),
+                    warehouse: warehouse_of(purchase),
+                    order_number: purchase.order_number.clone(),
                 },
                 quantity: line.quantity,
                 price_cents: line.price_cents,
@@ -315,7 +360,7 @@ impl Corg {
     }
 }
 
-async fn require_membership(db: &impl ConnectionTrait, id: i32) -> Result<(), Error> {
+pub(super) async fn require_membership(db: &impl ConnectionTrait, id: i32) -> Result<(), Error> {
     match membership::Entity::find_by_id(id).one(db).await? {
         Some(_) => Ok(()),
         None => invalid("Choose one of the household's memberships."),
@@ -324,7 +369,7 @@ async fn require_membership(db: &impl ConnectionTrait, id: i32) -> Result<(), Er
 
 /// The product with the line's item number, added if this is the first
 /// purchase line for it.
-async fn product_for(
+pub(super) async fn product_for(
     db: &impl ConnectionTrait,
     line: &PurchaseLineDetails,
 ) -> Result<product::Model, Error> {
@@ -362,7 +407,7 @@ async fn product_for(
         .ok_or_else(|| DbErr::RecordNotFound(format!("product {}", line.item_number)))?)
 }
 
-fn new_line(
+pub(super) fn new_line(
     purchase_id: i32,
     product_id: i32,
     position: usize,
@@ -378,7 +423,7 @@ fn new_line(
     }
 }
 
-async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Purchase, Error> {
+pub(super) async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Purchase, Error> {
     let purchase = purchase::Entity::find_by_id(id)
         .one(db)
         .await?
@@ -407,6 +452,7 @@ async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Purchase, E
         .into_iter()
         .map(|product| (product.id, product))
         .collect();
+    let online = purchase.kind == Kind::Online;
     let lines = lines
         .into_iter()
         .filter_map(|line| {
@@ -415,6 +461,7 @@ async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Purchase, E
                 product: products.get(&line.product_id)?.clone(),
                 quantity: line.quantity,
                 price_cents: line.price_cents,
+                progress: online.then(|| Progress::of(&line)),
             })
         })
         .collect();
@@ -422,9 +469,12 @@ async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Purchase, E
         id: purchase.id,
         kind: purchase.kind,
         purchased_on: purchase.purchased_on.to_string(),
-        warehouse: purchase.warehouse,
+        warehouse: warehouse_of(&purchase),
+        order_number: purchase.order_number,
         membership,
         lines,
+        shipping_cents: online.then_some(purchase.shipping_cents),
+        fees_cents: online.then_some(purchase.fees_cents),
         tax_cents: purchase.tax_cents,
         total_cents: purchase.total_cents,
         added_by,

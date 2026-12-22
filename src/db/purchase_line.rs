@@ -12,6 +12,12 @@ pub struct Model {
     pub quantity: i32,
     /// The price of the whole quantity, before tax.
     pub price_cents: i64,
+    /// How much of the quantity is at each stage of an Online Order's
+    /// progress. All zero on a Warehouse Purchase.
+    pub ordered_quantity: i32,
+    pub shipped_quantity: i32,
+    pub delivered_quantity: i32,
+    pub cancelled_quantity: i32,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

@@ -1,4 +1,5 @@
 mod memberships;
+mod online_orders;
 mod purchases;
 
 use axum::{
@@ -30,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .route("/people/{id}", delete(remove_person))
         .route("/settings", get(settings).put(change_settings))
         .merge(memberships::router())
+        .merge(online_orders::router())
         .merge(purchases::router())
 }
 
@@ -179,6 +181,11 @@ impl From<Error> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, message) = super::describe(&self.0);
-        (status, Json(json!({ "error": message }))).into_response()
+        let mut body = json!({ "error": message });
+        if let Error::OrderAlreadyRecorded { purchase_id, .. } = self.0 {
+            // Where to find the purchase that already has the order number.
+            body["purchase"] = json!({ "id": purchase_id });
+        }
+        (status, Json(body)).into_response()
     }
 }

@@ -139,6 +139,7 @@ async fn the_purchase_pages_send_people_who_are_not_signed_in_to_sign_in() {
         "/memberships",
         "/purchases",
         "/purchases/new",
+        "/online-orders/new",
         "/purchases/1",
         "/products/1",
     ] {
@@ -209,4 +210,136 @@ impl Page {
             .map(|element| element.attr(name).unwrap_or_default().to_owned())
             .collect()
     }
+}
+
+#[tokio::test]
+async fn an_online_order_can_be_recorded_and_its_progress_changed() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    owner.add_membership("Gold Star").await;
+
+    let list = Page::open(&owner, "/purchases").await;
+    assert!(
+        list.links("main a")
+            .contains(&"/online-orders/new".to_owned())
+    );
+    let page = Page::open(&owner, "/online-orders/new").await;
+    let membership = page.values("select[name=membership_id] option")[0].clone();
+    let fields = [
+        ("order_number", "1122334455"),
+        ("purchased_on", "2026-03-02"),
+        ("membership_id", membership.as_str()),
+        ("line_id", ""),
+        ("item_number", "4000123"),
+        ("product_name", "Robot Vacuum"),
+        ("quantity", ""),
+        ("price", "299.99"),
+        ("line_id", ""),
+        ("item_number", "4000456"),
+        ("product_name", "Bath Towels 6-pack"),
+        ("quantity", "3"),
+        ("price", "59.97"),
+        ("shipping", "5.99"),
+        ("fees", ""),
+        ("tax", "36.90"),
+        ("total", "402.85"),
+    ];
+
+    let order = page.submit(&owner, "/online-orders", &fields).await;
+
+    assert_eq!(order.status, 200);
+    assert!(order.path.starts_with("/purchases/"), "{}", order.path);
+    assert_eq!(order.texts("h1"), ["Online Order"]);
+    assert!(order.text().contains("1122334455"));
+    assert_eq!(
+        order.texts("tbody tr"),
+        [
+            "4000123 Robot Vacuum 1 Ordered $299.99",
+            "4000456 Bath Towels 6-pack 3 Ordered $59.97",
+        ]
+    );
+    assert_eq!(
+        order.texts("tfoot th"),
+        ["Shipping", "Fees", "Tax", "Total"]
+    );
+    assert_eq!(
+        order.texts("tfoot td"),
+        ["$5.99", "$0.00", "$36.90", "$402.85"]
+    );
+
+    // Two of the three packs of towels ship first.
+    let towels = order.attributes("form.progress", "action")[1].clone();
+    let split = [
+        ("ordered", "1"),
+        ("shipped", "2"),
+        ("delivered", ""),
+        ("cancelled", "0"),
+    ];
+    let shipped = order.submit(&owner, &towels, &split).await;
+    assert_eq!((shipped.status, &shipped.path), (200, &order.path));
+    assert_eq!(
+        shipped.texts("tbody tr"),
+        [
+            "4000123 Robot Vacuum 1 Ordered $299.99",
+            "4000456 Bath Towels 6-pack 3 1 Ordered, 2 Shipped $59.97",
+        ]
+    );
+    assert_eq!(
+        shipped.values(&format!("form[action='{towels}'] input")),
+        ["1", "2", "0", "0"]
+    );
+
+    let refused = shipped
+        .submit(&owner, &towels, &[("ordered", "1"), ("shipped", "1")])
+        .await;
+    assert_eq!(refused.status, 422);
+    assert!(
+        refused
+            .text()
+            .contains("must add up to the line's quantity of 3")
+    );
+    assert_eq!(refused.texts("tbody tr"), shipped.texts("tbody tr"));
+
+    // The same order number again leads to the order that has it.
+    let again = page.submit(&owner, "/online-orders", &fields).await;
+    assert_eq!(again.status, 409);
+    assert!(
+        again
+            .text()
+            .contains("Online Order 1122334455 is already recorded.")
+    );
+    assert!(again.links("main a").contains(&order.path));
+    assert_eq!(again.values("input[name=order_number]"), ["1122334455"]);
+
+    let warehouse_purchase = [
+        ("purchased_on", "2026-03-05"),
+        ("warehouse", "Seattle"),
+        ("membership_id", membership.as_str()),
+        ("line_id", ""),
+        ("item_number", "4000456"),
+        ("product_name", ""),
+        ("quantity", "1"),
+        ("price", "19.99"),
+        ("tax", ""),
+        ("total", "19.99"),
+    ];
+    let form = Page::open(&owner, "/purchases/new").await;
+    let recorded = form.submit(&owner, "/purchases", &warehouse_purchase).await;
+    assert_eq!(recorded.status, 200);
+    let list = Page::open(&owner, "/purchases").await;
+    assert_eq!(
+        list.texts("tbody tr"),
+        [
+            "2026-03-05 Seattle Gold Star $19.99",
+            "2026-03-02 Online Order 1122334455 Gold Star $402.85",
+        ]
+    );
+    let product = Page::open(&owner, &recorded.links("tbody a")[0]).await;
+    assert_eq!(
+        product.texts("tbody tr"),
+        [
+            "2026-03-05 Seattle 1 $19.99",
+            "2026-03-02 Online Order 1122334455 3 $59.97",
+        ]
+    );
 }

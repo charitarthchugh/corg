@@ -8,8 +8,14 @@ pub struct Model {
     pub id: i32,
     pub kind: Kind,
     pub purchased_on: Date,
+    /// Empty for an Online Order.
     pub warehouse: String,
+    /// Only an Online Order has one.
+    #[sea_orm(unique)]
+    pub order_number: Option<String>,
     pub membership_id: i32,
+    pub shipping_cents: i64,
+    pub fees_cents: i64,
     pub tax_cents: i64,
     pub total_cents: i64,
     /// Empty once the person who added the purchase has lost access.
@@ -23,6 +29,8 @@ pub struct Model {
 pub enum Kind {
     #[sea_orm(string_value = "warehouse")]
     Warehouse,
+    #[sea_orm(string_value = "online")]
+    Online,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

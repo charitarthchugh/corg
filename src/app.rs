@@ -1,4 +1,5 @@
 pub mod memberships;
+pub mod online_orders;
 pub mod purchases;
 
 use std::sync::Arc;
@@ -60,6 +61,12 @@ pub enum Error {
     NoSuchPerson,
     #[error("You cannot remove yourself: the installation would have no Owner.")]
     CannotRemoveYourself,
+    /// An order number belongs to one Online Order: the purchase that has it.
+    #[error("Online Order {order_number} is already recorded.")]
+    OrderAlreadyRecorded {
+        order_number: String,
+        purchase_id: i32,
+    },
     /// Something a person entered cannot be recorded. The message says what to change.
     #[error("{0}")]
     Invalid(String),
