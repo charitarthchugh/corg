@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Unmatched return lines{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Unmatched return lines</h1>
+  <p>A return line is Unmatched until a person confirms which purchase line its goods came from. Until then it changes nothing about what is Kept.</p>
+  {% if lines.is_empty() %}
+  <p>No return line is Unmatched.</p>
+  {% else %}
+  <table>
+    <thead>
+      <tr><th>Returned</th><th>Membership</th><th>Item number</th><th>Product</th><th>Quantity</th><th class="money">Refund</th></tr>
+    </thead>
+    <tbody>
+      {% for line in lines %}
+      <tr>
+        <td><a href="/returns/{{ line.return_id }}">{{ line.returned_on }}</a></td>
+        <td>{{ line.membership }}</td>
+        <td>{{ line.item_number }}</td>
+        <td>{{ line.product_name }}</td>
+        <td>{{ line.quantity }}</td>
+        <td class="money">${{ line.refund }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</main>
+{% endblock %}

@@ -11,7 +11,7 @@ use super::{SignedIn, WebError, page};
 use crate::{
     app::{
         Corg, Error,
-        documents::MAX_DOCUMENT_BYTES,
+        documents::{Document, MAX_DOCUMENT_BYTES},
         memberships::MembershipDetails,
         online_orders::{OnlineOrderDetails, Progress},
         purchases::{
@@ -41,10 +41,10 @@ pub fn router() -> Router<AppState> {
 }
 
 /// The form fields as the browser sent them, in the order of the page.
-type Fields = Vec<(String, String)>;
+pub(super) type Fields = Vec<(String, String)>;
 
 /// How many empty lines a purchase form offers, and how many "More lines" adds.
-const EMPTY_LINES: usize = 5;
+pub(super) const EMPTY_LINES: usize = 5;
 
 #[derive(Template)]
 #[template(path = "memberships.html")]
@@ -94,11 +94,28 @@ struct PurchasePage {
     max_document_megabytes: usize,
 }
 
-struct DocumentRow {
-    id: i32,
-    name: String,
-    kind: &'static str,
-    size: String,
+pub(super) struct DocumentRow {
+    pub(super) id: i32,
+    pub(super) name: String,
+    pub(super) kind: &'static str,
+    pub(super) size: String,
+}
+
+/// Documents as the page of their purchase or return lists them.
+pub(super) fn document_rows(documents: Vec<Document>) -> Vec<DocumentRow> {
+    documents
+        .into_iter()
+        .map(|document| DocumentRow {
+            id: document.id,
+            name: document.name,
+            kind: match document.media_type {
+                MediaType::Pdf => "PDF",
+                MediaType::Jpeg => "JPEG",
+                MediaType::Png => "PNG",
+            },
+            size: readable_size(document.size_bytes),
+        })
+        .collect()
 }
 
 /// A size as people say it, such as "340 KB".
@@ -209,10 +226,10 @@ struct PurchaseFormPage {
     entered: Entered,
 }
 
-struct MembershipChoice {
-    id: i32,
-    name: String,
-    chosen: bool,
+pub(super) struct MembershipChoice {
+    pub(super) id: i32,
+    pub(super) name: String,
+    pub(super) chosen: bool,
 }
 
 /// What a purchase form holds: what a person typed, or what is recorded.
@@ -656,20 +673,7 @@ pub(super) async fn show_purchase(
     error: Option<String>,
 ) -> Result<Response, WebError> {
     let purchase = corg.purchase(id).await?;
-    let documents = corg.purchase_documents(id).await?;
-    let documents = documents
-        .into_iter()
-        .map(|document| DocumentRow {
-            id: document.id,
-            name: document.name,
-            kind: match document.media_type {
-                MediaType::Pdf => "PDF",
-                MediaType::Jpeg => "JPEG",
-                MediaType::Png => "PNG",
-            },
-            size: readable_size(document.size_bytes),
-        })
-        .collect();
+    let documents = document_rows(corg.purchase_documents(id).await?);
     let lines = purchase
         .lines
         .into_iter()

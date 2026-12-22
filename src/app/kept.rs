@@ -7,6 +7,7 @@ use super::{
     Corg, Error,
     products::{self, Product},
     purchases::{PurchaseOfLine, warehouse_of},
+    returns::returned_quantities,
 };
 use crate::db::{
     product,
@@ -25,7 +26,7 @@ pub struct KeptProduct {
 }
 
 /// A purchase line with some of its quantity Kept.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct KeptPurchaseLine {
     pub id: i32,
     pub purchase: PurchaseOfLine,
@@ -36,7 +37,7 @@ pub struct KeptPurchaseLine {
 
 /// How much of a purchase line the household has received: all of it in a
 /// warehouse, and what is Delivered of an Online Order.
-fn received_quantity(purchase: &purchase::Model, line: &purchase_line::Model) -> i32 {
+pub(super) fn received_quantity(purchase: &purchase::Model, line: &purchase_line::Model) -> i32 {
     match purchase.kind {
         Kind::Warehouse => line.quantity,
         Kind::Online => line.delivered_quantity,
@@ -54,11 +55,15 @@ impl Corg {
             .map(|purchase| (purchase.id, purchase))
             .collect();
         let lines = purchase_line::Entity::find().all(&self.db).await?;
+        let returned = returned_quantities(&self.db).await?;
         let mut kept: Vec<(&purchase::Model, purchase_line::Model, i32)> = lines
             .into_iter()
             .filter_map(|line| {
                 let purchase = purchases.get(&line.purchase_id)?;
-                let kept_quantity = received_quantity(purchase, &line);
+                // What is on confirmed return lines is no longer Kept.
+                let returned = returned.get(&line.id).copied().unwrap_or(0);
+                let kept_quantity = i64::from(received_quantity(purchase, &line)) - returned;
+                let kept_quantity = i32::try_from(kept_quantity).unwrap_or(0);
                 (kept_quantity > 0).then_some((purchase, line, kept_quantity))
             })
             .collect();

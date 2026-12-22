@@ -4,6 +4,7 @@ pub mod memberships;
 pub mod online_orders;
 pub mod products;
 pub mod purchases;
+pub mod returns;
 
 use std::{path::Path, sync::Arc};
 

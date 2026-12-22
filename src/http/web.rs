@@ -2,6 +2,7 @@ mod documents;
 mod kept;
 mod products;
 mod purchases;
+mod returns;
 
 use askama::Template;
 use axum::{
@@ -42,6 +43,7 @@ pub fn router() -> Router<AppState> {
         .merge(kept::router())
         .merge(products::router())
         .merge(purchases::router())
+        .merge(returns::router())
 }
 
 pub fn assets() -> Router<AppState> {

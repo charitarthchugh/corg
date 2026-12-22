@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Return of {{ returned_on }}{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Return</h1>
+  {% include "error.html" %}
+  <dl>
+    <dt>Date</dt><dd>{{ returned_on }}</dd>
+    <dt>Membership</dt><dd>{{ membership }}</dd>
+    {% if let Some(added_by) = added_by %}
+    <dt>Added by</dt><dd>{{ added_by }}</dd>
+    {% endif %}
+  </dl>
+  <table>
+    <thead>
+      <tr><th>Item number</th><th>Product</th><th>Quantity</th><th class="money">Refund</th><th>Purchase</th></tr>
+    </thead>
+    <tbody>
+      {% for line in lines %}
+      <tr>
+        <td>{{ line.item_number }}</td>
+        <td><a href="/products/{{ line.product_id }}">{{ line.product_name }}</a></td>
+        <td>{{ line.quantity }}</td>
+        <td class="money">${{ line.refund }}</td>
+        <td>
+          {% if let Some(matched) = line.matched %}
+          <a href="/purchases/{{ matched.purchase_id }}">{{ matched.purchased_on }} {{ matched.bought }}</a>
+          <form method="post" action="/returns/{{ id }}/lines/{{ line.id }}/undo-match"><button>Undo match</button></form>
+          {% else %}
+          Unmatched
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><th colspan="3">Refund total</th><td class="money">${{ refund_total }}</td><td></td></tr>
+    </tfoot>
+  </table>
+  <h2>Match</h2>
+  <p>Choose the purchase line each return line's goods came from and confirm it. What is Kept on that purchase line then goes down by the returned quantity. An Unmatched return line changes nothing.</p>
+  {% for line in lines %}
+  {% if line.matched.is_none() %}
+  {% if line.choices.is_empty() %}
+  <p class="match">{{ line.product_name }}, quantity {{ line.quantity }}: no purchase line of this product has that many Kept.</p>
+  {% else %}
+  <form class="match" method="post" action="/returns/{{ id }}/lines/{{ line.id }}/match">
+    <fieldset>
+      <legend>{{ line.product_name }}, quantity {{ line.quantity }}</legend>
+      <label>Purchase line
+        <select name="purchase_line_id">
+          {% for choice in line.choices %}
+          <option value="{{ choice.purchase_line_id }}">{{ choice.purchased_on }} {{ choice.bought }}, {{ choice.kept_quantity }} of {{ choice.quantity }} Kept</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button>Confirm match</button>
+    </fieldset>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% endfor %}
+  <h2>Documents</h2>
+  {% if documents.is_empty() %}
+  <p>No document is attached to this return.</p>
+  {% else %}
+  <ul class="documents">
+    {% for document in documents %}
+    <li>
+      <a href="/documents/{{ document.id }}/file">{{ document.name }}</a>
+      <span>{{ document.kind }}, {{ document.size }}</span>
+      <a href="/documents/{{ document.id }}/download" download>Download</a>
+      <form method="post" action="/documents/{{ document.id }}/remove"><button>Remove</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" action="/returns/{{ id }}/documents" enctype="multipart/form-data">
+    <label>Attach a PDF, a photo or a screenshot
+      <input type="file" name="file" accept="application/pdf,image/jpeg,image/png" required>
+    </label>
+    <p>The file must be a PDF, a JPEG or a PNG of at most {{ max_document_megabytes }} MB.</p>
+    <button>Attach document</button>
+  </form>
+</main>
+{% endblock %}

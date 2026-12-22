@@ -1,0 +1,532 @@
+use std::collections::HashMap;
+
+use chrono::NaiveDate;
+use sea_orm::{
+    ActiveValue::Set, ConnectionTrait, QueryOrder, TransactionTrait, prelude::*, sea_query::Query,
+};
+use serde::{Deserialize, Serialize};
+
+use super::{
+    Corg, Error,
+    kept::{KeptPurchaseLine, received_quantity},
+    products::{self, Product},
+    purchases::{PurchaseOfLine, invalid, product_numbered, require_membership, warehouse_of},
+};
+use crate::db::{
+    membership, person, product,
+    purchase::{self, Kind},
+    purchase_line, return_line, returns,
+};
+
+/// What a person enters about a return to record it.
+#[derive(Deserialize)]
+pub struct ReturnDetails {
+    /// The date on the return receipt, as `2026-01-15`.
+    pub returned_on: String,
+    pub membership_id: i32,
+    pub lines: Vec<ReturnLineDetails>,
+    /// What Costco gave back for the whole return, tax included.
+    pub refund_total_cents: i64,
+}
+
+#[derive(Deserialize)]
+pub struct ReturnLineDetails {
+    pub item_number: String,
+    /// Names the product the first time its item number is recorded.
+    #[serde(default)]
+    pub name: String,
+    pub quantity: i32,
+    /// What Costco gave back for the whole quantity.
+    pub refund_cents: i64,
+}
+
+#[derive(Serialize)]
+pub struct Return {
+    pub id: i32,
+    pub returned_on: String,
+    pub membership: membership::Model,
+    pub lines: Vec<ReturnLine>,
+    pub refund_total_cents: i64,
+    /// Empty once the person who added the return has lost access.
+    pub added_by: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ReturnLine {
+    pub id: i32,
+    pub product: Product,
+    pub quantity: i32,
+    pub refund_cents: i64,
+    /// The purchase line a person confirmed the goods came from. Empty
+    /// while the return line is Unmatched.
+    pub purchase_line: Option<MatchedPurchaseLine>,
+}
+
+/// The purchase line of a confirmed match.
+#[derive(Serialize)]
+pub struct MatchedPurchaseLine {
+    pub id: i32,
+    pub purchase: PurchaseOfLine,
+    /// What was bought on the line.
+    pub quantity: i32,
+    /// Empty once the person who confirmed the match has lost access.
+    pub confirmed_by: Option<String>,
+}
+
+/// A return as it appears in the list of returns.
+#[derive(Clone, Serialize)]
+pub struct ReturnSummary {
+    pub id: i32,
+    pub returned_on: String,
+    pub membership: membership::Model,
+    pub refund_total_cents: i64,
+}
+
+/// A return line that no person has matched to a purchase line yet.
+#[derive(Serialize)]
+pub struct UnmatchedReturnLine {
+    pub id: i32,
+    #[serde(rename = "return")]
+    pub of_return: ReturnSummary,
+    pub product: Product,
+    pub quantity: i32,
+    pub refund_cents: i64,
+    /// Where the line comes on its return.
+    #[serde(skip)]
+    position: i32,
+}
+
+/// The purchase line a person chooses for a return line.
+#[derive(Deserialize)]
+pub struct ChosenPurchaseLine {
+    pub purchase_line_id: i32,
+}
+
+impl ReturnDetails {
+    /// Tidies what was entered and refuses what cannot be a return.
+    fn checked(mut self) -> Result<(NaiveDate, Self), Error> {
+        let returned_on = NaiveDate::parse_from_str(self.returned_on.trim(), "%Y-%m-%d")
+            .or_else(|_| invalid("Enter the date of the return, like 2026-01-15."))?;
+        if self.lines.is_empty() {
+            return invalid("Enter at least one return line.");
+        }
+        for line in &mut self.lines {
+            line.item_number = line.item_number.trim().to_owned();
+            line.name = line.name.trim().to_owned();
+            if line.item_number.is_empty() {
+                return invalid("Enter an item number for every return line.");
+            }
+            if line.quantity < 1 {
+                return invalid(format!(
+                    "Enter a quantity of at least 1 for item {}.",
+                    line.item_number
+                ));
+            }
+            if line.refund_cents < 0 {
+                return invalid(format!(
+                    "The refund for item {} cannot be less than zero.",
+                    line.item_number
+                ));
+            }
+        }
+        if self.refund_total_cents < 0 {
+            return invalid("The refund total cannot be less than zero.");
+        }
+        Ok((returned_on, self))
+    }
+}
+
+impl Corg {
+    /// Records a return that `added_by` entered by hand. Its lines start
+    /// Unmatched, so it changes nothing about what is Kept.
+    pub async fn record_return(
+        &self,
+        added_by: &person::Model,
+        details: ReturnDetails,
+    ) -> Result<Return, Error> {
+        let (returned_on, details) = details.checked()?;
+        let transaction = self.db.begin().await?;
+        require_membership(&transaction, details.membership_id).await?;
+        let recorded = returns::ActiveModel {
+            returned_on: Set(returned_on),
+            membership_id: Set(details.membership_id),
+            refund_total_cents: Set(details.refund_total_cents),
+            added_by_person_id: Set(Some(added_by.id)),
+            added_at: Set(self.clock.now()),
+            ..Default::default()
+        }
+        .insert(&transaction)
+        .await?;
+        for (position, line) in details.lines.iter().enumerate() {
+            let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
+            return_line::ActiveModel {
+                return_id: Set(recorded.id),
+                product_id: Set(product.id),
+                position: Set(position as i32),
+                quantity: Set(line.quantity),
+                refund_cents: Set(line.refund_cents),
+                ..Default::default()
+            }
+            .insert(&transaction)
+            .await?;
+        }
+        let recorded = load_return(&transaction, recorded.id).await?;
+        transaction.commit().await?;
+        Ok(recorded)
+    }
+
+    /// Every return in the household, newest first.
+    pub async fn returns(&self) -> Result<Vec<ReturnSummary>, Error> {
+        let returns = returns::Entity::find().all(&self.db).await?;
+        let mut returns = summaries(&self.db, returns).await?;
+        returns
+            .sort_by(|one, other| (&other.returned_on, other.id).cmp(&(&one.returned_on, one.id)));
+        Ok(returns)
+    }
+
+    /// A return with its lines and the purchase line of each confirmed match.
+    pub async fn a_return(&self, id: i32) -> Result<Return, Error> {
+        load_return(&self.db, id).await
+    }
+
+    /// Confirms that the goods on a return line came from a purchase line,
+    /// which lowers what is Kept on it. A return line that already has a
+    /// purchase line moves to the one chosen now.
+    ///
+    /// The goods must have been received and not already returned. A
+    /// service cannot be returned, and nor can what was Cancelled.
+    pub async fn confirm_match(
+        &self,
+        confirmed_by: &person::Model,
+        return_id: i32,
+        line_id: i32,
+        chosen: ChosenPurchaseLine,
+    ) -> Result<Return, Error> {
+        let transaction = self.db.begin().await?;
+        // Whoever else is matching to this purchase, or correcting it, waits
+        // here until this match is decided. That keeps two people from
+        // returning the same goods at once.
+        if !lock_purchase_of_line(&transaction, chosen.purchase_line_id).await? {
+            return Err(Error::NotFound("purchase line"));
+        }
+        let line = return_line::Entity::find_by_id(line_id)
+            .filter(return_line::Column::ReturnId.eq(return_id))
+            .one(&transaction)
+            .await?
+            .ok_or(Error::NotFound("return line"))?;
+        let purchase_line = purchase_line::Entity::find_by_id(chosen.purchase_line_id)
+            .one(&transaction)
+            .await?
+            .ok_or(Error::NotFound("purchase line"))?;
+        let purchase = purchase::Entity::find_by_id(purchase_line.purchase_id)
+            .one(&transaction)
+            .await?
+            .ok_or(Error::NotFound("purchase"))?;
+        let product = product::Entity::find_by_id(purchase_line.product_id)
+            .one(&transaction)
+            .await?
+            .ok_or(Error::NotFound("product"))?;
+        if product.is_service {
+            return invalid(format!(
+                "{} is a service, and a service cannot be returned.",
+                product.name
+            ));
+        }
+        let received = i64::from(received_quantity(&purchase, &purchase_line));
+        let returned_by_others: i64 = return_line::Entity::find()
+            .filter(return_line::Column::PurchaseLineId.eq(purchase_line.id))
+            .filter(return_line::Column::Id.ne(line.id))
+            .all(&transaction)
+            .await?
+            .iter()
+            .map(|other| i64::from(other.quantity))
+            .sum();
+        let left = received - returned_by_others;
+        if i64::from(line.quantity) > left {
+            return invalid(more_than_can_be_returned(
+                &purchase,
+                &purchase_line,
+                line.quantity,
+                received,
+                returned_by_others,
+            ));
+        }
+        let mut line: return_line::ActiveModel = line.into();
+        line.purchase_line_id = Set(Some(purchase_line.id));
+        line.matched_by_person_id = Set(Some(confirmed_by.id));
+        line.matched_at = Set(Some(self.clock.now()));
+        line.update(&transaction).await?;
+        let matched = load_return(&transaction, return_id).await?;
+        transaction.commit().await?;
+        Ok(matched)
+    }
+
+    /// Undoes a confirmed match. The return line is Unmatched again, and
+    /// what is Kept on its purchase line goes back up.
+    pub async fn undo_match(&self, return_id: i32, line_id: i32) -> Result<Return, Error> {
+        let transaction = self.db.begin().await?;
+        let line = return_line::Entity::find_by_id(line_id)
+            .filter(return_line::Column::ReturnId.eq(return_id))
+            .one(&transaction)
+            .await?
+            .ok_or(Error::NotFound("return line"))?;
+        let mut line: return_line::ActiveModel = line.into();
+        line.purchase_line_id = Set(None);
+        line.matched_by_person_id = Set(None);
+        line.matched_at = Set(None);
+        line.update(&transaction).await?;
+        let unmatched = load_return(&transaction, return_id).await?;
+        transaction.commit().await?;
+        Ok(unmatched)
+    }
+
+    /// The purchase lines each Unmatched line of a return could be matched
+    /// to, by return line: those of its product with at least its quantity
+    /// Kept, newest purchase first.
+    pub async fn purchase_lines_to_choose_from(
+        &self,
+        a_return: &Return,
+    ) -> Result<HashMap<i32, Vec<KeptPurchaseLine>>, Error> {
+        let kept = self.kept().await?;
+        let unmatched = a_return
+            .lines
+            .iter()
+            .filter(|line| line.purchase_line.is_none());
+        Ok(unmatched
+            .map(|line| {
+                let of_product = kept.iter().find(|kept| kept.product.id == line.product.id);
+                let purchase_lines = of_product.map_or(&[][..], |kept| &kept.purchase_lines);
+                let enough_kept = purchase_lines
+                    .iter()
+                    .filter(|purchase_line| purchase_line.kept_quantity >= line.quantity);
+                (line.id, enough_kept.cloned().collect())
+            })
+            .collect())
+    }
+
+    /// Every return line still waiting for a person to confirm where its
+    /// goods came from, newest return first.
+    pub async fn unmatched_return_lines(&self) -> Result<Vec<UnmatchedReturnLine>, Error> {
+        let lines = return_line::Entity::find()
+            .filter(return_line::Column::PurchaseLineId.is_null())
+            .all(&self.db)
+            .await?;
+        let returns = returns::Entity::find()
+            .filter(returns::Column::Id.is_in(lines.iter().map(|line| line.return_id)))
+            .all(&self.db)
+            .await?;
+        let returns: HashMap<i32, ReturnSummary> = summaries(&self.db, returns)
+            .await?
+            .into_iter()
+            .map(|summary| (summary.id, summary))
+            .collect();
+        let products = product::Entity::find()
+            .filter(product::Column::Id.is_in(lines.iter().map(|line| line.product_id)))
+            .all(&self.db)
+            .await?;
+        let products = products::described(&self.db, products).await?;
+        let mut unmatched: Vec<UnmatchedReturnLine> = lines
+            .into_iter()
+            .filter_map(|line| {
+                Some(UnmatchedReturnLine {
+                    id: line.id,
+                    of_return: returns.get(&line.return_id)?.clone(),
+                    product: products.get(&line.product_id)?.clone(),
+                    quantity: line.quantity,
+                    refund_cents: line.refund_cents,
+                    position: line.position,
+                })
+            })
+            .collect();
+        unmatched.sort_by(|one, other| {
+            (&other.of_return.returned_on, other.of_return.id)
+                .cmp(&(&one.of_return.returned_on, one.of_return.id))
+                .then((one.position, one.id).cmp(&(other.position, other.id)))
+        });
+        Ok(unmatched)
+    }
+}
+
+/// Returns as the lists show them, in no particular order.
+async fn summaries(
+    db: &impl ConnectionTrait,
+    returns: Vec<returns::Model>,
+) -> Result<Vec<ReturnSummary>, Error> {
+    let memberships: HashMap<i32, membership::Model> = membership::Entity::find()
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|membership| (membership.id, membership))
+        .collect();
+    Ok(returns
+        .into_iter()
+        .filter_map(|a_return| {
+            Some(ReturnSummary {
+                id: a_return.id,
+                returned_on: a_return.returned_on.to_string(),
+                membership: memberships.get(&a_return.membership_id)?.clone(),
+                refund_total_cents: a_return.refund_total_cents,
+            })
+        })
+        .collect())
+}
+
+async fn load_return(db: &impl ConnectionTrait, id: i32) -> Result<Return, Error> {
+    let a_return = returns::Entity::find_by_id(id)
+        .one(db)
+        .await?
+        .ok_or(Error::NotFound("return"))?;
+    let membership = membership::Entity::find_by_id(a_return.membership_id)
+        .one(db)
+        .await?
+        .ok_or(Error::NotFound("membership"))?;
+    let lines = return_line::Entity::find()
+        .filter(return_line::Column::ReturnId.eq(id))
+        .order_by_asc(return_line::Column::Position)
+        .order_by_asc(return_line::Column::Id)
+        .all(db)
+        .await?;
+    let products = product::Entity::find()
+        .filter(product::Column::Id.is_in(lines.iter().map(|line| line.product_id)))
+        .all(db)
+        .await?;
+    let products = products::described(db, products).await?;
+    let purchase_lines: HashMap<i32, purchase_line::Model> = purchase_line::Entity::find()
+        .filter(
+            purchase_line::Column::Id.is_in(lines.iter().filter_map(|line| line.purchase_line_id)),
+        )
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|line| (line.id, line))
+        .collect();
+    let purchases: HashMap<i32, purchase::Model> = purchase::Entity::find()
+        .filter(purchase::Column::Id.is_in(purchase_lines.values().map(|line| line.purchase_id)))
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|purchase| (purchase.id, purchase))
+        .collect();
+    let people = [a_return.added_by_person_id]
+        .into_iter()
+        .chain(lines.iter().map(|line| line.matched_by_person_id))
+        .flatten();
+    let people: HashMap<i32, String> = person::Entity::find()
+        .filter(person::Column::Id.is_in(people))
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|person| (person.id, person.name))
+        .collect();
+    let name_of = |person: Option<i32>| person.and_then(|id| people.get(&id).cloned());
+    let matched = |line: &return_line::Model| {
+        let purchase_line = purchase_lines.get(&line.purchase_line_id?)?;
+        let purchase = purchases.get(&purchase_line.purchase_id)?;
+        Some(MatchedPurchaseLine {
+            id: purchase_line.id,
+            purchase: PurchaseOfLine {
+                id: purchase.id,
+                purchased_on: purchase.purchased_on.to_string(),
+                warehouse: warehouse_of(purchase),
+                order_number: purchase.order_number.clone(),
+            },
+            quantity: purchase_line.quantity,
+            confirmed_by: name_of(line.matched_by_person_id),
+        })
+    };
+    let lines = lines
+        .iter()
+        .filter_map(|line| {
+            Some(ReturnLine {
+                id: line.id,
+                product: products.get(&line.product_id)?.clone(),
+                quantity: line.quantity,
+                refund_cents: line.refund_cents,
+                purchase_line: matched(line),
+            })
+        })
+        .collect();
+    Ok(Return {
+        id: a_return.id,
+        returned_on: a_return.returned_on.to_string(),
+        membership,
+        lines,
+        refund_total_cents: a_return.refund_total_cents,
+        added_by: name_of(a_return.added_by_person_id),
+    })
+}
+
+/// Why a return line's quantity cannot come from a purchase line.
+fn more_than_can_be_returned(
+    purchase: &purchase::Model,
+    purchase_line: &purchase_line::Model,
+    wanted: i32,
+    received: i64,
+    returned: i64,
+) -> String {
+    let online = purchase.kind == Kind::Online;
+    if online && received == 0 {
+        return if purchase_line.cancelled_quantity == purchase_line.quantity {
+            "That purchase line was Cancelled, so nothing on it can be returned.".to_owned()
+        } else {
+            "Nothing on that purchase line is Delivered yet, so nothing on it can be returned."
+                .to_owned()
+        };
+    }
+    let received_as = if online { "Delivered" } else { "bought" };
+    format!(
+        "The return line is for {wanted}, but only {} can still be returned on that purchase line: {received} {received_as} and {returned} already returned.",
+        received - returned
+    )
+}
+
+/// Makes this transaction the only one that matches return lines to a
+/// purchase or corrects it, until it ends. It must be the transaction's
+/// first statement. False if there is no such purchase.
+pub(super) async fn lock_purchase(db: &impl ConnectionTrait, id: i32) -> Result<bool, Error> {
+    let locked = purchase::Entity::update_many()
+        .col_expr(
+            purchase::Column::TotalCents,
+            Expr::col(purchase::Column::TotalCents),
+        )
+        .filter(purchase::Column::Id.eq(id))
+        .exec(db)
+        .await?;
+    Ok(locked.rows_affected > 0)
+}
+
+/// [`lock_purchase`] for the purchase that a purchase line is on.
+async fn lock_purchase_of_line(db: &impl ConnectionTrait, line_id: i32) -> Result<bool, Error> {
+    let purchase_of_line = Query::select()
+        .column(purchase_line::Column::PurchaseId)
+        .from(purchase_line::Entity)
+        .and_where(purchase_line::Column::Id.eq(line_id))
+        .to_owned();
+    let locked = purchase::Entity::update_many()
+        .col_expr(
+            purchase::Column::TotalCents,
+            Expr::col(purchase::Column::TotalCents),
+        )
+        .filter(purchase::Column::Id.in_subquery(purchase_of_line))
+        .exec(db)
+        .await?;
+    Ok(locked.rows_affected > 0)
+}
+
+/// How much of each purchase line is on confirmed return lines. A purchase
+/// line with nothing returned is left out.
+pub(super) async fn returned_quantities(
+    db: &impl ConnectionTrait,
+) -> Result<HashMap<i32, i64>, Error> {
+    let matched = return_line::Entity::find()
+        .filter(return_line::Column::PurchaseLineId.is_not_null())
+        .all(db)
+        .await?;
+    let mut returned = HashMap::new();
+    for line in matched {
+        if let Some(purchase_line) = line.purchase_line_id {
+            *returned.entry(purchase_line).or_default() += i64::from(line.quantity);
+        }
+    }
+    Ok(returned)
+}
