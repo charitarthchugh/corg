@@ -32,7 +32,9 @@ pub struct WarehouseReceipt {
     pub receipt_number: Option<String>,
     /// Empty if a photo does not show it.
     pub warehouse: String,
-    pub purchased_on: NaiveDate,
+    /// The date the receipt prints: when the purchase was made, or when the
+    /// goods were returned.
+    pub dated: NaiveDate,
     pub lines: Vec<ReceiptLine>,
     /// Discounts that name an item the receipt has no line for.
     pub unapplied_discount_cents: i64,

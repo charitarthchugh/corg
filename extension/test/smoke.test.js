@@ -114,7 +114,7 @@ describe('capturing the displayed page', () => {
     const captured = capture(page);
 
     assert.equal(captured.ok, true);
-    assert.equal(captured.kind, 'receipt');
+    assert.equal(captured.kind, 'warehouse');
     assert.match(captured.html, /21099920100422611071815/);
     for (const line of (await expected('warehouse_receipt')).lines) {
       assert.ok(captured.html.includes(line.item_number), line.item_number);
@@ -130,7 +130,7 @@ describe('capturing the displayed page', () => {
     const captured = capture(page);
 
     assert.equal(captured.ok, true);
-    assert.equal(captured.kind, 'order');
+    assert.equal(captured.kind, 'online');
     assert.match(captured.html, /Order Number 1000000003/);
     for (const line of (await expected('online_order_in_progress')).lines) {
       assert.ok(captured.html.includes(`Item ${line.item_number}`), line.item_number);
@@ -364,7 +364,7 @@ describe('saving captures to Corg', () => {
   });
 
   test('a save that Corg cannot read fails with its reason', async () => {
-    const captured = { ok: true, kind: 'receipt', html: '<!doctype html><html><body><div id="dataToPrint">Nothing</div></body></html>' };
+    const captured = { ok: true, kind: 'warehouse', html: '<!doctype html><html><body><div id="dataToPrint">Nothing</div></body></html>' };
     const saved = await save(connection, captured, memberships[0].id);
     assert.equal(saved.status, 'failed');
     assert.match(saved.message, /did not find a warehouse receipt/);
@@ -391,7 +391,7 @@ describe('saving captures to Corg', () => {
   });
 
   test('an installation that cannot be reached is a failure, not an exception', async () => {
-    const saved = await save({ address: 'http://127.0.0.1:9', code: connection.code }, { ok: true, kind: 'receipt', html: '<html></html>' }, 1);
+    const saved = await save({ address: 'http://127.0.0.1:9', code: connection.code }, { ok: true, kind: 'warehouse', html: '<html></html>' }, 1);
     assert.equal(saved.status, 'failed');
     assert.match(saved.message, /reach/);
   });

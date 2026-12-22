@@ -9,7 +9,10 @@ use super::{
     kept::{KeptProduct, KeptPurchaseLine, received_quantity},
     locks::{lock_purchases_of_lines, lock_return},
     products::{self, Product},
-    purchases::{PurchaseOfLine, invalid, product_numbered, require_membership, warehouse_of},
+    purchases::{
+        PurchaseOfLine, invalid, product_numbered, quantity_when_left_out, require_membership,
+        warehouse_of,
+    },
 };
 use crate::db::{
     match_before_trash, membership, person, product,
@@ -37,6 +40,8 @@ pub struct ReturnLineDetails {
     /// Names the product the first time its item number is recorded.
     #[serde(default)]
     pub name: String,
+    /// Left out, it is [`super::purchases::QUANTITY_WHEN_LEFT_OUT`].
+    #[serde(default = "quantity_when_left_out")]
     pub quantity: i32,
     /// What Costco gave back for the whole quantity.
     pub refund_cents: i64,
@@ -134,13 +139,13 @@ impl ReturnDetails {
             }
             if line.quantity < 1 {
                 return invalid(format!(
-                    "Enter a quantity of at least 1 for item {}.",
+                    "Enter a quantity of at least 1 for item number {}.",
                     line.item_number
                 ));
             }
             if line.refund_cents < 0 {
                 return invalid(format!(
-                    "The refund for item {} cannot be less than zero.",
+                    "The refund for item number {} cannot be less than zero.",
                     line.item_number
                 ));
             }

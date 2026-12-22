@@ -7,3 +7,11 @@ An installation uses SQLite by default, because one household does not need a da
 - Queries and migrations avoid features that only one of the databases has.
 - The API tests run against both databases from the first ticket, so differences are found early.
 - Changing the connection setting does not move existing data. Backups therefore use a format that does not depend on the database, so one made on SQLite can be restored on Postgres.
+
+## Exceptions
+
+Three places do something for one database only. Each is deliberate, has a comment that points here, and is covered by the tests that run against both databases. A new one is added to this list.
+
+- Restoring a backup on Postgres moves each id sequence past the restored ids (`src/app/backups.rs`). Postgres does not notice ids it did not hand out itself, and SQLite needs nothing.
+- Creating a backup on Postgres reads in a repeatable-read transaction (`src/app/backups.rs`), so that all records are from one moment. A SQLite transaction reads from one moment already.
+- The migration that attaches documents to returns rebuilds the `document` table on SQLite (`src/db/migration/return_documents.rs`). SQLite cannot make an existing column optional or add a foreign key to an existing table.

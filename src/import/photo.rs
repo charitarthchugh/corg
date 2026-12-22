@@ -192,7 +192,7 @@ pub fn from_text_lines(found: &[TextLine]) -> Result<WarehouseReceipt, Unreadabl
         .iter()
         .map(|row| row.replace(' ', ""))
         .find(|row| is_receipt_number(row));
-    let purchased_on = below
+    let dated = below
         .iter()
         .chain(above)
         .find_map(|row| date(row))
@@ -205,7 +205,7 @@ pub fn from_text_lines(found: &[TextLine]) -> Result<WarehouseReceipt, Unreadabl
         },
         receipt_number,
         warehouse: warehouse.cloned().unwrap_or_default(),
-        purchased_on,
+        dated,
         lines,
         unapplied_discount_cents,
         subtotal_cents: subtotal.and_then(amount),

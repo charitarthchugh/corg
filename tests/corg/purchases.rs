@@ -108,18 +108,21 @@ async fn purchase_lines_with_the_same_item_number_share_one_product() {
                     "purchase": { "id": second["id"], "purchased_on": "2026-02-03", "warehouse": "Kirkland" },
                     "quantity": 1,
                     "price_cents": 1599,
+                    "price_paid_cents": 1599,
                 },
                 {
                     "id": second["lines"][1]["id"],
                     "purchase": { "id": second["id"], "purchased_on": "2026-02-03", "warehouse": "Kirkland" },
                     "quantity": 3,
                     "price_cents": 5097,
+                    "price_paid_cents": 5097,
                 },
                 {
                     "id": first["lines"][0]["id"],
                     "purchase": { "id": first["id"], "purchased_on": "2026-01-15", "warehouse": "Seattle" },
                     "quantity": 2,
                     "price_cents": 3398,
+                    "price_paid_cents": 3398,
                 },
             ],
         })
@@ -479,4 +482,31 @@ async fn purchases_and_products_are_refused_to_people_who_are_not_signed_in() {
     ] {
         assert_eq!(request.send().await.unwrap().status(), 401);
     }
+}
+
+#[tokio::test]
+async fn a_line_without_a_quantity_is_for_one() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let mut purchase = groceries(membership);
+    purchase["lines"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("quantity");
+
+    let recorded = record(&owner, &purchase).await;
+
+    assert_eq!(recorded["lines"][0]["quantity"], 1);
+    let a_return = json!({
+        "returned_on": "2026-02-01",
+        "membership_id": membership,
+        "lines": [{ "item_number": "1234567", "refund_cents": 1699 }],
+        "refund_total_cents": 1699,
+    });
+    let response = owner.post("/api/returns").json(&a_return).send().await;
+    let response = response.unwrap();
+    assert_eq!(response.status(), 201);
+    let a_return: Value = response.json().await.unwrap();
+    assert_eq!(a_return["lines"][0]["quantity"], 1);
 }

@@ -97,7 +97,7 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
     let mut notes = Vec::new();
     if receipt.unapplied_discount_cents > 0 {
         notes.push(format!(
-            "A discount of ${} names an item that is not on the receipt, so it was not taken off any {a_line}.",
+            "A discount of ${} names an item number that is not on the receipt, so it was not taken off any {a_line}.",
             money::dollars(receipt.unapplied_discount_cents)
         ));
     }
@@ -182,7 +182,7 @@ fn why_review_order(order: &OnlineOrder) -> Option<String> {
     }
     for line in order.lines.iter().filter(|line| line.stage.is_none()) {
         notes.push(format!(
-            "The document does not say how far item {} is, so it is recorded as Ordered.",
+            "The document does not say how far the purchase line for item number {} is, so it is recorded as Ordered.",
             line.item_number
         ));
     }
@@ -353,7 +353,7 @@ impl Corg {
         let membership_id = self.membership_of_import(membership_id).await?;
         let purchase = purchase::ActiveModel {
             kind: Set(Kind::Warehouse),
-            purchased_on: Set(receipt.purchased_on),
+            purchased_on: Set(receipt.dated),
             warehouse: Set(receipt.warehouse),
             membership_id: Set(membership_id),
             tax_cents: Set(receipt.tax_cents),
@@ -474,7 +474,7 @@ impl Corg {
         for line in &receipt.lines {
             if line.discount_cents > line.price_cents {
                 let why = format!(
-                    "the refund for item {} would be less than zero.",
+                    "the refund for item number {} would be less than zero.",
                     line.item_number
                 );
                 return Err(Unreadable::Implausible(why).into());
@@ -485,7 +485,7 @@ impl Corg {
 
         let transaction = self.db.begin().await?;
         let a_return = returns::ActiveModel {
-            returned_on: Set(receipt.purchased_on),
+            returned_on: Set(receipt.dated),
             membership_id: Set(membership_id),
             refund_total_cents: Set(receipt.total_cents),
             added_by_person_id: Set(Some(added_by.id)),
@@ -670,7 +670,7 @@ impl Corg {
             });
             let Some(line) = line.and_then(Option::take) else {
                 left_alone.push(format!(
-                    "The document has {} of item {}, {}. The order is not recorded with that purchase line, and it was not added.",
+                    "The document has {} of item number {}, {}. The order is not recorded with that purchase line, and it was not added.",
                     read.quantity, read.item_number, read.name
                 ));
                 continue;
@@ -679,8 +679,8 @@ impl Corg {
                 continue;
             };
             let named = match products.get(&line.product_id) {
-                Some(product) => format!("Item {}, {}", product.item_number, product.name),
-                None => format!("Item {}", read.item_number),
+                Some(product) => format!("Item number {}, {}", product.item_number, product.name),
+                None => format!("Item number {}", read.item_number),
             };
             let before = Progress::of(&line);
             let after = before.moved_on_to(stage);
@@ -704,7 +704,7 @@ impl Corg {
         }
         for line in lines.iter().flatten() {
             left_alone.push(format!(
-                "The order is recorded with {} of item {}, which the document does not have. It was not changed.",
+                "The order is recorded with {} of item number {}, which the document does not have. It was not changed.",
                 line.quantity,
                 item_number(line)
             ));

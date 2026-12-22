@@ -133,7 +133,7 @@ async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {
     assert_eq!(refused.status, 422);
     assert_eq!(
         refused.texts(".error"),
-        ["Enter the refund for item 1234567 in dollars and cents, like 12.99."]
+        ["Enter the refund for item number 1234567 in dollars and cents, like 12.99."]
     );
     assert_eq!(
         refused.attributes("input[name=item_number]", "value"),

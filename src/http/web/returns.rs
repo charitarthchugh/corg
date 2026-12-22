@@ -20,6 +20,7 @@ use crate::{
     app::{
         Corg, Error,
         documents::MAX_DOCUMENT_MEGABYTES,
+        purchases::{QUANTITY_WHEN_LEFT_OUT, not_a_membership},
         returns::{ChosenPurchaseLine, Return, ReturnDetails, ReturnLineDetails},
     },
     http::{AppState, documents},
@@ -230,16 +231,16 @@ impl Entered {
                 })?),
             };
             let quantity = match line.quantity.trim() {
-                "" => 1,
+                "" => QUANTITY_WHEN_LEFT_OUT,
                 quantity => quantity.parse().map_err(|_| {
                     invalid(format!(
-                        "Enter the quantity of item {item_number} as a whole number."
+                        "Enter the quantity of item number {item_number} as a whole number."
                     ))
                 })?,
             };
             let refund_cents = money::cents(&line.refund).ok_or_else(|| {
                 invalid(format!(
-                    "Enter the refund for item {item_number} in dollars and cents, like 12.99."
+                    "Enter the refund for item number {item_number} in dollars and cents, like 12.99."
                 ))
             })?;
             lines.push(ReturnLineDetails {
@@ -252,10 +253,7 @@ impl Entered {
         }
         Ok(ReturnDetails {
             returned_on: self.returned_on.clone(),
-            membership_id: self
-                .membership_id
-                .parse()
-                .map_err(|_| invalid("Choose one of the household's memberships.".to_owned()))?,
+            membership_id: self.membership_id.parse().map_err(|_| not_a_membership())?,
             lines,
             refund_total_cents: money::cents(&self.refund_total).ok_or_else(|| {
                 invalid("Enter the refund total in dollars and cents, like 56.02.".to_owned())

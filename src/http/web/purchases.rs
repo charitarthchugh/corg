@@ -15,7 +15,10 @@ use crate::{
         memberships::MembershipDetails,
         online_orders::{OnlineOrderDetails, Progress},
         price_adjustments::PriceAdjustmentDetails,
-        purchases::{Purchase, PurchaseLineDetails, WarehousePurchaseDetails},
+        purchases::{
+            Purchase, PurchaseLineDetails, QUANTITY_WHEN_LEFT_OUT, WarehousePurchaseDetails,
+            not_a_membership,
+        },
     },
     db::{document::MediaType, membership, purchase::Kind},
     http::AppState,
@@ -421,9 +424,7 @@ impl Entered {
     }
 
     fn membership(&self) -> Result<i32, Error> {
-        self.membership_id
-            .parse()
-            .map_err(|_| Error::Invalid("Choose one of the household's memberships.".to_owned()))
+        self.membership_id.parse().map_err(|_| not_a_membership())
     }
 
     fn total_cents(&self) -> Result<i64, Error> {
@@ -444,23 +445,23 @@ impl Entered {
                 })?),
             };
             let quantity = match line.quantity.trim() {
-                "" => 1,
+                "" => QUANTITY_WHEN_LEFT_OUT,
                 quantity => quantity.parse().map_err(|_| {
                     invalid(format!(
-                        "Enter the quantity of item {item_number} as a whole number."
+                        "Enter the quantity of item number {item_number} as a whole number."
                     ))
                 })?,
             };
             let price_cents = money::cents(&line.price).ok_or_else(|| {
                 invalid(format!(
-                    "Enter the price of item {item_number} in dollars and cents, like 12.99."
+                    "Enter the price of item number {item_number} in dollars and cents, like 12.99."
                 ))
             })?;
             let discount_cents = match line.discount.trim() {
                 "" => 0,
                 discount => money::cents(discount).ok_or_else(|| {
                     invalid(format!(
-                        "Enter the discount on item {item_number} in dollars and cents, like 4.00."
+                        "Enter the discount on item number {item_number} in dollars and cents, like 4.00."
                     ))
                 })?,
             };

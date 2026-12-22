@@ -37,6 +37,14 @@ pub struct WarehousePurchaseDetails {
     pub total_cents: i64,
 }
 
+/// The quantity of a purchase line or return line whose quantity a person
+/// left out: most lines are for one.
+pub const QUANTITY_WHEN_LEFT_OUT: i32 = 1;
+
+pub(super) fn quantity_when_left_out() -> i32 {
+    QUANTITY_WHEN_LEFT_OUT
+}
+
 #[derive(Deserialize)]
 pub struct PurchaseLineDetails {
     /// The purchase line to correct. Without it, the line is new.
@@ -46,6 +54,8 @@ pub struct PurchaseLineDetails {
     /// Names the product the first time its item number is recorded.
     #[serde(default)]
     pub name: String,
+    /// Left out, it is [`QUANTITY_WHEN_LEFT_OUT`].
+    #[serde(default = "quantity_when_left_out")]
     pub quantity: i32,
     /// The price of the whole quantity, before its discounts and tax.
     pub price_cents: i64,
@@ -211,25 +221,25 @@ pub(super) fn check_lines(lines: &mut [PurchaseLineDetails]) -> Result<(), Error
         }
         if line.quantity < 1 {
             return invalid(format!(
-                "Enter a quantity of at least 1 for item {}.",
+                "Enter a quantity of at least 1 for item number {}.",
                 line.item_number
             ));
         }
         if line.price_cents < 0 {
             return invalid(format!(
-                "The price of item {} cannot be less than zero.",
+                "The price of item number {} cannot be less than zero.",
                 line.item_number
             ));
         }
         if line.discount_cents < 0 {
             return invalid(format!(
-                "The discount on item {} cannot be less than zero.",
+                "The discount on item number {} cannot be less than zero.",
                 line.item_number
             ));
         }
         if line.discount_cents > line.price_cents {
             return invalid(format!(
-                "The discount on item {} cannot be more than its price of ${}.",
+                "The discount on item number {} cannot be more than its price of ${}.",
                 line.item_number,
                 money::dollars(line.price_cents)
             ));
@@ -568,8 +578,14 @@ pub(super) async fn summaries(
 pub(super) async fn require_membership(db: &impl ConnectionTrait, id: i32) -> Result<(), Error> {
     match membership::Entity::find_by_id(id).one(db).await? {
         Some(_) => Ok(()),
-        None => invalid("Choose one of the household's memberships."),
+        None => Err(not_a_membership()),
     }
+}
+
+/// Why a purchase, a return or an import is refused when what was given as
+/// its membership is not one of the household's.
+pub fn not_a_membership() -> Error {
+    Error::Invalid("Choose one of the household's memberships.".to_owned())
 }
 
 /// The product with an item number, added under `name` if this is the first
@@ -588,7 +604,7 @@ pub(super) async fn product_numbered(
         return Ok(product);
     }
     if name.is_empty() {
-        return invalid(format!("Enter a name for item {item_number}."));
+        return invalid(format!("Enter a name for item number {item_number}."));
     }
     // Someone else may add the same product at this moment. Their product
     // then serves both.

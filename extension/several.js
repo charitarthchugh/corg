@@ -57,7 +57,7 @@ async function saveOne(tabId, purchase, membershipId, sleep) {
     await inTab(tabId, 'close', purchase);
     return until((page) => page.listed && !page.shown);
   };
-  const what = purchase.kind === 'receipt' ? 'receipt' : 'order';
+  const what = purchase.kind === 'warehouse' ? 'receipt' : 'order';
 
   let page = await inTab(tabId, 'state', purchase);
   if (page.shown) {

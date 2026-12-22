@@ -145,12 +145,12 @@ async fn a_return_that_cannot_be_one_is_refused() {
         (
             "/lines/0/quantity",
             json!(0),
-            "Enter a quantity of at least 1 for item 1234567.",
+            "Enter a quantity of at least 1 for item number 1234567.",
         ),
         (
             "/lines/0/refund_cents",
             json!(-1),
-            "The refund for item 1234567 cannot be less than zero.",
+            "The refund for item number 1234567 cannot be less than zero.",
         ),
         (
             "/refund_total_cents",
@@ -169,7 +169,7 @@ async fn a_return_that_cannot_be_one_is_refused() {
     let mut unnamed = good.clone();
     unnamed["lines"][0]["name"] = json!("");
     let refused = post(&owner, "/api/returns", &unnamed, 422).await;
-    assert_eq!(refused["error"], "Enter a name for item 1234567.");
+    assert_eq!(refused["error"], "Enter a name for item number 1234567.");
 
     assert_eq!(owner.get_json("/api/returns").await, json!([]));
     let response = owner.get("/api/returns/1").send().await.unwrap();

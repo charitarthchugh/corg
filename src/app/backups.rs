@@ -162,7 +162,8 @@ impl Records {
         insert_all(db, self.document).await?;
         insert_all(db, self.match_before_trash).await?;
         if db.get_database_backend() == DatabaseBackend::Postgres {
-            // Postgres does not notice ids it did not hand out itself.
+            // Postgres does not notice ids it did not hand out itself. One
+            // of the exceptions that ADR 0003 lists: SQLite needs nothing.
             for table in TABLES_WITH_OWN_IDS {
                 db.execute_unprepared(&format!(
                     "SELECT setval(pg_get_serial_sequence('\"{table}\"', 'id'), \
@@ -230,7 +231,8 @@ impl Corg {
     async fn records_at_one_moment(&self) -> Result<Records, Error> {
         let transaction = match self.db.get_database_backend() {
             // Without this, each query of a Postgres transaction sees what
-            // was committed just before it.
+            // was committed just before it. One of the exceptions that ADR
+            // 0003 lists.
             DatabaseBackend::Postgres => {
                 self.db
                     .begin_with_config(

@@ -156,7 +156,7 @@ impl Printed {
                     .ok_or(Unreadable::Incomplete("receipt number"))?,
             ),
             warehouse: self.warehouse.ok_or(Unreadable::Incomplete("warehouse"))?,
-            purchased_on: below
+            dated: below
                 .iter()
                 .find_map(|row| date(row))
                 .ok_or(Unreadable::Incomplete("date"))?,

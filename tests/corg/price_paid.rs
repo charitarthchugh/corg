@@ -237,15 +237,15 @@ async fn a_discount_larger_than_what_it_applies_to_is_refused_with_the_reason() 
     let wrong = [
         (
             change("/lines/0/discount_cents", json!(3399)),
-            "The discount on item 1234567 cannot be more than its price of $33.98.",
+            "The discount on item number 1234567 cannot be more than its price of $33.98.",
         ),
         (
             change("/lines/1/discount_cents", json!(2000)),
-            "The discount on item 7654321 cannot be more than its price of $19.99.",
+            "The discount on item number 7654321 cannot be more than its price of $19.99.",
         ),
         (
             change("/lines/2/discount_cents", json!(-1)),
-            "The discount on item 5550001 cannot be less than zero.",
+            "The discount on item number 5550001 cannot be less than zero.",
         ),
         (
             change("/order_discount_cents", json!(4898)),
@@ -402,7 +402,7 @@ async fn a_discount_larger_than_what_it_applies_to_is_refused_on_an_online_order
     let wrong = [
         (
             too_large_on_a_line,
-            "The discount on item 9000000 cannot be more than its price of $10.00.",
+            "The discount on item number 9000000 cannot be more than its price of $10.00.",
         ),
         (
             too_large_order_wide,

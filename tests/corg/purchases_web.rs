@@ -67,7 +67,7 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
     assert!(
         refused
             .text()
-            .contains("Enter the price of item 1234567 in dollars and cents")
+            .contains("Enter the price of item number 1234567 in dollars and cents")
     );
     assert_eq!(refused.values("input[name=warehouse]"), ["Seattle"]);
     assert_eq!(
@@ -85,9 +85,9 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
         .await;
     assert_eq!(refused.status, 422);
     assert!(
-        refused
-            .text()
-            .contains("The discount on item 1234567 cannot be more than its price of $33.98.")
+        refused.text().contains(
+            "The discount on item number 1234567 cannot be more than its price of $33.98."
+        )
     );
     assert_eq!(refused.values("input[name=discount]")[0], "33.99");
     assert_eq!(refused.values("input[name=order_discount]"), ["10"]);
