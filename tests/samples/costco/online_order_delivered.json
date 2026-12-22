@@ -1,0 +1,32 @@
+{
+  "kind": "online_order",
+  "adds_up": true,
+  "order_number": "1000000001",
+  "date": "2026-10-05",
+  "lines": [
+    {
+      "item_number": "9000201",
+      "name": "Kirkland Signature Bath Tissue, 2-Ply, 380 Sheets, 30 Rolls",
+      "quantity": 1,
+      "unit_price_cents": 2799,
+      "price_cents": 2799,
+      "discount_cents": 0,
+      "progress": "delivered"
+    },
+    {
+      "item_number": "9000301",
+      "name": "Synthetic Organic Peanut Butter, 28 oz, 2-pack",
+      "quantity": 2,
+      "unit_price_cents": 1249,
+      "price_cents": 2498,
+      "discount_cents": 0,
+      "progress": "delivered"
+    }
+  ],
+  "subtotal_cents": 5297,
+  "order_discount_cents": 0,
+  "shipping_cents": 0,
+  "fees_cents": 0,
+  "tax_cents": 259,
+  "total_cents": 5556
+}

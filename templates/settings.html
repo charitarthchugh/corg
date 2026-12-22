@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<main>
+  <p><a href="/">Back to Corg</a></p>
+  <h1>Settings</h1>
+  {% include "error.html" %}
+  <form method="post" action="/settings">
+    <label>Household name
+      <input name="household_name" value="{{ household_name }}" maxlength="{{ max_household_name_length }}">
+    </label>
+    <button>Save settings</button>
+  </form>
+</main>
+{% endblock %}

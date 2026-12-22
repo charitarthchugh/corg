@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}People{% endblock %}
+{% block body %}
+<main>
+  <p><a href="/">Back to Corg</a></p>
+  <h1>People</h1>
+  <ul class="people">
+    {% for person in people %}
+    <li>
+      <span>{{ person.name }} ({% if person.owner %}Owner{% else %}Member{% endif %})</span>
+      {% if !person.owner %}
+      <form method="post" action="/people/{{ person.id }}/remove">
+        <button>Remove {{ person.name }}</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <h2>Add a Member</h2>
+  <p>A Member can see and change purchases and returns, but cannot manage people or settings.</p>
+  {% include "error.html" %}
+  <form method="post" action="/people">
+    <label>Name
+      <input name="name" value="{{ name }}" autocomplete="off" autocapitalize="none" required>
+    </label>
+    <label>Password (at least {{ min_password_length }} characters)
+      <input name="password" type="password" autocomplete="new-password" minlength="{{ min_password_length }}" required>
+    </label>
+    <button>Add Member</button>
+  </form>
+</main>
+{% endblock %}

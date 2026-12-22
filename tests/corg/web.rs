@@ -53,6 +53,53 @@ async fn the_setup_page_is_refused_once_there_is_an_owner() {
     assert_eq!(page.path, "/sign-in");
 }
 
+#[tokio::test]
+async fn the_owner_can_manage_people_and_settings() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+
+    let home = Page::open(&owner, "/").await;
+    let people = home.follow(&owner, "People").await;
+    let people = people
+        .submit_to(
+            &owner,
+            "/people",
+            &[("name", "Sam"), ("password", PASSWORD)],
+        )
+        .await;
+    assert_eq!((people.status, people.path.as_str()), (200, "/people"));
+    assert!(people.text().contains("Sam (Member)"));
+    assert!(people.text().contains("Robin (Owner)"));
+    let sam = installation.visitor();
+    assert_eq!(sam.sign_in("Sam", PASSWORD).await.status(), 200);
+    assert!(!Page::open(&sam, "/").await.text().contains("People"));
+
+    let taken = people
+        .submit_to(
+            &owner,
+            "/people",
+            &[("name", "Sam"), ("password", PASSWORD)],
+        )
+        .await;
+    assert_eq!(taken.status, 409);
+    assert!(taken.text().contains("Someone already has that name."));
+
+    let people = people.submit_to(&owner, "/people/2/remove", &[]).await;
+    assert_eq!((people.status, people.path.as_str()), (200, "/people"));
+    assert!(!people.text().contains("Sam"));
+    assert_eq!(Page::open(&sam, "/").await.path, "/sign-in");
+
+    let settings = home.follow(&owner, "Settings").await;
+    let settings = settings
+        .submit_to(&owner, "/settings", &[("household_name", "The Lees")])
+        .await;
+    assert_eq!(
+        (settings.status, settings.path.as_str()),
+        (200, "/settings")
+    );
+    assert!(Page::open(&owner, "/").await.text().contains("The Lees"));
+}
+
 /// What a person sees in their browser.
 struct Page {
     status: u16,
@@ -65,9 +112,27 @@ impl Page {
         Self::read(visitor.get(path).send().await.unwrap()).await
     }
 
+    /// Opens the page that a link with this text leads to.
+    async fn follow(&self, visitor: &Visitor, link: &str) -> Self {
+        let links = Selector::parse("a[href]").unwrap();
+        let mut links = self.html.select(&links);
+        let found = links.find(|a| a.text().collect::<String>() == link);
+        Self::open(visitor, found.expect("no link").attr("href").unwrap()).await
+    }
+
     /// Fills in the page's only form and sends it.
     async fn submit(&self, visitor: &Visitor, fields: &[(&str, &str)]) -> Self {
-        let form = Selector::parse("form[method=post]").unwrap();
+        self.submit_form(visitor, "form[method=post]", fields).await
+    }
+
+    /// Fills in the form that goes to `action` and sends it.
+    async fn submit_to(&self, visitor: &Visitor, action: &str, fields: &[(&str, &str)]) -> Self {
+        let form = format!("form[method=post][action='{action}']");
+        self.submit_form(visitor, &form, fields).await
+    }
+
+    async fn submit_form(&self, visitor: &Visitor, form: &str, fields: &[(&str, &str)]) -> Self {
+        let form = Selector::parse(form).unwrap();
         let form = self.html.select(&form).next().expect("no form");
         for (name, _) in fields {
             let input = Selector::parse(&format!("input[name={name}]")).unwrap();

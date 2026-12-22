@@ -3,7 +3,7 @@ mod purchases;
 use askama::Template;
 use axum::{
     Form, Router,
-    extract::{FromRequestParts, State},
+    extract::{FromRequestParts, Path, State},
     http::{StatusCode, header::CONTENT_TYPE, request::Parts},
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
@@ -14,7 +14,12 @@ use super::{
     AppState,
     session::{self, Session},
 };
-use crate::app::{Corg, Credentials, Error, MIN_PASSWORD_LENGTH, SignIn};
+use crate::{
+    app::{
+        Corg, Credentials, Error, MAX_HOUSEHOLD_NAME_LENGTH, MIN_PASSWORD_LENGTH, Settings, SignIn,
+    },
+    db::person::{self, Role},
+};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -22,6 +27,9 @@ pub fn router() -> Router<AppState> {
         .route("/setup", get(setup_page).post(set_up))
         .route("/sign-in", get(sign_in_page).post(sign_in))
         .route("/sign-out", post(sign_out))
+        .route("/people", get(people_page).post(add_member))
+        .route("/people/{id}/remove", post(remove_person))
+        .route("/settings", get(settings_page).post(change_settings))
         .merge(purchases::router())
 }
 
@@ -62,6 +70,31 @@ struct SignInPage {
 #[template(path = "home.html")]
 struct HomePage {
     name: String,
+    owner: bool,
+    household_name: String,
+}
+
+#[derive(Template)]
+#[template(path = "people.html")]
+struct PeoplePage {
+    people: Vec<PersonRow>,
+    error: Option<String>,
+    name: String,
+    min_password_length: usize,
+}
+
+struct PersonRow {
+    id: i32,
+    name: String,
+    owner: bool,
+}
+
+#[derive(Template)]
+#[template(path = "settings.html")]
+struct SettingsPage {
+    error: Option<String>,
+    household_name: String,
+    max_household_name_length: usize,
 }
 
 #[derive(Template)]
@@ -118,9 +151,13 @@ fn enter(sign_in: SignIn, secure_cookies: bool) -> Response {
     (cookies, Redirect::to("/")).into_response()
 }
 
-async fn home(SignedIn(session): SignedIn) -> Response {
-    let name = session.person.name;
-    page(StatusCode::OK, HomePage { name })
+async fn home(State(corg): State<Corg>, SignedIn(session): SignedIn) -> Result<Response, WebError> {
+    let template = HomePage {
+        owner: session.person.role == Role::Owner,
+        name: session.person.name,
+        household_name: corg.household_name().await?,
+    };
+    Ok(page(StatusCode::OK, template))
 }
 
 async fn setup_page(State(corg): State<Corg>) -> Result<Response, WebError> {
@@ -190,4 +227,94 @@ async fn sign_out(
 ) -> Result<(CookieJar, Redirect), WebError> {
     corg.sign_out(&session.token).await?;
     Ok((session::end(jar), Redirect::to("/sign-in")))
+}
+
+/// The people page, with what went wrong and the name that was typed when
+/// adding a Member did not work.
+async fn people(
+    corg: &Corg,
+    owner: &person::Model,
+    status: StatusCode,
+    error: Option<String>,
+    name: String,
+) -> Result<Response, WebError> {
+    let people = corg.people(owner).await?;
+    let people = people.into_iter().map(|person| PersonRow {
+        id: person.id,
+        name: person.name,
+        owner: person.role == Role::Owner,
+    });
+    let template = PeoplePage {
+        people: people.collect(),
+        error,
+        name,
+        min_password_length: MIN_PASSWORD_LENGTH,
+    };
+    Ok(page(status, template))
+}
+
+async fn people_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Response, WebError> {
+    people(&corg, &session.person, StatusCode::OK, None, String::new()).await
+}
+
+async fn add_member(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Form(member): Form<Credentials>,
+) -> Result<Response, WebError> {
+    let name = member.name.clone();
+    match corg.add_member(&session.person, member).await {
+        Ok(_) => Ok(Redirect::to("/people").into_response()),
+        Err(error @ (Error::NameMissing | Error::PasswordTooShort | Error::NameTaken)) => {
+            let (status, message) = super::describe(&error);
+            people(&corg, &session.person, status, Some(message), name).await
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn remove_person(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+) -> Result<Redirect, WebError> {
+    corg.remove_person(&session.person, id).await?;
+    Ok(Redirect::to("/people"))
+}
+
+async fn settings_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Response, WebError> {
+    let settings = corg.settings(&session.person).await?;
+    let template = SettingsPage {
+        error: None,
+        household_name: settings.household_name,
+        max_household_name_length: MAX_HOUSEHOLD_NAME_LENGTH,
+    };
+    Ok(page(StatusCode::OK, template))
+}
+
+async fn change_settings(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Form(settings): Form<Settings>,
+) -> Result<Response, WebError> {
+    let household_name = settings.household_name.clone();
+    match corg.change_settings(&session.person, settings).await {
+        Ok(_) => Ok(Redirect::to("/settings").into_response()),
+        Err(error @ Error::HouseholdNameTooLong) => {
+            let (status, message) = super::describe(&error);
+            let template = SettingsPage {
+                error: Some(message),
+                household_name,
+                max_household_name_length: MAX_HOUSEHOLD_NAME_LENGTH,
+            };
+            Ok(page(status, template))
+        }
+        Err(error) => Err(error.into()),
+    }
 }

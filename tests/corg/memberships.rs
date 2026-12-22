@@ -5,7 +5,7 @@ use crate::support::{Installation, NAME};
 #[tokio::test]
 async fn a_household_can_record_several_memberships_and_rename_them() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     assert_eq!(owner.get_json("/api/memberships").await, json!([]));
 
     let added = owner
@@ -39,7 +39,7 @@ async fn a_household_can_record_several_memberships_and_rename_them() {
 #[tokio::test]
 async fn a_membership_is_not_a_sign_in() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
 
     owner.add_membership("Sam's Gold Star").await;
 
@@ -54,7 +54,7 @@ async fn a_membership_is_not_a_sign_in() {
 #[tokio::test]
 async fn a_membership_needs_a_name() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let membership = owner.add_membership("Gold Star").await;
 
     let added = owner.post("/api/memberships").json(&json!({ "name": " " }));
@@ -73,7 +73,7 @@ async fn a_membership_needs_a_name() {
 #[tokio::test]
 async fn renaming_a_membership_that_does_not_exist_is_refused() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
 
     let renamed = owner
         .patch("/api/memberships/41")

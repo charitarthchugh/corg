@@ -46,11 +46,20 @@ impl Installation {
         installation
     }
 
-    /// The Owner of an installation made by [`Self::with_owner`], signed in.
-    pub async fn signed_in_owner(&self) -> Visitor {
+    /// The Owner of [`Self::with_owner`], signed in with their own browser.
+    pub async fn owner(&self) -> Visitor {
         let owner = self.visitor();
         assert_eq!(owner.sign_in(NAME, PASSWORD).await.status(), 200);
         owner
+    }
+
+    /// A Member the Owner has added, signed in with their own browser.
+    pub async fn member(&self, name: &str) -> Visitor {
+        let added = self.owner().await.add_member(name, PASSWORD).await;
+        assert_eq!(added.status(), 201);
+        let member = self.visitor();
+        assert_eq!(member.sign_in(name, PASSWORD).await.status(), 200);
+        member
     }
 
     /// Someone with their own browser, not signed in.
@@ -143,6 +152,14 @@ impl Visitor {
         assert_eq!(response.status(), 201);
         response.json::<Value>().await.unwrap()["id"]
             .as_i64()
+            .unwrap()
+    }
+
+    pub async fn add_member(&self, name: &str, password: &str) -> Response {
+        self.post("/api/people")
+            .json(&json!({ "name": name, "password": password }))
+            .send()
+            .await
             .unwrap()
     }
 

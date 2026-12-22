@@ -2,7 +2,9 @@
 
 A self-hosted record, shared by one household, of what it bought from Costco US and what it took back.
 
-Corg is at an early stage. So far you can set up an installation, sign in and sign out, record the household's Costco memberships, and record a Warehouse Purchase by hand with its purchase lines, tax and total. Everyone who signs in can browse the purchases, newest first, open one and correct it. Purchase lines with the same Costco item number share one product, and the product's page shows every purchase line for it.
+Corg is at an early stage. So far you can set up an installation, sign in and sign out. The Owner can also add people to the household as Members, remove their access, and name the household in the settings.
+
+Everyone in the household can record its Costco memberships, and record a Warehouse Purchase by hand with its purchase lines, tax and total. They can all browse the purchases, newest first, open one and correct it, and a purchase stays when the person who added it is removed. Purchase lines with the same Costco item number share one product, and the product's page shows every purchase line for it.
 
 ## Run it with Docker
 
@@ -12,6 +14,8 @@ docker run --detach --name corg --publish 127.0.0.1:3000:3000 --volume corg-data
 ```
 
 Open <http://localhost:3000> and create your sign-in. The first person to do this becomes the Owner, and setup then closes for good, so do it before letting anyone else reach the installation.
+
+Once signed in, the Owner adds everyone else under People. A Member signs in with the name and password the Owner chose for them. Removing a person signs them out everywhere at once.
 
 The data is in the `corg-data` volume. It survives restarts and replacing the container.
 
@@ -55,6 +59,8 @@ docker run --detach --rm --name corg-test-postgres --env POSTGRES_PASSWORD=corg 
 CORG_TEST_POSTGRES_URL=postgres://postgres:corg@localhost:5432/postgres cargo test
 docker stop corg-test-postgres
 ```
+
+The parsers are tested on the Costco pages, PDFs and photo in `tests/samples/costco`. Its `README.md` says where each came from and what is missing. After changing a page there, print its PDF again with `scripts/print-samples.sh`, which needs Chromium.
 
 To test the Docker image:
 

@@ -9,6 +9,7 @@ impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         vec![
             Box::new(CreateInstallationAndPeople),
+            Box::new(AddHouseholdName),
             Box::new(warehouse_purchases::RecordWarehousePurchases),
         ]
     }
@@ -70,5 +71,38 @@ impl MigrationTrait for CreateInstallationAndPeople {
                 .await?;
         }
         Ok(())
+    }
+}
+
+struct AddHouseholdName;
+
+impl MigrationName for AddHouseholdName {
+    fn name(&self) -> &str {
+        "m20261221_000002_add_household_name"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for AddHouseholdName {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .alter_table(
+                Table::alter()
+                    .table("installation")
+                    .add_column(string("household_name").default(""))
+                    .to_owned(),
+            )
+            .await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .alter_table(
+                Table::alter()
+                    .table("installation")
+                    .drop_column("household_name")
+                    .to_owned(),
+            )
+            .await
     }
 }

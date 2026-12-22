@@ -9,7 +9,7 @@ use crate::support::{Installation, Visitor};
 #[tokio::test]
 async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
 
     let page = Page::open(&owner, "/memberships").await;
     let page = page

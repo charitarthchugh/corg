@@ -1,0 +1,26 @@
+{
+  "kind": "warehouse_purchase_list",
+  "purchases": [
+    {
+      "receipt_number": "21099920100422611071815",
+      "warehouse": "SYNTHVILLE",
+      "date": "2026-11-07",
+      "time": "18:15",
+      "total_cents": 7009
+    },
+    {
+      "receipt_number": "21099920200172610240905",
+      "warehouse": "SYNTHVILLE",
+      "date": "2026-10-24",
+      "time": "09:05",
+      "total_cents": 5410
+    },
+    {
+      "receipt_number": "21099920100082610031430",
+      "warehouse": "SYNTHVILLE",
+      "date": "2026-10-03",
+      "time": "14:30",
+      "total_cents": 8860
+    }
+  ]
+}

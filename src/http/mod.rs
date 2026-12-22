@@ -43,11 +43,15 @@ async fn do_not_store(mut response: Response) -> Response {
 /// The status and message that tell a person what went wrong.
 fn describe(error: &Error) -> (StatusCode, String) {
     let status = match error {
-        Error::AlreadySetUp => StatusCode::CONFLICT,
-        Error::NameMissing | Error::PasswordTooShort | Error::Invalid(_) => {
-            StatusCode::UNPROCESSABLE_ENTITY
+        Error::AlreadySetUp | Error::NameTaken | Error::CannotRemoveYourself => {
+            StatusCode::CONFLICT
         }
-        Error::NotFound(_) => StatusCode::NOT_FOUND,
+        Error::NoSuchPerson | Error::NotFound(_) => StatusCode::NOT_FOUND,
+        Error::OwnerOnly => StatusCode::FORBIDDEN,
+        Error::NameMissing
+        | Error::PasswordTooShort
+        | Error::HouseholdNameTooLong
+        | Error::Invalid(_) => StatusCode::UNPROCESSABLE_ENTITY,
         Error::WrongCredentials | Error::NotSignedIn => StatusCode::UNAUTHORIZED,
         Error::Database(_) | Error::PasswordHash(_) | Error::Task(_) => {
             tracing::error!("{error}");

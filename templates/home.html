@@ -5,8 +5,14 @@
   <span>Signed in as {{ name }}</span>
   <form method="post" action="/sign-out"><button>Sign out</button></form>
 </header>
+{% if owner %}
+<nav>
+  <a href="/people">People</a>
+  <a href="/settings">Settings</a>
+</nav>
+{% endif %}
 <main>
-  <h1>Corg</h1>
+  <h1>{% if household_name.is_empty() %}Corg{% else %}{{ household_name }}{% endif %}</h1>
   <ul>
     <li><a href="/purchases">Purchases</a></li>
     <li><a href="/memberships">Memberships</a></li>

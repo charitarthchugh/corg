@@ -32,7 +32,7 @@ async fn record(person: &Visitor, purchase: &Value) -> Value {
 #[tokio::test]
 async fn a_warehouse_purchase_can_be_recorded_and_opened() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let membership = owner.add_membership("Gold Star").await;
 
     let recorded = record(&owner, &groceries(membership)).await;
@@ -66,7 +66,7 @@ async fn a_warehouse_purchase_can_be_recorded_and_opened() {
 #[tokio::test]
 async fn purchase_lines_with_the_same_item_number_share_one_product() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let membership = owner.add_membership("Gold Star").await;
     let first = record(&owner, &groceries(membership)).await;
 
@@ -126,7 +126,7 @@ async fn purchase_lines_with_the_same_item_number_share_one_product() {
 #[tokio::test]
 async fn purchases_are_listed_newest_first_with_their_membership() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let gold_star = owner.add_membership("Gold Star").await;
     let executive = owner.add_membership("Executive").await;
     for (date, membership) in [
@@ -167,7 +167,7 @@ async fn purchases_are_listed_newest_first_with_their_membership() {
 #[tokio::test]
 async fn a_purchase_and_its_lines_can_be_corrected() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let gold_star = owner.add_membership("Gold Star").await;
     let executive = owner.add_membership("Executive").await;
     let recorded = record(&owner, &groceries(gold_star)).await;
@@ -224,9 +224,73 @@ async fn a_purchase_and_its_lines_can_be_corrected() {
 }
 
 #[tokio::test]
+async fn anyone_in_the_household_can_see_and_correct_any_purchase() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let sam = installation.member("Sam").await;
+    let membership = sam.add_membership("Sam's Gold Star").await;
+    let by_owner = record(&owner, &groceries(membership)).await;
+    let by_sam = record(&sam, &groceries(membership)).await;
+    assert_eq!(by_sam["added_by"], "Sam");
+
+    for (person, purchase) in [(&sam, &by_owner), (&owner, &by_sam)] {
+        let path = format!("/api/purchases/{}", purchase["id"]);
+        assert_eq!(&person.get_json(&path).await, purchase);
+        let mut correction = groceries(membership);
+        correction["warehouse"] = json!("Tukwila");
+        correction["lines"] = json!([
+            { "id": purchase["lines"][1]["id"], "item_number": "7654321", "quantity": 4, "price_cents": 7996 },
+        ]);
+
+        let response = person.put(&path).json(&correction).send().await.unwrap();
+
+        assert_eq!(response.status(), 200);
+        let corrected = person.get_json(&path).await;
+        assert_eq!(corrected["warehouse"], "Tukwila");
+        assert_eq!(corrected["lines"].as_array().unwrap().len(), 1);
+        assert_eq!(corrected["lines"][0]["quantity"], 4);
+        assert_eq!(corrected["added_by"], purchase["added_by"]);
+    }
+    for person in [&owner, &sam] {
+        let listed = person.get_json("/api/purchases").await;
+        assert_eq!(listed.as_array().unwrap().len(), 2);
+    }
+}
+
+#[tokio::test]
+async fn a_purchase_remains_when_the_person_who_added_it_loses_access() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let sam = installation.member("Sam").await;
+    let membership = sam.add_membership("Sam's Gold Star").await;
+    let recorded = record(&sam, &groceries(membership)).await;
+    let people = owner.get_json("/api/people").await;
+    let sam_id = people[1]["id"].as_i64().unwrap();
+    assert_eq!(people[1]["name"], "Sam");
+
+    let removed = owner.delete(&format!("/api/people/{sam_id}")).send().await;
+
+    assert_eq!(removed.unwrap().status(), 204);
+    let path = format!("/api/purchases/{}", recorded["id"]);
+    let mut expected = recorded.clone();
+    expected["added_by"] = Value::Null;
+    assert_eq!(owner.get_json(&path).await, expected);
+    let listed = owner.get_json("/api/purchases").await;
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["membership"]["name"], "Sam's Gold Star");
+    let product = &recorded["lines"][0]["product"];
+    let history = owner
+        .get_json(&format!("/api/products/{}", product["id"]))
+        .await;
+    assert_eq!(history["purchase_lines"].as_array().unwrap().len(), 1);
+    let corrected = owner.put(&path).json(&groceries(membership)).send().await;
+    assert_eq!(corrected.unwrap().status(), 200);
+}
+
+#[tokio::test]
 async fn a_corrected_line_can_move_to_another_product() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let membership = owner.add_membership("Gold Star").await;
     let recorded = record(&owner, &groceries(membership)).await;
     let mut correction = groceries(membership);
@@ -258,7 +322,7 @@ async fn a_corrected_line_can_move_to_another_product() {
 #[tokio::test]
 async fn money_is_kept_to_the_exact_cent() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let membership = owner.add_membership("Gold Star").await;
     // Floating point cannot hold these: the nearest doubles are a cent away.
     let mut purchase = groceries(membership);
@@ -287,7 +351,7 @@ async fn money_is_kept_to_the_exact_cent() {
 #[tokio::test]
 async fn a_purchase_that_makes_no_sense_is_refused_with_the_reason() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let membership = owner.add_membership("Gold Star").await;
     let recorded = record(&owner, &groceries(membership)).await;
     let change = |pointer: &str, value: Value| {
@@ -355,7 +419,7 @@ impl TapRemoveName for Value {
 #[tokio::test]
 async fn a_correction_cannot_take_a_line_from_another_purchase() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let membership = owner.add_membership("Gold Star").await;
     let first = record(&owner, &groceries(membership)).await;
     let second = record(&owner, &groceries(membership)).await;
@@ -381,7 +445,7 @@ async fn a_correction_cannot_take_a_line_from_another_purchase() {
 #[tokio::test]
 async fn a_purchase_or_product_that_does_not_exist_is_not_found() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let membership = owner.add_membership("Gold Star").await;
 
     for request in [
@@ -396,7 +460,7 @@ async fn a_purchase_or_product_that_does_not_exist_is_not_found() {
 #[tokio::test]
 async fn purchases_and_products_are_refused_to_people_who_are_not_signed_in() {
     let installation = Installation::with_owner().await;
-    let owner = installation.signed_in_owner().await;
+    let owner = installation.owner().await;
     let membership = owner.add_membership("Gold Star").await;
     let recorded = record(&owner, &groceries(membership)).await;
     let visitor = installation.visitor();
