@@ -249,7 +249,22 @@ If a reverse proxy is in front of Corg, let it pass requests of at least 21 MB, 
 
 ## Test it
 
-The tests run on SQLite unless they are given a Postgres server:
+One script runs what every push is checked with: the format, the lints, the glossary check, the tests on SQLite and the extension's smoke test. With `--postgres` it also runs the tests on Postgres, which needs Docker.
+
+```sh
+scripts/check.sh
+scripts/check.sh --postgres
+```
+
+To run the fast part of it (format, lints and glossary check) before every commit, turn on the hook in `.githooks` once in your clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+The glossary check, `scripts/check-glossary.pl`, fails when text that people read in `src/`, `templates/` or `extension/` uses a word that `GLOSSARY.md` says to avoid. Where such a word is the right one, as in "item number", `scripts/glossary-allowances.txt` says so.
+
+The rest of this section is the parts of it, and what it leaves out. The tests run on SQLite unless they are given a Postgres server:
 
 ```sh
 cargo test
@@ -285,4 +300,4 @@ docker build --tag corg .
 scripts/test-image.sh corg photo-models
 ```
 
-Every push also runs `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`.
+Every push runs `scripts/check.sh --postgres`, the photo reader's tests and the test of the Docker image.
