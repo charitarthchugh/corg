@@ -1,3 +1,4 @@
+mod backups;
 mod documents;
 mod extension;
 mod extension_web;

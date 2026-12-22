@@ -22,6 +22,8 @@ Anyone in the household can attach documents to a purchase or a return as eviden
 
 Anyone in the household can delete a purchase or a return from its page. It moves to Trash, where nothing on it counts as Kept or returned: deleting a return puts its goods back in Kept. Deleting a purchase that return lines have a confirmed match to makes those lines Unmatched, and Corg warns and asks first. Trash lists what is in it and when each will be permanently removed, which is 30 days after it was deleted. Until then it can be restored with its documents. The confirmed matches come back with it if they are still valid, and Corg says which return lines stay Unmatched because theirs are not. After the 30 days Corg permanently removes the purchase or return and deletes its documents, also when it was not running at that moment: it catches up when it starts. Importing a receipt or an Online Order, or recording an Online Order by hand, whose purchase is in Trash records nothing and offers to restore that purchase. The same goes for the receipt of a return whose return is in Trash.
 
+The Owner can create a backup of all records and documents under Settings, and restore it into a new installation. See [Back up and restore](#back-up-and-restore).
+
 Under Import, anyone in the household can upload the receipt of a Warehouse Purchase or the details of an Online Order instead of typing it, or a photo of a paper receipt. See [Import a receipt](#import-a-receipt), [Import a photo of a receipt](#import-a-photo-of-a-receipt) and [Import an Online Order](#import-an-online-order).
 
 With the browser extension, anyone in the household can save the receipt or order they are viewing on costco.com with one click, instead of saving the page and uploading it. See [The browser extension](#the-browser-extension).
@@ -141,6 +143,20 @@ Corg downloads one fixed version of the PP-OCRv6 Small models from `huggingface.
 
 The models are kept in the `photo-models` folder of the data folder, so they survive restarts and upgrades.
 
+## Back up and restore
+
+Under Settings, the Owner can create and download a backup: one ZIP file with all the household's records and documents, as they are at the moment it is created. That includes what is in Trash, and the names and password hashes of the people. A backup contains your household's private data, so keep it somewhere only you can reach. Members cannot create one.
+
+To restore a backup, start a new, empty installation and choose "Restore a backup" on its setup page, in place of creating an Owner. Everything in the backup is put into the new installation, and everyone signs in with the name and password they had. A browser extension that was connected stays connected. Corg refuses to restore into an installation that is already set up, so a restore never overwrites data.
+
+A backup does not depend on the database. One made on SQLite restores on Postgres and the other way round, which is also how to move an installation between them: create a backup, start a new installation with the other `CORG_DATABASE_URL` and an empty data folder, and restore the backup there.
+
+The photo-reading models are not in a backup. After restoring, the Owner downloads them again under Settings.
+
+A backup records its format version. Corg refuses a backup with a version it does not know, and one that is damaged or incomplete, and says which. A refused restore changes nothing: the installation is still new, and you can try another file.
+
+If a reverse proxy is in front of Corg, let it pass a request as large as your backup when you restore.
+
 ## Where the data is
 
 The documents are kept in the `documents` folder of the data folder, one file each under a name Corg chooses. That includes the files purchases were imported from.
@@ -202,7 +218,7 @@ Corg reads its settings from environment variables.
 
 The Docker image sets `CORG_DATABASE_URL` to `sqlite:///data/corg.db?mode=rwc`, `CORG_DATA_DIR` to `/data` and `CORG_LISTEN` to `0.0.0.0:3000`.
 
-Changing `CORG_DATABASE_URL` or `CORG_DATA_DIR` does not move existing data. The database and the documents in the data folder belong together: back up and move both.
+Changing `CORG_DATABASE_URL` or `CORG_DATA_DIR` does not move existing data. To move an installation to another database, see [Back up and restore](#back-up-and-restore). If you copy the files yourself instead, the database and the documents in the data folder belong together: copy both.
 
 If a reverse proxy is in front of Corg, let it pass requests of at least 21 MB, or large documents are refused before they reach Corg.
 

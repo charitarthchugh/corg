@@ -1,7 +1,7 @@
 use sea_orm::entity::prelude::*;
 
 /// Money given back on a purchase line whose goods the household keeps.
-#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, serde::Serialize, serde::Deserialize)]
 #[sea_orm(table_name = "price_adjustment")]
 pub struct Model {
     #[sea_orm(primary_key)]

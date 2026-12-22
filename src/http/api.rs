@@ -1,3 +1,4 @@
+mod backups;
 mod categories;
 mod documents;
 mod extension;
@@ -41,6 +42,7 @@ pub fn router() -> Router<AppState> {
         .route("/settings", get(settings).put(change_settings))
         .route("/photo-models", get(photo_models))
         .route("/photo-models/download", post(download_photo_models))
+        .merge(backups::router())
         .merge(categories::router())
         .merge(documents::router())
         .merge(extension::router())

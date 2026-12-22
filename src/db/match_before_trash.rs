@@ -2,7 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// The confirmed match a return line had when its return, or the purchase
 /// it was matched to, moved to Trash.
-#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, serde::Serialize, serde::Deserialize)]
 #[sea_orm(table_name = "match_before_trash")]
 pub struct Model {
     #[sea_orm(primary_key)]
