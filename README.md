@@ -249,19 +249,34 @@ If a reverse proxy is in front of Corg, let it pass requests of at least 21 MB, 
 
 ## Test it
 
-The tests run on SQLite unless they are given a Postgres server:
+One script runs what every push is checked with: the format, the lints, the glossary check, the tests on SQLite and the extension's smoke test. With `--postgres` it also runs the tests on Postgres, which needs Docker.
+
+```sh
+scripts/check.sh
+scripts/check.sh --postgres
+```
+
+To run the fast part of it (format, lints and glossary check) before every commit, turn on the hook in `.githooks` once in your clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+The glossary check, `scripts/check-glossary.pl`, fails when text that people read in `src/`, `templates/` or `extension/` uses a word that `GLOSSARY.md` says to avoid. Where such a word is the right one, as in "item number", `scripts/glossary-allowances.txt` says so.
+
+The rest of this section is the parts of it, and what it leaves out. The tests run on SQLite unless they are given a Postgres server:
 
 ```sh
 cargo test
 ```
 
-To run the same tests on Postgres, start a throwaway server. Each test creates its own database there and leaves it behind.
+To run the same tests on Postgres, which needs Docker:
 
 ```sh
-docker run --detach --rm --name corg-test-postgres --env POSTGRES_PASSWORD=corg --publish 127.0.0.1:5432:5432 postgres:18-alpine
-CORG_TEST_POSTGRES_URL=postgres://postgres:corg@localhost:5432/postgres cargo test
-docker stop corg-test-postgres
+scripts/test-postgres.sh
 ```
+
+It starts a throwaway Postgres server on port 5433, runs `cargo test` against it and stops it. Each test creates its own database there and drops it when it ends, and the script fails if any is left behind. Set `CORG_TEST_POSTGRES_PORT` to use another port. To use a server of your own, set `CORG_TEST_POSTGRES_URL` to it and run `cargo test`: the tests run many installations at once, so give it `max_connections=500` and, in Docker, `--shm-size=1g`.
 
 The parsers are tested on the Costco pages, PDFs and photo in `tests/samples/costco`. Its `README.md` says where each came from and what is missing. After changing a page there, print its PDF again with `scripts/print-samples.sh`, which needs Chromium.
 
@@ -285,4 +300,4 @@ docker build --tag corg .
 scripts/test-image.sh corg photo-models
 ```
 
-Every push also runs `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`.
+Every push runs `scripts/check.sh --postgres`, the photo reader's tests and the test of the Docker image.

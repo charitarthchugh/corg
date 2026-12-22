@@ -163,7 +163,7 @@ fn line_at(rows: &[String], at: usize, stage: Option<Stage>) -> Option<OrderLine
     let [item, _unit_price, quantity, total, price] = rows.get(at..at + LINE_ROWS)? else {
         return None;
     };
-    let item_number = item.strip_prefix("Item ")?.trim();
+    let item_number = item.strip_prefix("Item ")?.trim(); // glossary-ok: what Costco prints
     let quantity: i32 = quantity.strip_prefix("Quantity ")?.trim().parse().ok()?;
     if !is_number(item_number) || total != "Total" {
         return None;
