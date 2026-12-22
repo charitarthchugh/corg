@@ -12,7 +12,7 @@ On a product's page, anyone in the household can correct its name, which keeps t
 
 They can also record an Online Order by its order number, with its purchase lines, shipping, fees, tax and total. Corg refuses a second purchase with the same order number and points to the first. Each line of an Online Order is Ordered, Shipped, Delivered or Cancelled, and its quantity can be divided between these for a split shipment. Anyone can change a line's progress, also to put right progress set by mistake. Online Orders appear in the list of purchases with their order number, where a Warehouse Purchase shows its warehouse.
 
-Anyone in the household can record a return by hand: its date, its membership, its return lines with their item number, quantity and refund, and the refund total. A return line starts Unmatched and changes nothing. On the return's page, a person chooses the purchase line its goods came from and confirms the match, and what is Kept on that purchase line goes down by the returned quantity. The lines of one return can come from several purchases, and part of a purchase line can be returned while the rest stays Kept. Corg refuses a match for more than was received and not already returned, for a service, for goods that were Cancelled or not yet Delivered, and for a purchase that still Needs Review. A confirmed match can be undone, which makes the return line Unmatched again. Under Returns, a list shows every Unmatched return line. While a purchase line has confirmed return lines, it cannot be removed, and its quantity, or what is Delivered of it, cannot be corrected to less than was returned: undo the matches first.
+Anyone in the household can record a return by hand: its date, its membership, its return lines with their item number, quantity and refund, and the refund total. A return line starts Unmatched and changes nothing. On the return's page, a person chooses the purchase line its goods came from and confirms the match, and what is Kept on that purchase line goes down by the returned quantity. Corg helps with a Suggested Match: see [Suggested Matches](#suggested-matches). The lines of one return can come from several purchases, and part of a purchase line can be returned while the rest stays Kept. Corg refuses a match for more than was received and not already returned, for a service, for goods that were Cancelled or not yet Delivered, and for a purchase that still Needs Review. A confirmed match can be undone, which makes the return line Unmatched again. Under Returns, a list shows every Unmatched return line. While a purchase line has confirmed return lines, it cannot be removed, and its quantity, or what is Delivered of it, cannot be corrected to less than was returned: undo the matches first.
 
 Under Kept, everyone sees the goods the household received and has not returned: each product with the quantity Kept and the purchase lines behind it. What is on confirmed return lines is taken off. Warehouse goods count as soon as they are purchased, and online goods once they are Delivered. Services and Cancelled lines never count. Kept is worked out from the purchases, so correcting a purchase or a line's progress changes it at once.
 
@@ -21,6 +21,18 @@ On a purchase's page, anyone can record a Price Adjustment against a purchase li
 Anyone in the household can attach documents to a purchase or a return as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake.
 
 Under Import, anyone in the household can upload the receipt of a Warehouse Purchase or the details of an Online Order instead of typing it. See [Import a receipt](#import-a-receipt) and [Import an Online Order](#import-an-online-order).
+
+## Suggested Matches
+
+For an Unmatched return line, Corg proposes the purchase line its goods most likely came from. The return's page starts on it, and the list of Unmatched return lines shows it. A suggestion is only a proposal: the return line stays Unmatched, and what is Kept does not change, until a person confirms it or chooses another purchase line.
+
+A purchase line can be suggested when all of these hold:
+
+- it is for the same product as the return line, by item number
+- its purchase was made on or before the date of the return
+- at least the return line's quantity is still Kept on it, so goods already returned, not yet Delivered, Cancelled or on a purchase that Needs Review are left out, and so are services
+
+When several purchase lines qualify, Corg suggests the one from the newest purchase. If two purchases have the same date, it takes the one recorded later, and on one purchase the line that comes first. The suggestion is worked out each time it is shown, so the same records always give the same suggestion, and it changes when the records do. Two Unmatched return lines can be offered the same purchase line; once one is confirmed, the other gets a new suggestion or none.
 
 ## Run it with Docker
 

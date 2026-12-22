@@ -18,5 +18,6 @@ mod samples;
 mod settings;
 mod setup;
 mod sign_in;
+mod suggested_matches;
 mod support;
 mod web;
