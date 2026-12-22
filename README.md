@@ -12,6 +12,8 @@ On a product's page, anyone in the household can correct its name, which keeps t
 
 They can also record an Online Order by its order number, with its purchase lines, shipping, fees, tax and total. Corg refuses a second purchase with the same order number and points to the first. Each line of an Online Order is Ordered, Shipped, Delivered or Cancelled, and its quantity can be divided between these for a split shipment. Anyone can change a line's progress, also to put right progress set by mistake. Online Orders appear in the list of purchases with their order number, where a Warehouse Purchase shows its warehouse.
 
+Under Kept, everyone sees the goods the household received and has not returned: each product with the quantity Kept and the purchase lines behind it. Warehouse goods count as soon as they are purchased, and online goods once they are Delivered. Services and Cancelled lines never count. Kept is worked out from the purchases, so correcting a purchase or a line's progress changes it at once.
+
 Anyone in the household can attach documents to a purchase as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake.
 
 ## Run it with Docker

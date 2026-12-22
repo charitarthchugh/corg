@@ -133,7 +133,7 @@ pub struct PurchaseOfLine {
 }
 
 /// The warehouse of a Warehouse Purchase. An Online Order has none.
-fn warehouse_of(purchase: &purchase::Model) -> Option<String> {
+pub(super) fn warehouse_of(purchase: &purchase::Model) -> Option<String> {
     (purchase.kind == Kind::Warehouse).then(|| purchase.warehouse.clone())
 }
 
