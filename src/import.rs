@@ -4,10 +4,15 @@
 
 mod online_order;
 mod pdf_text;
+mod photo;
 mod saved_page;
 mod warehouse_receipt;
 
+use std::sync::Arc;
+
 use chrono::NaiveDate;
+
+use crate::photo_reader::{PhotoReadError, PhotoReader};
 
 /// What a warehouse receipt is the receipt of.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -22,8 +27,10 @@ pub enum ReceiptOf {
 #[derive(Debug, PartialEq, Eq)]
 pub struct WarehouseReceipt {
     pub receipt_of: ReceiptOf,
-    /// The number under the barcode. No two receipts share one.
-    pub receipt_number: String,
+    /// The number under the barcode. No two receipts share one. A photo
+    /// does not always show it.
+    pub receipt_number: Option<String>,
+    /// Empty if a photo does not show it.
     pub warehouse: String,
     pub purchased_on: NaiveDate,
     pub lines: Vec<ReceiptLine>,
@@ -101,15 +108,39 @@ pub enum Original {
     /// A saved page, without its scripts and without anything that looks
     /// like a login token.
     SavedPage(Vec<u8>),
+    /// A photo of a paper receipt, as it was uploaded.
+    Jpeg(Vec<u8>),
+    Png(Vec<u8>),
+}
+
+impl Original {
+    /// Whether the purchase or return was read from a photo.
+    pub fn is_photo(&self) -> bool {
+        matches!(self, Self::Jpeg(_) | Self::Png(_))
+    }
 }
 
 /// Why an upload could not be read. Each says what a person can do.
 #[derive(Debug, thiserror::Error)]
 pub enum Unreadable {
-    #[error("This file is not a PDF or a saved Costco page.")]
+    #[error("This file is not a PDF, a saved Costco page, or a JPEG or PNG photo of a receipt.")]
     NotADocument,
-    #[error("Corg cannot read a purchase from a photo yet.")]
-    Photo,
+    #[error(
+        "Photo reading is not set up, so Corg did not read this photo. The Owner can download the photo-reading models under Settings. Until then, a photo can still be attached as a document to a purchase or return."
+    )]
+    PhotoReadingNotSetUp,
+    #[error(
+        "This is a HEIC photo, which Corg cannot read. Convert it to a JPEG and import that: on an iPhone, share the photo to Files and choose JPEG under Options, or set Settings, Camera, Formats to Most Compatible before taking it. On a Mac, open it in Preview and choose File, Export, JPEG."
+    )]
+    Heic,
+    #[error("Corg could not open this photo. It may be damaged.")]
+    DamagedPhoto,
+    #[error("Corg could not use its photo-reading models. The server log has the details.")]
+    PhotoReader,
+    #[error(
+        "Corg read this photo but did not find a warehouse receipt on it. Photograph the whole receipt, flat and in good light."
+    )]
+    NoReceiptOnPhoto,
     #[error("Corg could not read this PDF. It may be damaged, protected, or a scan without text.")]
     Pdf,
     #[error(
@@ -126,11 +157,37 @@ pub enum Unreadable {
     Implausible(String),
 }
 
-/// Reads an uploaded document. What it is, is judged by its contents.
+impl From<PhotoReadError> for Unreadable {
+    fn from(error: PhotoReadError) -> Self {
+        match error {
+            PhotoReadError::ModelsNotInstalled(_) => Self::PhotoReadingNotSetUp,
+            PhotoReadError::NotAPhoto(_) => Self::DamagedPhoto,
+            PhotoReadError::Models(_) => {
+                tracing::error!("{error}");
+                Self::PhotoReader
+            }
+        }
+    }
+}
+
+/// Whether a file is a HEIC photo, as an iPhone takes unless told otherwise.
+fn is_heic(upload: &[u8]) -> bool {
+    const BRANDS: [&[u8]; 10] = [
+        b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs", b"mif1", b"msf1",
+    ];
+    upload.get(4..8) == Some(b"ftyp") && upload.get(8..12).is_some_and(|b| BRANDS.contains(&b))
+}
+
+/// Gives the installation's photo reader, or says why a photo cannot be
+/// read.
+pub type OpenPhotoReader<'a> = dyn Fn() -> Result<Arc<dyn PhotoReader>, Unreadable> + 'a;
+
+/// Reads an uploaded document. What it is, is judged by its contents. A
+/// photo is read with `photo_reader`, which is asked for only then.
 ///
-/// This parses a whole file, so call it where it does not hold up other
-/// requests.
-pub fn read(upload: Vec<u8>) -> Result<Read, Unreadable> {
+/// This parses a whole file and reading a photo takes seconds, so call it
+/// where it does not hold up other requests.
+pub fn read(upload: Vec<u8>, photo_reader: &OpenPhotoReader) -> Result<Read, Unreadable> {
     if upload.starts_with(b"%PDF-") {
         let text = pdf_text::read(&upload).ok_or(Unreadable::Pdf)?;
         let document = match online_order::from_pdf_text(&text)? {
@@ -142,8 +199,21 @@ pub fn read(upload: Vec<u8>) -> Result<Read, Unreadable> {
             original: Original::Pdf(upload),
         });
     }
-    if upload.starts_with(&[0xFF, 0xD8, 0xFF]) || upload.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Err(Unreadable::Photo);
+    if is_heic(&upload) {
+        return Err(Unreadable::Heic);
+    }
+    let is_jpeg = upload.starts_with(&[0xFF, 0xD8, 0xFF]);
+    if is_jpeg || upload.starts_with(b"\x89PNG\r\n\x1a\n") {
+        let found = photo_reader()?.read(&upload)?;
+        let receipt = photo::from_text_lines(&found)?;
+        return Ok(Read {
+            document: Document::WarehouseReceipt(receipt),
+            original: if is_jpeg {
+                Original::Jpeg(upload)
+            } else {
+                Original::Png(upload)
+            },
+        });
     }
     let page = std::str::from_utf8(&upload).map_err(|_| Unreadable::NotADocument)?;
     if !saved_page::is_page(page) {

@@ -46,6 +46,8 @@ struct ImportPage {
     in_trash: Option<InTrash>,
     memberships: Vec<membership::Model>,
     max_document_megabytes: usize,
+    /// Whether the photo-reading models are installed.
+    can_read_photos: bool,
 }
 
 /// A purchase or a return in Trash, and where its restore is.
@@ -109,6 +111,7 @@ async fn show_import_page(
         error: error.map(|error| error.to_string()),
         memberships: corg.memberships().await?,
         max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+        can_read_photos: corg.can_read_photos(),
     };
     Ok(page(status, template))
 }
