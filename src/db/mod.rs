@@ -1,6 +1,7 @@
 pub mod category;
 pub mod document;
 pub mod installation;
+pub mod match_before_trash;
 pub mod membership;
 mod migration;
 pub mod person;

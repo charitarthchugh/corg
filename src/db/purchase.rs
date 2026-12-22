@@ -31,6 +31,8 @@ pub struct Model {
     pub needs_review: bool,
     /// Why the purchase Needs Review, as found when it was imported.
     pub review_note: Option<String>,
+    /// When the purchase was deleted. Empty unless it is in Trash.
+    pub deleted_at: Option<DateTimeUtc>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize)]

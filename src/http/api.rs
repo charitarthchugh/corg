@@ -7,6 +7,7 @@ mod online_orders;
 mod price_adjustments;
 mod purchases;
 mod returns;
+mod trash;
 
 use axum::{
     Json, Router,
@@ -48,6 +49,7 @@ pub fn router() -> Router<AppState> {
         .merge(price_adjustments::router())
         .merge(purchases::router())
         .merge(returns::router())
+        .merge(trash::router())
 }
 
 /// Refuses a request unless a person is signed in.
@@ -215,6 +217,14 @@ impl IntoResponse for ApiError {
         if let Error::OrderAlreadyRecorded { purchase_id, .. } = self.0 {
             // Where to find the purchase that already has the order number.
             body["purchase"] = json!({ "id": purchase_id });
+        }
+        if let Error::ConfirmedMatches { return_lines } = self.0 {
+            // How many return lines become Unmatched, and how to go on.
+            body["confirmed_return_lines"] = json!(return_lines);
+            body["delete_anyway"] = json!("?unmatch=true");
+        }
+        if let Error::OrderInTrash { purchase_id, .. } = self.0 {
+            body["restore"] = json!(format!("/api/trash/purchases/{purchase_id}/restore"));
         }
         if let Error::Unreadable(_) = self.0 {
             // The page where the purchase can be entered by hand.

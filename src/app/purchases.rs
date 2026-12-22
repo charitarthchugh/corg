@@ -404,13 +404,8 @@ impl Corg {
         &self,
         only_needing_review: bool,
     ) -> Result<Vec<PurchaseSummary>, Error> {
-        let memberships: HashMap<i32, membership::Model> = membership::Entity::find()
-            .all(&self.db)
-            .await?
-            .into_iter()
-            .map(|membership| (membership.id, membership))
-            .collect();
-        let mut purchases = purchase::Entity::find();
+        // What is in Trash is not among the purchases.
+        let mut purchases = purchase::Entity::find().filter(purchase::Column::DeletedAt.is_null());
         if only_needing_review {
             purchases = purchases.filter(purchase::Column::NeedsReview.eq(true));
         }
@@ -419,22 +414,7 @@ impl Corg {
             .order_by_desc(purchase::Column::Id)
             .all(&self.db)
             .await?;
-        Ok(purchases
-            .into_iter()
-            .filter_map(|purchase| {
-                Some(PurchaseSummary {
-                    id: purchase.id,
-                    kind: purchase.kind,
-                    purchased_on: purchase.purchased_on.to_string(),
-                    warehouse: warehouse_of(&purchase),
-                    order_number: purchase.order_number,
-                    membership: memberships.get(&purchase.membership_id)?.clone(),
-                    total_cents: purchase.total_cents,
-                    needs_review: purchase.needs_review,
-                    review_note: purchase.review_note,
-                })
-            })
-            .collect())
+        summaries(&self.db, purchases).await
     }
 
     pub async fn purchase(&self, id: i32) -> Result<Purchase, Error> {
@@ -457,6 +437,7 @@ impl Corg {
             .await?;
         let purchases: HashMap<i32, purchase::Model> = purchase::Entity::find()
             .filter(purchase::Column::Id.is_in(lines.iter().map(|line| line.purchase_id)))
+            .filter(purchase::Column::DeletedAt.is_null())
             .all(&self.db)
             .await?
             .into_iter()
@@ -490,6 +471,35 @@ impl Corg {
             purchase_lines,
         })
     }
+}
+
+/// Purchases as the lists show them, in the order given.
+pub(super) async fn summaries(
+    db: &impl ConnectionTrait,
+    purchases: Vec<purchase::Model>,
+) -> Result<Vec<PurchaseSummary>, Error> {
+    let memberships: HashMap<i32, membership::Model> = membership::Entity::find()
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|membership| (membership.id, membership))
+        .collect();
+    Ok(purchases
+        .into_iter()
+        .filter_map(|purchase| {
+            Some(PurchaseSummary {
+                id: purchase.id,
+                kind: purchase.kind,
+                purchased_on: purchase.purchased_on.to_string(),
+                warehouse: warehouse_of(&purchase),
+                order_number: purchase.order_number,
+                membership: memberships.get(&purchase.membership_id)?.clone(),
+                total_cents: purchase.total_cents,
+                needs_review: purchase.needs_review,
+                review_note: purchase.review_note,
+            })
+        })
+        .collect())
 }
 
 pub(super) async fn require_membership(db: &impl ConnectionTrait, id: i32) -> Result<(), Error> {
@@ -567,11 +577,23 @@ pub(super) fn new_line(
     }
 }
 
+/// A purchase with its lines. One that is in Trash is not found, so
+/// nothing that ends by loading the purchase can change it there.
 pub(super) async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Purchase, Error> {
     let purchase = purchase::Entity::find_by_id(id)
+        .filter(purchase::Column::DeletedAt.is_null())
         .one(db)
         .await?
         .ok_or(Error::NotFound("purchase"))?;
+    described(db, purchase).await
+}
+
+/// A purchase with its lines, whether or not it is in Trash.
+pub(super) async fn described(
+    db: &impl ConnectionTrait,
+    purchase: purchase::Model,
+) -> Result<Purchase, Error> {
+    let id = purchase.id;
     let membership = membership::Entity::find_by_id(purchase.membership_id)
         .one(db)
         .await?

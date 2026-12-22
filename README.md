@@ -20,6 +20,8 @@ On a purchase's page, anyone can record a Price Adjustment against a purchase li
 
 Anyone in the household can attach documents to a purchase or a return as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake.
 
+Anyone in the household can delete a purchase or a return from its page. It moves to Trash, where nothing on it counts as Kept or returned: deleting a return puts its goods back in Kept. Deleting a purchase that return lines have a confirmed match to makes those lines Unmatched, and Corg warns and asks first. Trash lists what is in it and when each will be permanently removed, which is 30 days after it was deleted. Until then it can be restored with its documents. The confirmed matches come back with it if they are still valid, and Corg says which return lines stay Unmatched because theirs are not. After the 30 days Corg permanently removes the purchase or return and deletes its documents, also when it was not running at that moment: it catches up when it starts. Importing a receipt or an Online Order, or recording an Online Order by hand, whose purchase is in Trash records nothing and offers to restore that purchase. The same goes for the receipt of a return whose return is in Trash.
+
 Under Import, anyone in the household can upload the receipt of a Warehouse Purchase or the details of an Online Order instead of typing it. See [Import a receipt](#import-a-receipt) and [Import an Online Order](#import-an-online-order).
 
 ## Suggested Matches

@@ -7,6 +7,7 @@ pub mod price_adjustments;
 pub mod products;
 pub mod purchases;
 pub mod returns;
+pub mod trash;
 
 use std::{path::Path, sync::Arc};
 
@@ -78,6 +79,16 @@ pub enum Error {
         order_number: String,
         purchase_id: i32,
     },
+    /// Deleting the purchase would make return lines Unmatched, and the
+    /// person has not yet said to go on.
+    #[error("{}", confirmed_matches_warning(*.return_lines))]
+    ConfirmedMatches { return_lines: usize },
+    /// The order number belongs to an Online Order that is in Trash.
+    #[error("Online Order {order_number} is in Trash. Restore it instead of recording it again.")]
+    OrderInTrash {
+        order_number: String,
+        purchase_id: i32,
+    },
     /// Something a person entered cannot be recorded. The message says what to change.
     #[error("{0}")]
     Invalid(String),
@@ -100,6 +111,17 @@ pub enum Error {
     PasswordHash(#[from] password_hash::Error),
     #[error("a password hashing task failed: {0}")]
     Task(#[from] tokio::task::JoinError),
+}
+
+fn confirmed_matches_warning(return_lines: usize) -> String {
+    if return_lines == 1 {
+        "1 return line has a confirmed match to this purchase. Deleting the purchase makes it Unmatched."
+            .to_owned()
+    } else {
+        format!(
+            "{return_lines} return lines have a confirmed match to this purchase. Deleting the purchase makes them Unmatched."
+        )
+    }
 }
 
 /// What a person signs in with.

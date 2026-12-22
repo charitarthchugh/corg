@@ -8,6 +8,9 @@
   {% if let Some(purchase_id) = already_recorded %}
   <p><a href="/purchases/{{ purchase_id }}">Open the purchase with this order number</a></p>
   {% endif %}
+  {% if let Some(purchase_id) = in_trash %}
+  <form method="post" action="/trash/purchases/{{ purchase_id }}/restore"><button>Restore the Online Order</button></form>
+  {% endif %}
   {% if memberships.is_empty() %}
   <p>A purchase is made on a membership. <a href="/memberships">Add a membership</a> first.</p>
   {% else %}
