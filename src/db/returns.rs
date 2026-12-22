@@ -13,6 +13,8 @@ pub struct Model {
     /// Empty once the person who added the return has lost access.
     pub added_by_person_id: Option<i32>,
     pub added_at: DateTimeUtc,
+    /// When the return was deleted. Empty unless it is in Trash.
+    pub deleted_at: Option<DateTimeUtc>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

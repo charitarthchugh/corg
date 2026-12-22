@@ -12,7 +12,7 @@ use axum::{
 
 use super::{SignedIn, WebError, page, purchases::bought};
 use crate::{
-    app::{Corg, Error, documents::MAX_DOCUMENT_BYTES},
+    app::{Corg, Error, documents::MAX_DOCUMENT_BYTES, imports::Outcome},
     db::membership,
     http::{AppState, documents},
     money,
@@ -36,6 +36,8 @@ struct ImportPage {
     /// Whether the error is about a document that Corg cannot read, which
     /// a person can enter by hand instead.
     enter_by_hand: bool,
+    /// The purchase in Trash that the receipt was imported as before.
+    in_trash: Option<i32>,
     memberships: Vec<membership::Model>,
     max_document_megabytes: usize,
 }
@@ -62,9 +64,11 @@ async fn show_import_page(
     signed_in_as: String,
     status: StatusCode,
     error: Option<Error>,
+    in_trash: Option<i32>,
 ) -> Result<Response, WebError> {
     let template = ImportPage {
         signed_in_as,
+        in_trash,
         enter_by_hand: matches!(error, Some(Error::Unreadable(_))),
         error: error.map(|error| error.to_string()),
         memberships: corg.memberships().await?,
@@ -77,7 +81,7 @@ async fn import_page(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
 ) -> Result<Response, WebError> {
-    show_import_page(&corg, session.person.name, StatusCode::OK, None).await
+    show_import_page(&corg, session.person.name, StatusCode::OK, None, None).await
 }
 
 /// Opens the purchase that was imported, or the one the receipt was
@@ -98,12 +102,17 @@ async fn import(
         Err(error) => Err(error),
     };
     match imported {
+        // Its purchase is in Trash: the person decides whether to restore it.
+        Ok(import) if import.outcome == Outcome::InTrash => {
+            let in_trash = Some(import.purchase.id);
+            show_import_page(&corg, session.person.name, StatusCode::OK, None, in_trash).await
+        }
         Ok(import) => {
             Ok(Redirect::to(&format!("/purchases/{}", import.purchase.id)).into_response())
         }
         Err(error @ (Error::Invalid(_) | Error::DocumentTooLarge | Error::Unreadable(_))) => {
             let (status, _) = crate::http::describe(&error);
-            show_import_page(&corg, session.person.name, status, Some(error)).await
+            show_import_page(&corg, session.person.name, status, Some(error), None).await
         }
         Err(error) => Err(error.into()),
     }

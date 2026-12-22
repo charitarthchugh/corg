@@ -8,6 +8,12 @@
   {% if enter_by_hand %}
   <p><a href="/purchases/new">Record the Warehouse Purchase by hand</a></p>
   {% endif %}
+  {% if let Some(purchase_id) = in_trash %}
+  <section class="in-trash">
+    <p>The purchase of this receipt is in Trash. Nothing was imported.</p>
+    <form method="post" action="/trash/purchases/{{ purchase_id }}/restore"><button>Restore the purchase</button></form>
+  </section>
+  {% endif %}
   {% if memberships.is_empty() %}
   <p>A purchase is made on a membership. <a href="/memberships">Add a membership</a> first.</p>
   {% else %}

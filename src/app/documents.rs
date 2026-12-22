@@ -103,11 +103,19 @@ impl EvidenceOf {
     async fn require(self, db: &impl ConnectionTrait) -> Result<(), Error> {
         let (found, what) = match self {
             Self::Purchase(id) => (
-                purchase::Entity::find_by_id(id).one(db).await?.is_some(),
+                purchase::Entity::find_by_id(id)
+                    .filter(purchase::Column::DeletedAt.is_null())
+                    .one(db)
+                    .await?
+                    .is_some(),
                 "purchase",
             ),
             Self::Return(id) => (
-                returns::Entity::find_by_id(id).one(db).await?.is_some(),
+                returns::Entity::find_by_id(id)
+                    .filter(returns::Column::DeletedAt.is_null())
+                    .one(db)
+                    .await?
+                    .is_some(),
                 "return",
             ),
         };
@@ -289,11 +297,22 @@ impl Corg {
         Ok(described(document, None))
     }
 
+    /// A document of a purchase or return that is not in Trash.
     async fn find_document(&self, id: i32) -> Result<document::Model, Error> {
-        document::Entity::find_by_id(id)
+        let document = document::Entity::find_by_id(id)
             .one(&self.db)
             .await?
-            .ok_or(Error::NotFound("document"))
+            .ok_or(Error::NotFound("document"))?;
+        let evidence_of = match (document.purchase_id, document.return_id) {
+            (Some(purchase), _) => EvidenceOf::Purchase(purchase),
+            (None, Some(a_return)) => EvidenceOf::Return(a_return),
+            (None, None) => return Err(Error::NotFound("document")),
+        };
+        match evidence_of.require(&self.db).await {
+            Ok(()) => Ok(document),
+            Err(Error::NotFound(_)) => Err(Error::NotFound("document")),
+            Err(error) => Err(error),
+        }
     }
 }
 

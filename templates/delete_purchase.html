@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Delete the purchase{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Delete the purchase?</h1>
+  {% include "error.html" %}
+  <p>The purchase moves to Trash. If it is restored from there, the matches that are still valid come back.</p>
+  <form method="post" action="/purchases/{{ id }}/delete">
+    <input type="hidden" name="unmatch" value="true">
+    <button>Delete anyway</button>
+  </form>
+  <p><a href="/purchases/{{ id }}">Keep the purchase</a></p>
+</main>
+{% endblock %}

@@ -18,4 +18,6 @@ mod settings;
 mod setup;
 mod sign_in;
 mod support;
+mod trash;
+mod trash_web;
 mod web;

@@ -13,7 +13,7 @@ use super::{
     purchases::{PurchaseOfLine, invalid, product_numbered, require_membership, warehouse_of},
 };
 use crate::db::{
-    membership, person, product,
+    match_before_trash, membership, person, product,
     purchase::{self, Kind},
     purchase_line, return_line, returns,
 };
@@ -177,7 +177,10 @@ impl Corg {
 
     /// Every return in the household, newest first.
     pub async fn returns(&self) -> Result<Vec<ReturnSummary>, Error> {
-        let returns = returns::Entity::find().all(&self.db).await?;
+        let returns = returns::Entity::find()
+            .filter(returns::Column::DeletedAt.is_null())
+            .all(&self.db)
+            .await?;
         let mut returns = summaries(&self.db, returns).await?;
         returns
             .sort_by(|one, other| (&other.returned_on, other.id).cmp(&(&one.returned_on, one.id)));
@@ -219,9 +222,11 @@ impl Corg {
             .await?
             .ok_or(Error::NotFound("purchase line"))?;
         let purchase = purchase::Entity::find_by_id(purchase_line.purchase_id)
+            // Nothing in Trash can be returned.
+            .filter(purchase::Column::DeletedAt.is_null())
             .one(&transaction)
             .await?
-            .ok_or(Error::NotFound("purchase"))?;
+            .ok_or(Error::NotFound("purchase line"))?;
         let product = product::Entity::find_by_id(purchase_line.product_id)
             .one(&transaction)
             .await?
@@ -261,6 +266,12 @@ impl Corg {
         line.matched_by_person_id = Set(Some(confirmed_by.id));
         line.matched_at = Set(Some(self.clock.now()));
         line.update(&transaction).await?;
+        // A person has now decided where the goods came from, so a match
+        // remembered from before Trash is not brought back.
+        match_before_trash::Entity::delete_many()
+            .filter(match_before_trash::Column::ReturnLineId.eq(line_id))
+            .exec(&transaction)
+            .await?;
         let matched = load_return(&transaction, return_id).await?;
         transaction.commit().await?;
         Ok(matched)
@@ -318,6 +329,8 @@ impl Corg {
             .await?;
         let returns = returns::Entity::find()
             .filter(returns::Column::Id.is_in(lines.iter().map(|line| line.return_id)))
+            // The lines of a return in Trash wait for nobody.
+            .filter(returns::Column::DeletedAt.is_null())
             .all(&self.db)
             .await?;
         let returns: HashMap<i32, ReturnSummary> = summaries(&self.db, returns)
@@ -352,8 +365,8 @@ impl Corg {
     }
 }
 
-/// Returns as the lists show them, in no particular order.
-async fn summaries(
+/// Returns as the lists show them, in the order given.
+pub(super) async fn summaries(
     db: &impl ConnectionTrait,
     returns: Vec<returns::Model>,
 ) -> Result<Vec<ReturnSummary>, Error> {
@@ -376,8 +389,11 @@ async fn summaries(
         .collect())
 }
 
-async fn load_return(db: &impl ConnectionTrait, id: i32) -> Result<Return, Error> {
+/// A return with its lines. One that is in Trash is not found, so nothing
+/// that ends by loading the return can change it there.
+pub(super) async fn load_return(db: &impl ConnectionTrait, id: i32) -> Result<Return, Error> {
     let a_return = returns::Entity::find_by_id(id)
+        .filter(returns::Column::DeletedAt.is_null())
         .one(db)
         .await?
         .ok_or(Error::NotFound("return"))?;

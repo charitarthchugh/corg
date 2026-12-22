@@ -61,6 +61,9 @@
   {% endif %}
   {% endif %}
   {% endfor %}
+  <h2>Delete</h2>
+  <p>A deleted return moves to <a href="/trash">Trash</a>, and its goods are Kept again. It can be restored from there for 30 days.</p>
+  <form method="post" action="/returns/{{ id }}/delete"><button>Delete this return</button></form>
   <h2>Documents</h2>
   {% if documents.is_empty() %}
   <p>No document is attached to this return.</p>

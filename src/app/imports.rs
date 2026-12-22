@@ -5,8 +5,8 @@ use super::{
     Corg, Error,
     documents::MAX_DOCUMENT_BYTES,
     purchases::{
-        Purchase, PurchaseLineDetails, PurchaseSummary, check_lines, invalid, load_purchase,
-        new_line, product_for, require_membership,
+        Purchase, PurchaseLineDetails, PurchaseSummary, check_lines, described, invalid,
+        load_purchase, new_line, product_for, require_membership,
     },
 };
 use crate::{
@@ -33,6 +33,9 @@ pub enum Outcome {
     Imported,
     /// The receipt was imported before. Nothing was changed.
     AlreadyImported,
+    /// The receipt was imported before and its purchase is in Trash, where
+    /// it can be restored. Nothing was changed.
+    InTrash,
 }
 
 /// What a person must check before it counts.
@@ -109,6 +112,8 @@ impl Corg {
         }
         let read = tokio::task::spawn_blocking(move || import::read(contents)).await??;
         let receipt = read.receipt;
+        // A receipt whose purchase was permanently removed is new again.
+        self.remove_expired_from_trash().await?;
         if let Some(purchase) = self.imported_before(&receipt.receipt_number).await? {
             return Ok(purchase);
         }
@@ -208,6 +213,7 @@ impl Corg {
     /// from now on.
     pub async fn approve_purchase(&self, id: i32) -> Result<Purchase, Error> {
         let purchase = purchase::Entity::find_by_id(id)
+            .filter(purchase::Column::DeletedAt.is_null())
             .one(&self.db)
             .await?
             .ok_or(Error::NotFound("purchase"))?;
@@ -228,8 +234,11 @@ impl Corg {
             .await?;
         Ok(match purchase {
             Some(purchase) => Some(Import {
-                outcome: Outcome::AlreadyImported,
-                purchase: load_purchase(&self.db, purchase.id).await?,
+                outcome: match purchase.deleted_at {
+                    Some(_) => Outcome::InTrash,
+                    None => Outcome::AlreadyImported,
+                },
+                purchase: described(&self.db, purchase).await?,
             }),
             None => None,
         })

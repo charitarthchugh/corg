@@ -8,11 +8,13 @@ use axum::{
     routing::{get, post},
 };
 
+use serde_json::{Value, json};
+
 use super::{ApiError, SignedIn};
 use crate::{
     app::{
         Corg,
-        imports::{Import, NeedsReview, Outcome},
+        imports::{NeedsReview, Outcome},
         purchases::Purchase,
     },
     http::{AppState, documents},
@@ -31,7 +33,7 @@ async fn import(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
     form: Result<Multipart, MultipartRejection>,
-) -> Result<(StatusCode, Json<Import>), ApiError> {
+) -> Result<(StatusCode, Json<Value>), ApiError> {
     let (upload, fields) = documents::upload_with_fields(form).await?;
     let membership = documents::membership_field(&fields)?;
     let import = corg
@@ -39,9 +41,15 @@ async fn import(
         .await?;
     let status = match import.outcome {
         Outcome::Imported => StatusCode::CREATED,
-        Outcome::AlreadyImported => StatusCode::OK,
+        Outcome::AlreadyImported | Outcome::InTrash => StatusCode::OK,
     };
-    Ok((status, Json(import)))
+    let mut body = json!(import);
+    if import.outcome == Outcome::InTrash {
+        // Where to restore the purchase instead of importing it again.
+        let restore = format!("/api/trash/purchases/{}/restore", import.purchase.id);
+        body["restore"] = json!(restore);
+    }
+    Ok((status, Json(body)))
 }
 
 async fn needs_review(

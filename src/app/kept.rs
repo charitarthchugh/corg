@@ -49,6 +49,8 @@ impl Corg {
     /// It is worked out from the purchases each time, never stored.
     pub async fn kept(&self) -> Result<Vec<KeptProduct>, Error> {
         let purchases: HashMap<i32, purchase::Model> = purchase::Entity::find()
+            // Nothing in Trash counts as Kept.
+            .filter(purchase::Column::DeletedAt.is_null())
             .all(&self.db)
             .await?
             .into_iter()
