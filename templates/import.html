@@ -1,17 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Import a receipt{% endblock %}
+{% block title %}Import a receipt or an order{% endblock %}
 {% block body %}
 {% include "header.html" %}
 <main>
-  <h1>Import a receipt</h1>
+  <h1>Import a receipt or an order</h1>
   {% include "error.html" %}
   {% if enter_by_hand %}
-  <p><a href="/purchases/new">Record the Warehouse Purchase by hand</a></p>
+  <p><a href="/purchases/new">Record the purchase by hand</a></p>
   {% endif %}
   {% if memberships.is_empty() %}
   <p>A purchase is made on a membership. <a href="/memberships">Add a membership</a> first.</p>
   {% else %}
   <p>Corg reads a Warehouse Purchase from its receipt on costco.com. Under Orders and Purchases, choose Warehouse and View Receipt. Then either save the page with the receipt open, or choose Print Receipt and save it as a PDF.</p>
+  <p>Corg reads an Online Order from its details on costco.com. Under Orders and Purchases, choose Online and View Order Details. Then either save that page, or print it and save it as a PDF. Import the order again later to move its progress on: Corg recognises it by its order number and does not record it twice.</p>
   <form method="post" action="/import" enctype="multipart/form-data">
     <label>The saved page or PDF
       <input type="file" name="file" accept="application/pdf,text/html,.pdf,.html,.htm" required>

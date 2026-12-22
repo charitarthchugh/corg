@@ -4,6 +4,7 @@ mod imports_web;
 mod kept;
 mod memberships;
 mod online_orders;
+mod order_imports;
 mod people;
 mod photo_models;
 mod price_adjustments;

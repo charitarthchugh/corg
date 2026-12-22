@@ -2,6 +2,7 @@
 //! Corg supports has a parser, and every parser gives the same result.
 //! Whether that result counts is not decided here.
 
+mod online_order;
 mod pdf_text;
 mod saved_page;
 mod warehouse_receipt;
@@ -35,13 +36,56 @@ pub struct ReceiptLine {
     pub discount_cents: i64,
 }
 
+/// An Online Order as its details page shows it. Amounts are whole cents.
+#[derive(Debug, PartialEq, Eq)]
+pub struct OnlineOrder {
+    pub order_number: String,
+    pub ordered_on: NaiveDate,
+    pub lines: Vec<OrderLine>,
+    pub subtotal_cents: Option<i64>,
+    pub order_discount_cents: i64,
+    pub shipping_cents: i64,
+    pub fees_cents: i64,
+    pub tax_cents: i64,
+    pub total_cents: i64,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct OrderLine {
+    pub item_number: String,
+    pub name: String,
+    pub quantity: i32,
+    /// The price of the whole quantity.
+    pub price_cents: i64,
+    /// Where the line's shipment is, if the document says so in words
+    /// that Corg knows.
+    pub stage: Option<Stage>,
+}
+
+/// A stage of an Online Order's progress.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Ordered,
+    Shipped,
+    Delivered,
+    Cancelled,
+}
+
+/// The purchase a document records.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Document {
+    WarehouseReceipt(WarehouseReceipt),
+    OnlineOrder(OnlineOrder),
+}
+
 /// What was read from an upload, and the file to keep as its document.
 pub struct Read {
-    pub receipt: WarehouseReceipt,
+    pub document: Document,
     pub original: Original,
 }
 
 /// The upload as it is kept.
+#[derive(Clone)]
 pub enum Original {
     Pdf(Vec<u8>),
     /// A saved page, without its scripts and without anything that looks
@@ -59,15 +103,17 @@ pub enum Unreadable {
     #[error("Corg could not read this PDF. It may be damaged, protected, or a scan without text.")]
     Pdf,
     #[error(
-        "Corg did not find a warehouse receipt in this document. On costco.com, open the receipt with View Receipt before you save the page or print it to a PDF."
+        "Corg did not find a warehouse receipt or the details of an online order in this document. On costco.com, open the receipt with View Receipt, or open the order with View Order Details, before you save the page or print it to a PDF."
     )]
     NotAReceipt,
     #[error("This is the receipt of a return. Corg cannot import returns yet.")]
     Return,
     #[error("Corg found a warehouse receipt but could not read its {0}.")]
     Incomplete(&'static str),
+    #[error("Corg found an online order but could not read its {0}.")]
+    IncompleteOrder(&'static str),
     /// The receipt was read, but what it says cannot be a purchase.
-    #[error("Corg read the receipt, but it cannot be right: {0}")]
+    #[error("Corg read the document, but it cannot be right: {0}")]
     Implausible(String),
 }
 
@@ -78,9 +124,12 @@ pub enum Unreadable {
 pub fn read(upload: Vec<u8>) -> Result<Read, Unreadable> {
     if upload.starts_with(b"%PDF-") {
         let text = pdf_text::read(&upload).ok_or(Unreadable::Pdf)?;
-        let receipt = warehouse_receipt::from_pdf_text(&text)?;
+        let document = match online_order::from_pdf_text(&text)? {
+            Some(order) => Document::OnlineOrder(order),
+            None => Document::WarehouseReceipt(warehouse_receipt::from_pdf_text(&text)?),
+        };
         return Ok(Read {
-            receipt,
+            document,
             original: Original::Pdf(upload),
         });
     }
@@ -91,9 +140,12 @@ pub fn read(upload: Vec<u8>) -> Result<Read, Unreadable> {
     if !saved_page::is_page(page) {
         return Err(Unreadable::NotADocument);
     }
-    let receipt = warehouse_receipt::from_page(page)?;
+    let document = match online_order::from_page(page)? {
+        Some(order) => Document::OnlineOrder(order),
+        None => Document::WarehouseReceipt(warehouse_receipt::from_page(page)?),
+    };
     Ok(Read {
-        receipt,
+        document,
         original: Original::SavedPage(saved_page::without_secrets(page).into_bytes()),
     })
 }

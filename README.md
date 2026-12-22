@@ -20,7 +20,7 @@ On a purchase's page, anyone can record a Price Adjustment against a purchase li
 
 Anyone in the household can attach documents to a purchase or a return as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake.
 
-Under Import, anyone in the household can upload the receipt of a Warehouse Purchase instead of typing it. See [Import a receipt](#import-a-receipt).
+Under Import, anyone in the household can upload the receipt of a Warehouse Purchase or the details of an Online Order instead of typing it. See [Import a receipt](#import-a-receipt) and [Import an Online Order](#import-an-online-order).
 
 ## Run it with Docker
 
@@ -43,11 +43,25 @@ If the purchase lines do not add up to the printed subtotal and total, the purch
 
 Corg recognises a receipt by the number under its barcode. Importing the same receipt again, as a page or as a PDF, opens the purchase it already has and changes nothing, so corrections stay.
 
-If Corg cannot read a file, it says why and offers to record the purchase by hand. It reads only warehouse receipts so far: not online orders, returns or photos.
+If Corg cannot read a file, it says why and offers to record the purchase by hand. It reads warehouse receipts and online orders so far: not returns or photos.
 
 A saved page comes from outside, so Corg never runs it or shows it as a page. Before keeping it, Corg removes its scripts, fields and attributes named after a login token or other credential, and anything shaped like a login token. Viewing the document shows the page's source as plain text.
 
 The PDFs Corg was tested on are browser prints of sample pages, not PDFs that Costco produced. If a real one is read wrongly, the purchase will usually Need Review because it does not add up.
+
+## Import an Online Order
+
+On costco.com, open Orders and Purchases, choose Online, and open an order with View Order Details. Then either save that page, or print it and save it as a PDF. Upload that file under Import and choose the membership the order was placed on. A list of orders cannot be imported: open the order first.
+
+Corg reads the order number, the order date, the purchase lines, the discount on the order, shipping, fees, tax and the total, and records an Online Order. Each purchase line gets the progress of the shipment it is printed in: Ordered, Shipped, Delivered or Cancelled. The file is kept as a document of the order.
+
+An order adds up when its lines that are not Cancelled give the printed subtotal, and the subtotal less the discount, with shipping, fees and tax, gives the printed total. An order that does not add up Needs Review, like a receipt. So does an order with a line whose progress the document does not say in words Corg knows: that line is recorded as Ordered.
+
+Corg recognises an order by its order number, also one that was recorded by hand. Importing it again never records a second order. It moves the progress of its lines on as far as the new document says, keeps that document with the order, and says which lines it changed. It changes nothing else: not the lines, the amounts or an approval.
+
+Progress is never moved back. What is Ordered can become Shipped, Delivered or Cancelled, what is Shipped can become Delivered or Cancelled, and what is Delivered or Cancelled stays so. If someone set a line's progress by hand and the document is behind it, the line stays as it is and Corg says so. If the document is further on, the line moves on and Corg says what it was before. Corg also says where the document's lines or total differ from what is recorded, and leaves those as they are.
+
+Only the page of a delivered order follows a real costco.com page. How Costco words a shipment that is Ordered, Shipped or Cancelled, a fee, or a discount is a guess, so check the progress of the first orders you import. A line whose name is long enough to wrap in a PDF may get only the end of its name.
 
 ## Photo-reading models
 

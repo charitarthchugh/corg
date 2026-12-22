@@ -182,3 +182,54 @@ async fn a_saved_page_kept_as_a_document_opens_as_text() {
     let file = owner.get(&link).send().await.unwrap();
     assert_eq!(file.headers()["content-type"], "text/plain; charset=utf-8");
 }
+
+#[tokio::test]
+async fn an_online_order_can_be_imported_and_imported_again_to_update_its_progress() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    owner.add_membership("Gold Star").await;
+    let page = Page::open(&owner, "/import").await;
+    assert!(page.text().contains("Online Order"));
+
+    let name = "online_order_in_progress.html";
+    let order = page.import(&owner, name, sample(name)).await;
+    assert_eq!(order.status, 200);
+    assert!(order.path.starts_with("/purchases/"));
+    assert_eq!(order.texts("h1"), ["Online Order"]);
+    assert!(order.text().contains("1000000003"));
+    let rows = order.texts("tbody tr");
+    assert_eq!(rows.len(), 4);
+    assert!(rows[1].contains("2 Shipped"), "{}", rows[1]);
+    assert!(rows[3].contains("1 Cancelled"), "{}", rows[3]);
+    assert_eq!(order.texts(".documents li a:first-child"), [name]);
+
+    // The same page again changes nothing and opens the order.
+    let again = page.import(&owner, name, sample(name)).await;
+    assert_eq!((again.status, &again.path), (200, &order.path));
+
+    // Some days later the water bottles have been delivered.
+    let later = String::from_utf8(sample(name)).unwrap().replacen(
+        "<li>3 of 3 Delivered</li>",
+        "<li>3 of 3 Delivered November 14 completed</li>",
+        1,
+    );
+    let told = page.import(&owner, "later.html", later.into_bytes()).await;
+    assert_eq!((told.status, told.path.as_str()), (200, "/import"));
+    assert!(told.texts("h1")[0].contains("1000000003"));
+    let changed = told.texts(".changed li");
+    assert_eq!(changed.len(), 1);
+    assert!(changed[0].contains("was 2 Shipped and is now 2 Delivered"));
+    assert!(told.texts(".left-alone li").is_empty());
+    assert_eq!(told.attributes("main a", "href"), [order.path.as_str()]);
+    let order = Page::open(&owner, &order.path).await;
+    assert!(order.texts("tbody tr")[1].contains("2 Delivered"));
+    assert_eq!(order.texts(".documents li").len(), 2);
+
+    // The first page again is behind, and says what it left as it was.
+    let told = page.import(&owner, name, sample(name)).await;
+    assert_eq!((told.status, told.path.as_str()), (200, "/import"));
+    assert!(told.texts(".changed li").is_empty());
+    let left_alone = told.texts(".left-alone li");
+    assert_eq!(left_alone.len(), 1);
+    assert!(left_alone[0].contains("stays 2 Delivered: the document says Shipped"));
+}
