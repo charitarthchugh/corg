@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use super::{
     Corg, Error,
     purchases::{
-        Purchase, PurchaseLineDetails, check_lines, date_of_purchase, invalid, load_purchase,
-        new_line, product_for, require_membership,
+        Purchase, PurchaseLineDetails, check_lines, check_order_discount, date_of_purchase,
+        invalid, load_purchase, new_line, product_for, require_membership,
     },
 };
 use crate::db::{
@@ -22,6 +22,9 @@ pub struct OnlineOrderDetails {
     pub purchased_on: String,
     pub membership_id: i32,
     pub lines: Vec<PurchaseLineDetails>,
+    /// A discount on the order as a whole. Its lines share it.
+    #[serde(default)]
+    pub order_discount_cents: i64,
     pub shipping_cents: i64,
     pub fees_cents: i64,
     pub tax_cents: i64,
@@ -65,6 +68,7 @@ impl Corg {
         }
         let purchased_on = date_of_purchase(&details.purchased_on)?;
         check_lines(&mut details.lines)?;
+        check_order_discount(details.order_discount_cents, &details.lines)?;
         for (amount, cents) in [
             ("shipping", details.shipping_cents),
             ("fees", details.fees_cents),
@@ -83,6 +87,7 @@ impl Corg {
             warehouse: Set(String::new()),
             order_number: Set(Some(order_number.clone())),
             membership_id: Set(details.membership_id),
+            order_discount_cents: Set(details.order_discount_cents),
             shipping_cents: Set(details.shipping_cents),
             fees_cents: Set(details.fees_cents),
             tax_cents: Set(details.tax_cents),

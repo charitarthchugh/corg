@@ -59,7 +59,7 @@
   {% else %}
   <table>
     <thead>
-      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th class="money">Price</th></tr>
+      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th class="money">Price</th><th class="money">Discount</th><th class="money">Price Paid</th></tr>
     </thead>
     <tbody>
       {% for line in lines %}
@@ -69,14 +69,20 @@
         <td>{{ line.category }}</td>
         <td>{{ line.quantity }}</td>
         <td class="money">${{ line.price }}</td>
+        <td class="money">{% if !line.discount.is_empty() %}${{ line.discount }}{% endif %}</td>
+        <td class="money">${{ line.price_paid }}</td>
       </tr>
       {% endfor %}
     </tbody>
     <tfoot>
-      <tr><th colspan="4">Tax</th><td class="money">${{ tax }}</td></tr>
-      <tr><th colspan="4">Total</th><td class="money">${{ total }}</td></tr>
+      {% if !order_discount.is_empty() %}
+      <tr><th colspan="6">Order-wide discount</th><td class="money">${{ order_discount }}</td></tr>
+      {% endif %}
+      <tr><th colspan="6">Tax</th><td class="money">${{ tax }}</td></tr>
+      <tr><th colspan="6">Total</th><td class="money">${{ total }}</td></tr>
     </tfoot>
   </table>
+  <p>Price Paid is what a purchase line cost after its discounts and its share of any order-wide discount, before tax.</p>
   <p><a href="/purchases/{{ id }}/edit">Correct this purchase</a></p>
   {% endif %}
 </main>

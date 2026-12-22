@@ -2,6 +2,7 @@ mod memberships;
 mod online_orders;
 mod people;
 mod photo_models;
+mod price_paid;
 mod products;
 mod purchases;
 mod purchases_web;

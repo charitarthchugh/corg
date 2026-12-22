@@ -23,3 +23,35 @@ pub fn cents(dollars: &str) -> Option<i64> {
     let fraction: i64 = format!("{fraction:0<2}").parse().ok()?;
     whole.checked_mul(100)?.checked_add(fraction)
 }
+
+/// Shares `discount` cents between lines in proportion to `prices`, what
+/// each line cost after its own discounts. The shares always add up to the
+/// discount exactly.
+///
+/// The rule: each line's share is its exact proportion rounded down to a
+/// whole cent. The cents left over go one each to the lines whose shares
+/// lost the largest fraction of a cent to rounding, and when two lines lost
+/// the same fraction, to the one that comes earlier on the purchase.
+///
+/// Lines that cost nothing take no share, so when every price is zero there
+/// is nothing to share a discount between and every share is zero.
+pub fn shares(discount: i64, prices: &[i64]) -> Vec<i64> {
+    let total: i128 = prices.iter().map(|price| i128::from(*price)).sum();
+    if total <= 0 {
+        return vec![0; prices.len()];
+    }
+    // A product of two amounts of cents can be too large for 64 bits.
+    let exact = |price: i64| i128::from(discount) * i128::from(price);
+    let mut shares: Vec<i64> = prices
+        .iter()
+        .map(|price| (exact(*price) / total) as i64)
+        .collect();
+    let left_over = discount - shares.iter().sum::<i64>();
+    let mut by_fraction_lost: Vec<usize> = (0..prices.len()).collect();
+    // The sort is stable, so lines that lost the same fraction stay in order.
+    by_fraction_lost.sort_by_key(|line| std::cmp::Reverse(exact(prices[*line]) % total));
+    for line in by_fraction_lost.into_iter().take(left_over as usize) {
+        shares[line] += 1;
+    }
+    shares
+}

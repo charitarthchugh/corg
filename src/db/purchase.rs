@@ -16,6 +16,8 @@ pub struct Model {
     pub membership_id: i32,
     pub shipping_cents: i64,
     pub fees_cents: i64,
+    /// The discount on the purchase as a whole, shared between its lines.
+    pub order_discount_cents: i64,
     pub tax_cents: i64,
     pub total_cents: i64,
     /// Empty once the person who added the purchase has lost access.
