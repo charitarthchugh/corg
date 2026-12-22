@@ -1,0 +1,69 @@
+use sea_orm_migration::{prelude::*, schema::*};
+
+pub struct Migrator;
+
+#[async_trait::async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(CreateInstallationAndPeople)]
+    }
+}
+
+struct CreateInstallationAndPeople;
+
+impl MigrationName for CreateInstallationAndPeople {
+    fn name(&self) -> &str {
+        "m20261221_000001_create_installation_and_people"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for CreateInstallationAndPeople {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .create_table(
+                Table::create()
+                    .table("installation")
+                    .col(integer("id").primary_key())
+                    .col(timestamp_with_time_zone("set_up_at"))
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table("person")
+                    .col(pk_auto("id"))
+                    .col(string_uniq("name"))
+                    .col(string("password_hash"))
+                    .col(string("role"))
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table("session")
+                    .col(string("token_hash").primary_key())
+                    .col(integer("person_id"))
+                    .col(timestamp_with_time_zone("expires_at"))
+                    .foreign_key(
+                        ForeignKey::create()
+                            .from("session", "person_id")
+                            .to("person", "id")
+                            .on_delete(ForeignKeyAction::Cascade),
+                    )
+                    .to_owned(),
+            )
+            .await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for table in ["session", "person", "installation"] {
+            manager
+                .drop_table(Table::drop().table(table).to_owned())
+                .await?;
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,58 @@
+mod api;
+mod session;
+mod web;
+
+use axum::{
+    Router,
+    extract::FromRef,
+    http::{HeaderValue, StatusCode, header::CACHE_CONTROL},
+    middleware::map_response,
+    response::Response,
+};
+
+use crate::app::{Corg, Error};
+
+#[derive(Clone, FromRef)]
+struct AppState {
+    corg: Corg,
+    secure_cookies: bool,
+}
+
+/// Serves the HTTP API and the web pages. `secure_cookies` marks cookies as HTTPS-only.
+pub fn router(corg: Corg, secure_cookies: bool) -> Router {
+    Router::new()
+        .nest("/api", api::router())
+        .merge(web::router())
+        .layer(map_response(do_not_store))
+        .merge(web::assets())
+        .with_state(AppState {
+            corg,
+            secure_cookies,
+        })
+}
+
+/// Keeps the household's data out of the browser's cache, where it would
+/// outlive signing out.
+async fn do_not_store(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// The status and message that tell a person what went wrong.
+fn describe(error: &Error) -> (StatusCode, String) {
+    let status = match error {
+        Error::AlreadySetUp => StatusCode::CONFLICT,
+        Error::NameMissing | Error::PasswordTooShort => StatusCode::UNPROCESSABLE_ENTITY,
+        Error::WrongCredentials | Error::NotSignedIn => StatusCode::UNAUTHORIZED,
+        Error::Database(_) | Error::PasswordHash(_) | Error::Task(_) => {
+            tracing::error!("{error}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Something went wrong. The server log has the details.".to_owned(),
+            );
+        }
+    };
+    (status, error.to_string())
+}
