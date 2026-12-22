@@ -11,7 +11,7 @@ use axum::{
 };
 
 use super::{
-    SignedIn, WebError, page,
+    Shell, SignedIn, WebError, page,
     purchases::{
         DocumentRow, EMPTY_LINES, Fields, MembershipChoice, bought, document_rows, review_photo,
     },
@@ -45,7 +45,7 @@ pub fn router() -> Router<AppState> {
 #[derive(Template)]
 #[template(path = "returns.html")]
 struct ReturnsPage {
-    signed_in_as: String,
+    shell: Shell,
     returns: Vec<ReturnRow>,
 }
 
@@ -60,7 +60,7 @@ struct ReturnRow {
 #[derive(Template)]
 #[template(path = "unmatched_return_lines.html")]
 struct UnmatchedPage {
-    signed_in_as: String,
+    shell: Shell,
     lines: Vec<UnmatchedRow>,
 }
 
@@ -79,7 +79,7 @@ struct UnmatchedRow {
 #[derive(Template)]
 #[template(path = "return.html")]
 struct ReturnPage {
-    signed_in_as: String,
+    shell: Shell,
     error: Option<String>,
     id: i32,
     returned_on: String,
@@ -132,7 +132,7 @@ struct Choice {
 #[derive(Template)]
 #[template(path = "return_form.html")]
 struct ReturnFormPage {
-    signed_in_as: String,
+    shell: Shell,
     error: Option<String>,
     heading: &'static str,
     button: &'static str,
@@ -270,7 +270,7 @@ enum FormFor {
 
 async fn return_form(
     corg: &Corg,
-    signed_in_as: String,
+    shell: Shell,
     form_for: &FormFor,
     entered: Entered,
     error: Option<String>,
@@ -289,15 +289,15 @@ async fn return_form(
         None => StatusCode::OK,
     };
     let (heading, button, action) = match form_for {
-        FormFor::NewReturn => ("Record a return", "Record return", "/returns".to_owned()),
+        FormFor::NewReturn => ("Record a Return", "Record Return", "/returns".to_owned()),
         FormFor::Correction(id) => (
-            "Correct a return",
-            "Save corrections",
+            "Correct a Return",
+            "Save Corrections",
             format!("/returns/{id}"),
         ),
     };
     let template = ReturnFormPage {
-        signed_in_as,
+        shell,
         error,
         heading,
         button,
@@ -324,7 +324,7 @@ async fn returns_page(
         })
         .collect();
     let template = ReturnsPage {
-        signed_in_as: session.person.name,
+        shell: Shell::of(&session.person),
         returns,
     };
     Ok(page(StatusCode::OK, template))
@@ -356,7 +356,7 @@ async fn unmatched_page(
         })
         .collect();
     let template = UnmatchedPage {
-        signed_in_as: session.person.name,
+        shell: Shell::of(&session.person),
         lines,
     };
     Ok(page(StatusCode::OK, template))
@@ -369,7 +369,7 @@ async fn new_return_page(
     let entered = Entered::default().with_empty_lines();
     return_form(
         &corg,
-        session.person.name,
+        Shell::of(&session.person),
         &FormFor::NewReturn,
         entered,
         None,
@@ -384,7 +384,7 @@ async fn correct_return_page(
 ) -> Result<Response, WebError> {
     let a_return = corg.a_return(id).await?;
     let entered = Entered::from_return(&a_return).with_empty_lines();
-    let name = session.person.name;
+    let name = Shell::of(&session.person);
     return_form(&corg, name, &FormFor::Correction(id), entered, None).await
 }
 
@@ -415,10 +415,10 @@ async fn save_return(
 ) -> Result<Response, WebError> {
     let more_lines = fields.iter().any(|(name, _)| name == "more");
     let entered = Entered::from_fields(fields);
-    let signed_in_as = session.person.name.clone();
+    let shell = Shell::of(&session.person);
     if more_lines {
         let entered = entered.with_empty_lines();
-        return return_form(corg, signed_in_as, &form_for, entered, None).await;
+        return return_form(corg, shell, &form_for, entered, None).await;
     }
     let saved = match (entered.details(), &form_for) {
         (Ok(details), FormFor::NewReturn) => corg.record_return(&session.person, details).await,
@@ -428,7 +428,7 @@ async fn save_return(
     match saved {
         Ok(saved) => Ok(Redirect::to(&format!("/returns/{}", saved.id)).into_response()),
         Err(Error::Invalid(message)) => {
-            return_form(corg, signed_in_as, &form_for, entered, Some(message)).await
+            return_form(corg, shell, &form_for, entered, Some(message)).await
         }
         Err(error) => Err(error.into()),
     }
@@ -439,14 +439,14 @@ async fn return_page(
     SignedIn(session): SignedIn,
     Path(id): Path<i32>,
 ) -> Result<Response, WebError> {
-    show_return(&corg, session.person.name, id, StatusCode::OK, None).await
+    show_return(&corg, Shell::of(&session.person), id, StatusCode::OK, None).await
 }
 
 /// The page of a return, with what was wrong with a match or with a file
 /// sent to attach to it.
 async fn show_return(
     corg: &Corg,
-    signed_in_as: String,
+    shell: Shell,
     id: i32,
     status: StatusCode,
     error: Option<String>,
@@ -499,7 +499,7 @@ async fn show_return(
         })
         .collect();
     let template = ReturnPage {
-        signed_in_as,
+        shell,
         error,
         id: a_return.id,
         returned_on: a_return.returned_on,
@@ -519,7 +519,7 @@ async fn show_return(
 /// Goes back to the return, or shows it with why the change was refused.
 async fn after_change<T>(
     corg: &Corg,
-    signed_in_as: String,
+    shell: Shell,
     id: i32,
     changed: Result<T, Error>,
 ) -> Result<Response, WebError> {
@@ -527,7 +527,7 @@ async fn after_change<T>(
         Ok(_) => Ok(Redirect::to(&format!("/returns/{id}")).into_response()),
         Err(error @ (Error::Invalid(_) | Error::DocumentTooLarge | Error::UnsupportedDocument)) => {
             let (status, message) = crate::http::describe(&error);
-            show_return(corg, signed_in_as, id, status, Some(message)).await
+            show_return(corg, shell, id, status, Some(message)).await
         }
         Err(error) => Err(error.into()),
     }
@@ -542,7 +542,7 @@ async fn confirm_match(
     let matched = corg
         .confirm_match(&session.person, id, line_id, chosen)
         .await;
-    after_change(&corg, session.person.name, id, matched).await
+    after_change(&corg, Shell::of(&session.person), id, matched).await
 }
 
 async fn undo_match(
@@ -551,7 +551,7 @@ async fn undo_match(
     Path((id, line_id)): Path<(i32, i32)>,
 ) -> Result<Response, WebError> {
     let undone = corg.undo_match(id, line_id).await;
-    after_change(&corg, session.person.name, id, undone).await
+    after_change(&corg, Shell::of(&session.person), id, undone).await
 }
 
 async fn attach_document(
@@ -567,5 +567,5 @@ async fn attach_document(
         }
         Err(error) => Err(error),
     };
-    after_change(&corg, session.person.name, id, attached).await
+    after_change(&corg, Shell::of(&session.person), id, attached).await
 }

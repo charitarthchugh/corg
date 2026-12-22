@@ -1,7 +1,7 @@
 use askama::Template;
 use axum::{Router, extract::State, http::StatusCode, response::Response, routing::get};
 
-use super::{SignedIn, WebError, page};
+use super::{Shell, SignedIn, WebError, page};
 use crate::{app::Corg, http::AppState};
 
 pub fn router() -> Router<AppState> {
@@ -11,7 +11,7 @@ pub fn router() -> Router<AppState> {
 #[derive(Template)]
 #[template(path = "kept.html")]
 struct KeptPage {
-    signed_in_as: String,
+    shell: Shell,
     products: Vec<KeptProductPart>,
 }
 
@@ -60,7 +60,7 @@ async fn kept_page(
         })
         .collect();
     let template = KeptPage {
-        signed_in_as: session.person.name,
+        shell: Shell::of(&session.person),
         products,
     };
     Ok(page(StatusCode::OK, template))

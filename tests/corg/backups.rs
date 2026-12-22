@@ -690,7 +690,7 @@ async fn the_pages_lead_the_owner_through_a_backup_and_a_restore() {
         "{settings}"
     );
     assert!(settings.contains("The photo-reading models are not included."));
-    assert!(settings.contains(r#"<a href="/backup" download>"#));
+    assert!(settings.contains(r#"<a class="btn" href="/backup" download>"#));
     let download = owner.get("/backup").send().await.unwrap();
     assert_eq!(download.status(), 200);
     assert_eq!(
@@ -720,7 +720,7 @@ async fn the_pages_lead_the_owner_through_a_backup_and_a_restore() {
         .unwrap();
     assert!(
         page.contains(
-            r#"<form method="post" action="/setup/restore" enctype="multipart/form-data">"#
+            r#"<form class="group" method="post" action="/setup/restore" enctype="multipart/form-data">"#
         )
     );
     let upload = |backup: Vec<u8>| {
@@ -745,7 +745,7 @@ async fn the_pages_lead_the_owner_through_a_backup_and_a_restore() {
         "{restored}"
     );
     assert!(restored.contains("The photo-reading models are not part of a backup."));
-    assert!(restored.contains(r#"<a href="/sign-in">Sign in</a>"#));
+    assert!(restored.contains(r#"<a class="btn suggested pill" href="/sign-in">Sign In</a>"#));
 
     let home = new
         .owner()

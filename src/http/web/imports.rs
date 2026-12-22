@@ -10,7 +10,7 @@ use axum::{
     routing::{get, post},
 };
 
-use super::{SignedIn, WebError, page, purchases::bought};
+use super::{Shell, SignedIn, WebError, page, purchases::bought};
 use crate::{
     app::{
         Corg, Error,
@@ -36,7 +36,7 @@ pub fn router() -> Router<AppState> {
 #[derive(Template)]
 #[template(path = "import.html")]
 struct ImportPage {
-    signed_in_as: String,
+    shell: Shell,
     error: Option<String>,
     /// Whether the error is about a document that Corg cannot read, which
     /// a person can enter by hand instead.
@@ -63,7 +63,7 @@ struct InTrash {
 #[derive(Template)]
 #[template(path = "imported_again.html")]
 struct ImportedAgainPage {
-    signed_in_as: String,
+    shell: Shell,
     id: i32,
     order_number: String,
     changed: Vec<String>,
@@ -73,7 +73,7 @@ struct ImportedAgainPage {
 #[derive(Template)]
 #[template(path = "needs_review.html")]
 struct NeedsReviewPage {
-    signed_in_as: String,
+    shell: Shell,
     purchases: Vec<ReviewRow>,
     returns: Vec<ReturnReviewRow>,
 }
@@ -99,13 +99,13 @@ struct ReviewRow {
 
 async fn show_import_page(
     corg: &Corg,
-    signed_in_as: String,
+    shell: Shell,
     status: StatusCode,
     error: Option<Error>,
     in_trash: Option<InTrash>,
 ) -> Result<Response, WebError> {
     let template = ImportPage {
-        signed_in_as,
+        shell,
         in_trash,
         enter_by_hand: matches!(error, Some(Error::Unreadable(_))),
         error: error.map(|error| error.to_string()),
@@ -120,7 +120,14 @@ async fn import_page(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
 ) -> Result<Response, WebError> {
-    show_import_page(&corg, session.person.name, StatusCode::OK, None, None).await
+    show_import_page(
+        &corg,
+        Shell::of(&session.person),
+        StatusCode::OK,
+        None,
+        None,
+    )
+    .await
 }
 
 /// Opens the purchase or return that was imported, or the one the document
@@ -158,7 +165,14 @@ async fn import(
                     id: a_return.id,
                 },
             });
-            show_import_page(&corg, session.person.name, StatusCode::OK, None, in_trash).await
+            show_import_page(
+                &corg,
+                Shell::of(&session.person),
+                StatusCode::OK,
+                None,
+                in_trash,
+            )
+            .await
         }
         Ok(import) => {
             let purchase = match import.imported {
@@ -171,7 +185,7 @@ async fn import(
                 return Ok(Redirect::to(&format!("/purchases/{}", purchase.id)).into_response());
             }
             let template = ImportedAgainPage {
-                signed_in_as: session.person.name,
+                shell: Shell::of(&session.person),
                 id: purchase.id,
                 order_number: purchase.order_number.unwrap_or_default(),
                 changed: import.changed,
@@ -181,7 +195,7 @@ async fn import(
         }
         Err(error @ (Error::Invalid(_) | Error::DocumentTooLarge | Error::Unreadable(_))) => {
             let (status, _) = crate::http::describe(&error);
-            show_import_page(&corg, session.person.name, status, Some(error), None).await
+            show_import_page(&corg, Shell::of(&session.person), status, Some(error), None).await
         }
         Err(error) => Err(error.into()),
     }
@@ -214,7 +228,7 @@ async fn needs_review_page(
         })
         .collect();
     let template = NeedsReviewPage {
-        signed_in_as: session.person.name,
+        shell: Shell::of(&session.person),
         purchases,
         returns,
     };

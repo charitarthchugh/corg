@@ -1,33 +1,40 @@
-{% extends "base.html" %}
+{% extends "shell.html" %}
 {% block title %}Kept{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>Kept</h1>
-  {% if products.is_empty() %}
-  <p>Nothing is Kept yet.</p>
-  {% else %}
-  <p>The goods the household received and has not returned.</p>
-  {% for product in products %}
-  <section>
+{% block nav_kept %} aria-current="page"{% endblock %}
+{% block heading %}Kept{% endblock %}
+{% block content %}
+{% if products.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5 8 2l6 3v6l-6 3-6-3z"/><path d="M2 5l6 3 6-3M8 8v6"/></svg>
+  <p class="status-title">Nothing is Kept yet.</p>
+  <p class="status-description">Goods are Kept once the household has received them: at once from a warehouse, and when an Online Order is Delivered.</p>
+  <div class="actions centred"><a class="btn pill" href="/purchases">Open Purchases</a></div>
+</div>
+{% else %}
+<p class="dim">The goods the household received and has not returned.</p>
+{% for product in products %}
+<section class="group">
+  <div class="group-header">
     <h2><a href="/products/{{ product.id }}">{{ product.name }}</a>: {{ product.kept_quantity }} Kept</h2>
+  </div>
+  <div class="table-card">
     <table>
       <thead>
-        <tr><th>Date</th><th>Warehouse or order</th><th>Bought</th><th>Kept</th></tr>
+        <tr><th>Date</th><th>Warehouse or order</th><th class="numeric">Bought</th><th class="numeric">Kept</th></tr>
       </thead>
       <tbody>
         {% for line in product.lines %}
         <tr>
           <td><a href="/purchases/{{ line.purchase_id }}">{{ line.purchased_on }}</a></td>
           <td>{{ line.bought }}</td>
-          <td>{{ line.quantity }}</td>
-          <td>{{ line.kept_quantity }}</td>
+          <td class="numeric">{{ line.quantity }}</td>
+          <td class="numeric">{{ line.kept_quantity }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
-  </section>
-  {% endfor %}
-  {% endif %}
-</main>
+  </div>
+</section>
+{% endfor %}
+{% endif %}
 {% endblock %}

@@ -28,7 +28,7 @@ use crate::{
         Corg, Credentials, Error, MAX_HOUSEHOLD_NAME_LENGTH, MIN_PASSWORD_LENGTH, Settings, SignIn,
     },
     db::person::{self, Role},
-    photo_models,
+    money, photo_models,
 };
 
 pub fn router() -> Router<AppState> {
@@ -64,6 +64,13 @@ pub fn assets() -> Router<AppState> {
             )),
         )
         .route(
+            "/static/corg.js",
+            get((
+                [(CONTENT_TYPE, "text/javascript")],
+                include_str!("../../static/corg.js"),
+            )),
+        )
+        .route(
             "/static/htmx.min.js",
             get((
                 [(CONTENT_TYPE, "text/javascript")],
@@ -87,17 +94,82 @@ struct SignInPage {
     name: String,
 }
 
-#[derive(Template)]
-#[template(path = "home.html")]
-struct HomePage {
-    name: String,
+/// What the shell around every signed-in page shows about the person: who
+/// they are, and the destinations that only the Owner has.
+struct Shell {
+    signed_in_as: String,
     owner: bool,
+}
+
+impl Shell {
+    fn of(person: &person::Model) -> Self {
+        Self {
+            signed_in_as: person.name.clone(),
+            owner: person.role == Role::Owner,
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "dashboard.html")]
+struct DashboardPage {
+    shell: Shell,
     household_name: String,
+    /// Nothing is recorded yet, so the page leads to the first steps.
+    fresh: bool,
+    has_membership: bool,
+    can_read_photos: bool,
+    needs_review: u64,
+    needs_review_note: String,
+    unmatched: u64,
+    unmatched_note: &'static str,
+    /// Lines of Online Orders with something Ordered or Shipped.
+    on_the_way: u64,
+    on_the_way_note: String,
+    price_paid_month: String,
+    price_paid_month_note: &'static str,
+    price_paid_year: String,
+    price_paid_year_note: &'static str,
+    refunds_month: String,
+    refunds_year: String,
+    adjustments_month: String,
+    adjustments_year: String,
+    kept_products: u64,
+    kept_quantity: i64,
+    recent_purchases: Vec<RecentPurchase>,
+    recent_returns: Vec<RecentReturn>,
+}
+
+struct RecentPurchase {
+    id: i32,
+    purchased_on: String,
+    /// The warehouse, or the order number of an Online Order.
+    bought: String,
+    membership: String,
+    total: String,
+    needs_review: bool,
+}
+
+struct RecentReturn {
+    id: i32,
+    returned_on: String,
+    membership: String,
+    refund_total: String,
+    needs_review: bool,
+}
+
+/// A count with its noun, such as `1 purchase` or `2 purchases`.
+fn counted(count: u64, one: &str, several: &str) -> String {
+    match count {
+        1 => format!("1 {one}"),
+        count => format!("{count} {several}"),
+    }
 }
 
 #[derive(Template)]
 #[template(path = "people.html")]
 struct PeoplePage {
+    shell: Shell,
     people: Vec<PersonRow>,
     error: Option<String>,
     name: String,
@@ -113,6 +185,7 @@ struct PersonRow {
 #[derive(Template)]
 #[template(path = "settings.html")]
 struct SettingsPage {
+    shell: Shell,
     error: Option<String>,
     household_name: String,
     max_household_name_length: usize,
@@ -244,10 +317,68 @@ fn enter(sign_in: SignIn, secure_cookies: bool, path: &str) -> Response {
 }
 
 async fn home(State(corg): State<Corg>, SignedIn(session): SignedIn) -> Result<Response, WebError> {
-    let template = HomePage {
-        owner: session.person.role == Role::Owner,
-        name: session.person.name,
-        household_name: corg.household_name().await?,
+    let dashboard = corg.dashboard().await?;
+    let waiting = &dashboard.needs_review;
+    let on_the_way = &dashboard.online_order_lines;
+    let usd = |cents: i64| money::shown(money::dollars(cents));
+    let template = DashboardPage {
+        shell: Shell::of(&session.person),
+        fresh: dashboard.purchases == 0 && dashboard.returns == 0,
+        has_membership: dashboard.memberships > 0,
+        can_read_photos: dashboard.can_read_photos,
+        needs_review: waiting.purchases + waiting.returns,
+        needs_review_note: match (waiting.purchases, waiting.returns) {
+            (0, 0) => "Nothing to check".to_owned(),
+            (purchases, returns) => format!(
+                "{} and {}",
+                counted(purchases, "purchase", "purchases"),
+                counted(returns, "return", "returns")
+            ),
+        },
+        unmatched: dashboard.unmatched_return_lines,
+        unmatched_note: match dashboard.unmatched_return_lines {
+            0 => "Every return line is matched",
+            _ => "Waiting for a person to confirm",
+        },
+        on_the_way: on_the_way.ordered + on_the_way.shipped,
+        on_the_way_note: format!(
+            "{} Ordered, {} Shipped",
+            on_the_way.ordered, on_the_way.shipped
+        ),
+        price_paid_month: usd(dashboard.price_paid.this_month_cents),
+        price_paid_month_note: "By the date of the purchase",
+        price_paid_year: usd(dashboard.price_paid.this_year_cents),
+        price_paid_year_note: "Since 1 January",
+        refunds_month: usd(dashboard.refunds.this_month_cents),
+        refunds_year: usd(dashboard.refunds.this_year_cents),
+        adjustments_month: usd(dashboard.price_adjustments.this_month_cents),
+        adjustments_year: usd(dashboard.price_adjustments.this_year_cents),
+        kept_products: dashboard.kept.products,
+        kept_quantity: dashboard.kept.quantity,
+        recent_purchases: dashboard
+            .recent_purchases
+            .into_iter()
+            .map(|purchase| RecentPurchase {
+                id: purchase.id,
+                purchased_on: purchase.purchased_on,
+                bought: purchases::bought(purchase.warehouse, purchase.order_number),
+                membership: purchase.membership.name,
+                total: usd(purchase.total_cents),
+                needs_review: purchase.needs_review,
+            })
+            .collect(),
+        recent_returns: dashboard
+            .recent_returns
+            .into_iter()
+            .map(|a_return| RecentReturn {
+                id: a_return.id,
+                returned_on: a_return.returned_on,
+                membership: a_return.membership.name,
+                refund_total: usd(a_return.refund_total_cents),
+                needs_review: a_return.needs_review,
+            })
+            .collect(),
+        household_name: dashboard.household_name,
     };
     Ok(page(StatusCode::OK, template))
 }
@@ -337,6 +468,7 @@ async fn people(
         owner: person.role == Role::Owner,
     });
     let template = PeoplePage {
+        shell: Shell::of(owner),
         people: people.collect(),
         error,
         name,
@@ -383,6 +515,7 @@ async fn settings_page(
 ) -> Result<Response, WebError> {
     let settings = corg.settings(&session.person).await?;
     let template = SettingsPage {
+        shell: Shell::of(&session.person),
         error: None,
         household_name: settings.household_name,
         max_household_name_length: MAX_HOUSEHOLD_NAME_LENGTH,
@@ -402,6 +535,7 @@ async fn change_settings(
         Err(error @ Error::HouseholdNameTooLong) => {
             let (status, message) = super::describe(&error);
             let template = SettingsPage {
+                shell: Shell::of(&session.person),
                 error: Some(message),
                 household_name,
                 max_household_name_length: MAX_HOUSEHOLD_NAME_LENGTH,

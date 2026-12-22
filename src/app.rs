@@ -1,4 +1,5 @@
 pub mod backups;
+pub mod dashboard;
 pub mod documents;
 pub mod extension;
 pub mod imports;

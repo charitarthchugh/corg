@@ -1,5 +1,6 @@
 mod backups;
 mod categories;
+mod dashboard;
 mod documents;
 mod extension;
 mod imports;
@@ -44,6 +45,7 @@ pub fn router() -> Router<AppState> {
         .route("/photo-models/download", post(download_photo_models))
         .merge(backups::router())
         .merge(categories::router())
+        .merge(dashboard::router())
         .merge(documents::router())
         .merge(extension::router())
         .merge(imports::router())

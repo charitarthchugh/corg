@@ -45,10 +45,10 @@ async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {
     );
     let list = Page::open(&owner, "/returns").await;
     assert_eq!(
-        list.texts("main p").last().unwrap(),
-        "No return is recorded yet."
+        list.texts("main .status-title"),
+        ["No return is recorded yet."]
     );
-    let links = list.attributes("main a", "href");
+    let links = list.attributes("header a, main a", "href");
     assert_eq!(links, ["/returns/new", "/returns/unmatched"]);
     let form = Page::open(&owner, "/returns/new").await;
     let membership = form.attributes("select[name=membership_id] option", "value")[0].clone();
@@ -152,7 +152,7 @@ async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {
     assert_eq!(
         matched.texts("tbody tr"),
         [
-            "1234567 Olive Oil 2 L 2 $33.98 2026-01-22 Seattle Undo match",
+            "1234567 Olive Oil 2 L 2 $33.98 2026-01-22 Seattle Undo Match",
             "7654321 Paper Towels 1 $19.99 Unmatched",
         ]
     );
@@ -272,7 +272,7 @@ async fn a_return_can_be_corrected_in_the_pages() {
     assert!(page.attributes("main a", "href").contains(&edit));
     let form = Page::open(&owner, &edit).await;
     assert_eq!(form.status, 200);
-    assert_eq!(form.texts("h1"), ["Correct a return"]);
+    assert_eq!(form.texts("h1"), ["Correct a Return"]);
     assert_eq!(
         form.attributes("input[name=returned_on]", "value"),
         ["2026-02-01"]
@@ -314,7 +314,7 @@ async fn a_return_can_be_corrected_in_the_pages() {
         refused.texts(".error"),
         ["Enter the refund total in dollars and cents, like 56.02."]
     );
-    assert_eq!(refused.texts("h1"), ["Correct a return"]);
+    assert_eq!(refused.texts("h1"), ["Correct a Return"]);
     assert_eq!(refused.attributes("input[name=quantity]", "value")[0], "2");
 
     let corrected = refused.submit(&owner, &path, &fields).await;

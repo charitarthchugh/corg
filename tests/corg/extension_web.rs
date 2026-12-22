@@ -19,7 +19,7 @@ async fn a_person_connects_the_extension_and_revokes_its_access() {
 
     let purchases = Page::open(&sam, "/purchases").await;
     assert_eq!(
-        purchases.attributes("header nav a[href='/extension']", "href"),
+        purchases.attributes("nav a[href='/extension']", "href"),
         ["/extension"]
     );
     let page = Page::open(&sam, "/extension").await;

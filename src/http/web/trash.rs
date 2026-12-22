@@ -9,7 +9,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
-use super::{SignedIn, WebError, page, purchases::bought};
+use super::{Shell, SignedIn, WebError, page, purchases::bought};
 use crate::{
     app::{
         Corg, Error,
@@ -31,7 +31,7 @@ pub fn router() -> Router<AppState> {
 #[derive(Template)]
 #[template(path = "trash.html")]
 struct TrashPage {
-    signed_in_as: String,
+    shell: Shell,
     days_in_trash: i64,
     purchases: Vec<PurchaseRow>,
     returns: Vec<ReturnRow>,
@@ -59,7 +59,7 @@ struct ReturnRow {
 #[derive(Template)]
 #[template(path = "delete_purchase.html")]
 struct DeletePurchasePage {
-    signed_in_as: String,
+    shell: Shell,
     id: i32,
     error: Option<String>,
 }
@@ -68,7 +68,7 @@ struct DeletePurchasePage {
 #[derive(Template)]
 #[template(path = "restored.html")]
 struct RestoredPage {
-    signed_in_as: String,
+    shell: Shell,
     /// The page of what was restored.
     path: String,
     not_restored: Vec<NotRestoredRow>,
@@ -113,7 +113,7 @@ async fn trash_page(
         })
         .collect();
     let template = TrashPage {
-        signed_in_as: session.person.name,
+        shell: Shell::of(&session.person),
         days_in_trash: TIME_IN_TRASH.num_days(),
         purchases,
         returns,
@@ -139,7 +139,7 @@ async fn delete_purchase(
         Err(error @ Error::ConfirmedMatches { .. }) => {
             let (status, message) = crate::http::describe(&error);
             let template = DeletePurchasePage {
-                signed_in_as: session.person.name,
+                shell: Shell::of(&session.person),
                 id,
                 error: Some(message),
             };
@@ -159,7 +159,7 @@ async fn delete_return(
 }
 
 /// Opens what was restored, unless there are matches to tell about first.
-fn restored(signed_in_as: String, path: String, not_restored: Vec<MatchNotRestored>) -> Response {
+fn restored(shell: Shell, path: String, not_restored: Vec<MatchNotRestored>) -> Response {
     if not_restored.is_empty() {
         return Redirect::to(&path).into_response();
     }
@@ -173,7 +173,7 @@ fn restored(signed_in_as: String, path: String, not_restored: Vec<MatchNotRestor
         })
         .collect();
     let template = RestoredPage {
-        signed_in_as,
+        shell,
         path,
         not_restored,
     };
@@ -188,7 +188,7 @@ async fn restore_purchase(
     let back = corg.restore_purchase(id).await?;
     let path = format!("/purchases/{id}");
     Ok(restored(
-        session.person.name,
+        Shell::of(&session.person),
         path,
         back.matches_not_restored,
     ))
@@ -202,7 +202,7 @@ async fn restore_return(
     let back = corg.restore_return(id).await?;
     let path = format!("/returns/{id}");
     Ok(restored(
-        session.person.name,
+        Shell::of(&session.person),
         path,
         back.matches_not_restored,
     ))

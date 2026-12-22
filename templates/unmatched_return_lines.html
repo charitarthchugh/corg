@@ -1,16 +1,22 @@
-{% extends "base.html" %}
-{% block title %}Unmatched return lines{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>Unmatched return lines</h1>
-  <p>A return line is Unmatched until a person confirms which purchase line its goods came from. Until then it changes nothing about what is Kept, whether or not Corg has a Suggested Match for it. Open the return to confirm the suggestion or choose another purchase line.</p>
-  {% if lines.is_empty() %}
-  <p>No return line is Unmatched.</p>
-  {% else %}
+{% extends "shell.html" %}
+{% block title %}Unmatched Return Lines{% endblock %}
+{% block nav_unmatched %} aria-current="page"{% endblock %}
+{% block heading %}Unmatched{% endblock %}
+{% block width %} wide{% endblock %}
+{% block content %}
+<p class="dim">A return line is Unmatched until a person confirms which purchase line its goods came from. Until then it changes nothing about what is Kept, whether or not Corg has a Suggested Match for it. Open the return to confirm the suggestion or choose another purchase line.</p>
+{% if lines.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>
+  <p class="status-title">No return line is Unmatched.</p>
+  
+  
+</div>
+{% else %}
+<div class="table-card">
   <table>
     <thead>
-      <tr><th>Returned</th><th>Membership</th><th>Item number</th><th>Product</th><th>Quantity</th><th class="money">Refund</th><th>Suggested Match</th></tr>
+      <tr><th>Returned</th><th>Membership</th><th>Item number</th><th>Product</th><th class="numeric">Quantity</th><th class="money">Refund</th><th>Suggested Match</th></tr>
     </thead>
     <tbody>
       {% for line in lines %}
@@ -18,14 +24,14 @@
         <td><a href="/returns/{{ line.return_id }}">{{ line.returned_on }}</a></td>
         <td>{{ line.membership }}</td>
         <td>{{ line.item_number }}</td>
-        <td>{{ line.product_name }}</td>
-        <td>{{ line.quantity }}</td>
-        <td class="money">${{ line.refund }}</td>
+        <td class="wrap">{{ line.product_name }}</td>
+        <td class="numeric">{{ line.quantity }}</td>
+        <td class="money">{{ crate::money::shown(line.refund) }}</td>
         <td>{% if let Some(suggested) = line.suggested %}{{ suggested }}{% else %}None{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  {% endif %}
-</main>
+</div>
+{% endif %}
 {% endblock %}

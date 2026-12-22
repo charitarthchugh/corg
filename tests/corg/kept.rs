@@ -314,7 +314,7 @@ async fn the_kept_page_lists_products_with_the_purchase_lines_behind_them() {
     let owner = installation.owner().await;
     let (_, home_links) = shown(&owner, "/", "main").await;
     assert!(home_links.contains(&"/kept".to_owned()), "{home_links:?}");
-    let (nothing, _) = shown(&owner, "/kept", "main p").await;
+    let (nothing, _) = shown(&owner, "/kept", "main .status-title").await;
     assert_eq!(nothing, ["Nothing is Kept yet."]);
 
     let membership = owner.add_membership("Gold Star").await;

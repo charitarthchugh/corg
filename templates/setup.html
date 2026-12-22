@@ -1,19 +1,19 @@
-{% extends "base.html" %}
-{% block title %}Set up{% endblock %}
-{% block body %}
-<main>
-  <h1>Set up Corg</h1>
-  <p>Create your sign-in. You will be the Owner of this installation.</p>
-  {% include "error.html" %}
-  <form method="post" action="/setup">
+{% extends "lone.html" %}
+{% block title %}Set Up{% endblock %}
+{% block heading %}Set Up Corg{% endblock %}
+{% block lead %}<p>Create your sign-in. You will be the Owner of this installation.</p>{% endblock %}
+{% block content %}
+{% include "error.html" %}
+<form class="group" method="post" action="/setup">
+  <div class="rows stacked">
     <label>Name
       <input name="name" value="{{ name }}" autocomplete="username" autocapitalize="none" required autofocus>
     </label>
     <label>Password (at least {{ min_password_length }} characters)
       <input name="password" type="password" autocomplete="new-password" minlength="{{ min_password_length }}" required>
     </label>
-    <button>Create sign-in</button>
-  </form>
-  <p>Moving or recovering an installation? <a href="/setup/restore">Restore a backup</a> instead.</p>
-</main>
+  </div>
+  <button class="suggested pill">Create Sign-In</button>
+</form>
+<p class="lone-footer">Moving or recovering an installation? <a href="/setup/restore">Restore a backup</a> instead.</p>
 {% endblock %}

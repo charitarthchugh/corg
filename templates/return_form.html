@@ -1,14 +1,21 @@
-{% extends "base.html" %}
+{% extends "shell.html" %}
 {% block title %}{{ heading }}{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>{{ heading }}</h1>
-  {% include "error.html" %}
-  {% if memberships.is_empty() %}
-  <p>A return is made on a membership. <a href="/memberships">Add a membership</a> first.</p>
-  {% else %}
-  <form class="purchase" method="post" action="{{ action }}">
+{% block nav_returns %} aria-current="page"{% endblock %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block action %}{% if !memberships.is_empty() %}<button class="suggested" form="record">{{ button }}</button>{% endif %}{% endblock %}
+{% block width %} wide{% endblock %}
+{% block content %}
+{% include "error.html" %}
+{% if memberships.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M1.5 6.5h13M4 10h3"/></svg>
+  <p class="status-title">Add a membership first.</p>
+  <p class="status-description">A return is made on a membership.</p>
+  <div class="actions centred"><a class="btn suggested pill" href="/memberships">Add a Membership</a></div>
+</div>
+{% else %}
+<form id="record" class="purchase form" method="post" action="{{ action }}">
+  <div class="rows">
     <label>Date
       <input name="returned_on" type="date" value="{{ entered.returned_on }}" required>
     </label>
@@ -19,32 +26,44 @@
         {% endfor %}
       </select>
     </label>
-    <table>
-      <caption>Return lines. The refund is for the whole quantity. Leave a line empty to leave it out.</caption>
-      <thead>
-        <tr><th>Item number</th><th>Product name</th><th>Quantity</th><th>Refund</th></tr>
-      </thead>
-      <tbody>
-        {% for line in entered.lines %}
-        <tr>
-          <td>
-            <input name="item_number" value="{{ line.item_number }}" inputmode="numeric" aria-label="Item number">
-            <input name="line_id" type="hidden" value="{{ line.id }}">
-          </td>
-          <td><input name="product_name" value="{{ line.product_name }}" aria-label="Product name"></td>
-          <td><input name="quantity" value="{{ line.quantity }}" inputmode="numeric" size="4" placeholder="1" aria-label="Quantity"></td>
-          <td><input name="refund" value="{{ line.refund }}" inputmode="decimal" size="8" aria-label="Refund"></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    <p>A product name is needed only the first time its item number is recorded. Goods bought on different purchases go on separate lines.</p>
-    <button name="more" value="lines" formnovalidate>More lines</button>
+  </div>
+  <section class="group">
+    <div class="group-header">
+      <div>
+        <h2>Return Lines</h2>
+        <p>The refund is for the whole quantity. Leave a line empty to leave it out.</p>
+      </div>
+    </div>
+    <div class="table-card">
+      <table class="entries">
+        <thead>
+          <tr><th>Item number</th><th>Product name</th><th>Quantity</th><th>Refund</th></tr>
+        </thead>
+        <tbody>
+          {% for line in entered.lines %}
+          <tr>
+            <td>
+              <input name="item_number" value="{{ line.item_number }}" inputmode="numeric" aria-label="Item number">
+              <input name="line_id" type="hidden" value="{{ line.id }}">
+            </td>
+            <td><input name="product_name" value="{{ line.product_name }}" aria-label="Product name"></td>
+            <td><input name="quantity" value="{{ line.quantity }}" inputmode="numeric" size="4" placeholder="1" aria-label="Quantity"></td>
+            <td><input name="refund" value="{{ line.refund }}" inputmode="decimal" size="8" aria-label="Refund"></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="group-header">
+      <p>A product name is needed only the first time its item number is recorded. Goods bought on different purchases go on separate lines.</p>
+      <button name="more" value="lines" formnovalidate>More Lines</button>
+    </div>
+  </section>
+  <div class="rows">
     <label>Refund total
       <input name="refund_total" value="{{ entered.refund_total }}" inputmode="decimal" required>
     </label>
-    <button>{{ button }}</button>
-  </form>
-  {% endif %}
-</main>
+  </div>
+</form>
+{% endif %}
 {% endblock %}

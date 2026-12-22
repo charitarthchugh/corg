@@ -1,11 +1,19 @@
-{% extends "base.html" %}
+{% extends "shell.html" %}
 {% block title %}Memberships{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>Memberships</h1>
-  <p>The Costco memberships the household buys on. They are separate from the people who sign in to Corg.</p>
-  {% include "error.html" %}
+{% block nav_memberships %} aria-current="page"{% endblock %}
+{% block heading %}Memberships{% endblock %}
+{% block content %}
+<p class="dim">The Costco memberships the household buys on. They are separate from the people who sign in to Corg.</p>
+{% include "error.html" %}
+{% if memberships.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M1.5 6.5h13M4 10h3"/></svg>
+  <p class="status-title">No membership is added yet.</p>
+  <p class="status-description">Add the first one below.</p>
+  
+</div>
+{% else %}
+<div class="rows">
   {% for membership in memberships %}
   <form method="post" action="/memberships/{{ membership.id }}">
     <label>Name
@@ -14,12 +22,17 @@
     <button>Rename</button>
   </form>
   {% endfor %}
-  <h2>Add a membership</h2>
-  <form method="post" action="/memberships">
-    <label>Name
-      <input name="name" value="" required>
-    </label>
-    <button>Add membership</button>
-  </form>
-</main>
+</div>
+{% endif %}
+<section class="group">
+  <div class="group-header"><h2>Add a Membership</h2></div>
+  <div class="rows">
+    <form method="post" action="/memberships">
+      <label>Name
+        <input name="name" value="" required>
+      </label>
+      <button class="suggested">Add Membership</button>
+    </form>
+  </div>
+</section>
 {% endblock %}

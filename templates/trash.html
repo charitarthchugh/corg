@@ -1,17 +1,23 @@
-{% extends "base.html" %}
+{% extends "shell.html" %}
 {% block title %}Trash{% endblock %}
-{% block body %}
-{% include "header.html" %}
-<main>
-  <h1>Trash</h1>
-  {% if purchases.is_empty() && returns.is_empty() %}
-  <p>Trash is empty.</p>
-  {% else %}
-  <p>Deleted purchases and returns stay here for {{ days_in_trash }} days. Nothing here counts as Kept or returned. After that they are permanently removed with their documents.</p>
-  {% endif %}
-  {% if !purchases.is_empty() %}
-  <section id="purchases">
-    <h2>Purchases</h2>
+{% block nav_trash %} aria-current="page"{% endblock %}
+{% block heading %}Trash{% endblock %}
+{% block width %} wide{% endblock %}
+{% block content %}
+{% if purchases.is_empty() && returns.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/></svg>
+  <p class="status-title">Trash is empty.</p>
+  <div class="status-description">Deleted purchases and returns stay here for {{ days_in_trash }} days before they are permanently removed.</div>
+  
+</div>
+{% else %}
+<p class="dim">Deleted purchases and returns stay here for {{ days_in_trash }} days. Nothing here counts as Kept or returned. After that they are permanently removed with their documents.</p>
+{% endif %}
+{% if !purchases.is_empty() %}
+<section id="purchases" class="group">
+  <div class="group-header"><h2>Purchases</h2></div>
+  <div class="table-card">
     <table>
       <thead>
         <tr><th>Date</th><th>Warehouse or order</th><th class="money">Total</th><th>Permanently removed</th><th></th></tr>
@@ -21,18 +27,20 @@
         <tr>
           <td>{{ purchase.purchased_on }}</td>
           <td>{{ purchase.bought }}</td>
-          <td class="money">${{ purchase.total }}</td>
+          <td class="money">{{ crate::money::shown(purchase.total) }}</td>
           <td>{{ purchase.permanently_removed_at }}</td>
-          <td><form method="post" action="/trash/purchases/{{ purchase.id }}/restore"><button>Restore</button></form></td>
+          <td class="numeric"><form method="post" action="/trash/purchases/{{ purchase.id }}/restore"><button>Restore</button></form></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
-  </section>
-  {% endif %}
-  {% if !returns.is_empty() %}
-  <section id="returns">
-    <h2>Returns</h2>
+  </div>
+</section>
+{% endif %}
+{% if !returns.is_empty() %}
+<section id="returns" class="group">
+  <div class="group-header"><h2>Returns</h2></div>
+  <div class="table-card">
     <table>
       <thead>
         <tr><th>Date</th><th>Membership</th><th class="money">Refund total</th><th>Permanently removed</th><th></th></tr>
@@ -42,14 +50,14 @@
         <tr>
           <td>{{ a_return.returned_on }}</td>
           <td>{{ a_return.membership }}</td>
-          <td class="money">${{ a_return.refund_total }}</td>
+          <td class="money">{{ crate::money::shown(a_return.refund_total) }}</td>
           <td>{{ a_return.permanently_removed_at }}</td>
-          <td><form method="post" action="/trash/returns/{{ a_return.id }}/restore"><button>Restore</button></form></td>
+          <td class="numeric"><form method="post" action="/trash/returns/{{ a_return.id }}/restore"><button>Restore</button></form></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
-  </section>
-  {% endif %}
-</main>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

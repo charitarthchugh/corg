@@ -1,9 +1,7 @@
-{% extends "base.html" %}
-{% block title %}Not possible{% endblock %}
-{% block body %}
-<main>
-  <h1>That did not work</h1>
-  <p class="error" role="alert">{{ message }}</p>
-  <p><a href="/">Go to Corg</a></p>
-</main>
+{% extends "lone.html" %}
+{% block title %}Not Possible{% endblock %}
+{% block heading %}That Did Not Work{% endblock %}
+{% block content %}
+<p class="error" role="alert">{{ message }}</p>
+<div class="actions centred"><a class="btn pill" href="/">Go to Corg</a></div>
 {% endblock %}
