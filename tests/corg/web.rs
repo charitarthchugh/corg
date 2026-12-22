@@ -1,9 +1,12 @@
 //! A smoke test of the pages. The rules behind them are tested through the API.
 
+use std::time::Duration;
+
 use reqwest::Response;
 use scraper::{Html, Selector};
+use tokio::time::{sleep, timeout};
 
-use crate::support::{Installation, NAME, PASSWORD, Visitor};
+use crate::support::{DETECTION, Installation, NAME, PASSWORD, Visitor};
 
 #[tokio::test]
 async fn a_new_installation_can_be_set_up_and_signed_in_to() {
@@ -16,8 +19,16 @@ async fn a_new_installation_can_be_set_up_and_signed_in_to() {
     let page = page
         .submit(&owner, &[("name", NAME), ("password", PASSWORD)])
         .await;
+    assert_eq!(
+        (page.status, page.path.as_str()),
+        (200, "/setup/photo-reading")
+    );
+    assert!(page.text().contains("The download is 4.0 kB."));
+
+    let page = page.follow(&owner, "Skip for now").await;
     assert_eq!((page.status, page.path.as_str()), (200, "/"));
     assert!(page.text().contains("Signed in as Robin"));
+    assert!(installation.model_source.requests().is_empty());
 
     let page = page.submit(&owner, &[]).await;
     assert_eq!(page.path, "/sign-in");
@@ -100,6 +111,88 @@ async fn the_owner_can_manage_people_and_settings() {
     assert!(Page::open(&owner, "/").await.text().contains("The Lees"));
 }
 
+#[tokio::test]
+async fn the_owner_can_download_the_photo_reading_models_during_setup() {
+    let installation = Installation::new().await;
+    let owner = installation.visitor();
+    let page = Page::open(&owner, "/setup").await;
+    let page = page
+        .submit(&owner, &[("name", NAME), ("password", PASSWORD)])
+        .await;
+    installation.model_source.hold();
+
+    let page = page
+        .submit_to(&owner, "/photo-models/download", &[("from", "setup")])
+        .await;
+
+    assert_eq!(
+        (page.status, page.path.as_str()),
+        (200, "/setup/photo-reading")
+    );
+    assert!(page.text().contains("Downloading the photo-reading models"));
+    assert!(page.text().contains("of 4.0 kB"));
+
+    installation.model_source.release();
+    let progress = page.refreshed_part(&owner, "The photo-reading models are installed.");
+    let progress = progress.await;
+    let home = progress.follow(&owner, "Finish setup").await;
+    assert_eq!(home.path, "/");
+    let settings = home.follow(&owner, "Settings").await;
+    let installed = "The photo-reading models are installed.";
+    assert!(settings.text().contains(installed));
+}
+
+#[tokio::test]
+async fn the_owner_can_download_the_photo_reading_models_from_settings_and_retry() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let settings = Page::open(&owner, "/settings").await;
+    let not_installed = "The photo-reading models are not installed.";
+    assert!(settings.text().contains(not_installed));
+    assert!(settings.text().contains("The download is 4.0 kB."));
+    installation.model_source.be_unreachable(DETECTION);
+
+    let settings = settings
+        .submit_to(&owner, "/photo-models/download", &[("from", "settings")])
+        .await;
+
+    assert_eq!(
+        (settings.status, settings.path.as_str()),
+        (200, "/settings")
+    );
+    let failed = "The download failed: detection.onnx could not be downloaded";
+    let settings = Page::open_until(&owner, "/settings", failed).await;
+
+    installation.model_source.serve_right(DETECTION);
+    let settings = settings
+        .submit_to(&owner, "/photo-models/download", &[("from", "settings")])
+        .await;
+
+    assert_eq!(settings.path, "/settings");
+    Page::open_until(
+        &owner,
+        "/settings",
+        "The photo-reading models are installed.",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_member_cannot_reach_the_photo_reading_models() {
+    let installation = Installation::with_owner().await;
+    let member = installation.member("Sam").await;
+
+    let step = Page::open(&member, "/setup/photo-reading").await;
+    let part = Page::open(&member, "/photo-models").await;
+    let started = member.post("/photo-models/download");
+    let started = started.form(&[("from", "settings")]).send().await.unwrap();
+
+    assert_eq!(step.status, 403);
+    assert_eq!(part.status, 403);
+    assert_eq!(started.status(), 403);
+    assert!(installation.model_source.requests().is_empty());
+}
+
 /// What a person sees in their browser.
 struct Page {
     status: u16,
@@ -110,6 +203,30 @@ struct Page {
 impl Page {
     async fn open(visitor: &Visitor, path: &str) -> Self {
         Self::read(visitor.get(path).send().await.unwrap()).await
+    }
+
+    /// Opens `path` again and again until it says `text`.
+    async fn open_until(visitor: &Visitor, path: &str, text: &str) -> Self {
+        let said = async {
+            loop {
+                let page = Self::open(visitor, path).await;
+                if page.text().contains(text) {
+                    return page;
+                }
+                sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let waited = timeout(Duration::from_secs(10), said).await;
+        waited.unwrap_or_else(|_| panic!("{path} never said {text:?}"))
+    }
+
+    /// Fetches the part of the page that refreshes itself, as the browser
+    /// does, until it says `text`.
+    async fn refreshed_part(&self, visitor: &Visitor, text: &str) -> Self {
+        let refreshing = Selector::parse("[hx-get][hx-trigger^=every]").unwrap();
+        let mut refreshing = self.html.select(&refreshing);
+        let part = refreshing.next().expect("nothing refreshes itself");
+        Self::open_until(visitor, part.attr("hx-get").unwrap(), text).await
     }
 
     /// Opens the page that a link with this text leads to.

@@ -1,0 +1,21 @@
+<section id="photo-models"{% if models.downloading %} hx-get="/photo-models?from={{ models.from }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <h2>Photo reading</h2>
+  {% if models.installed %}
+  <p>The photo-reading models are installed. Corg can read photos of receipts.</p>
+  {% else if models.downloading %}
+  <p>Downloading the photo-reading models: {{ models.downloaded }} of {{ models.size }} ({{ models.percent }}%).</p>
+  <progress value="{{ models.percent }}" max="100"></progress>
+  {% else %}
+  <p>The photo-reading models are not installed. Corg needs them to read photos of receipts, and they do not come with it. The download is {{ models.size }}.</p>
+  {% if let Some(error) = models.error %}
+  <p class="error" role="alert">The download failed: {{ error }} Nothing else is affected, and you can try again.</p>
+  {% endif %}
+  <form method="post" action="/photo-models/download">
+    <input type="hidden" name="from" value="{{ models.from }}">
+    <button>{% if models.error.is_some() %}Try the download again{% else %}Download the models{% endif %}</button>
+  </form>
+  {% endif %}
+  {% if models.in_setup %}
+  <p><a href="/">{% if models.installed %}Finish setup{% else if models.downloading %}Finish setup while it downloads{% else %}Skip for now{% endif %}</a></p>
+  {% endif %}
+</section>
