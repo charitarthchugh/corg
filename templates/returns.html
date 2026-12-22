@@ -16,7 +16,7 @@
     <tbody>
       {% for a_return in returns %}
       <tr>
-        <td><a href="/returns/{{ a_return.id }}">{{ a_return.returned_on }}</a></td>
+        <td><a href="/returns/{{ a_return.id }}">{{ a_return.returned_on }}</a>{% if a_return.needs_review %} <span class="review-mark">Needs Review</span>{% endif %}</td>
         <td>{{ a_return.membership }}</td>
         <td class="money">${{ a_return.refund_total }}</td>
       </tr>

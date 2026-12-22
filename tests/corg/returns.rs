@@ -111,9 +111,9 @@ async fn returns_are_listed_newest_first() {
     assert_eq!(
         returns,
         json!([
-            { "id": ids[1], "returned_on": "2026-03-01", "membership": { "id": membership, "name": "Gold Star" }, "refund_total_cents": 500 },
-            { "id": ids[0], "returned_on": "2026-02-01", "membership": { "id": membership, "name": "Gold Star" }, "refund_total_cents": 500 },
-            { "id": ids[2], "returned_on": "2026-01-20", "membership": { "id": membership, "name": "Gold Star" }, "refund_total_cents": 500 },
+            { "id": ids[1], "returned_on": "2026-03-01", "membership": { "id": membership, "name": "Gold Star" }, "refund_total_cents": 500, "needs_review": false, "review_note": null },
+            { "id": ids[0], "returned_on": "2026-02-01", "membership": { "id": membership, "name": "Gold Star" }, "refund_total_cents": 500, "needs_review": false, "review_note": null },
+            { "id": ids[2], "returned_on": "2026-01-20", "membership": { "id": membership, "name": "Gold Star" }, "refund_total_cents": 500, "needs_review": false, "review_note": null },
         ])
     );
 }
@@ -552,6 +552,8 @@ async fn a_list_shows_all_unmatched_return_lines() {
                     "returned_on": "2026-02-10",
                     "membership": { "id": membership, "name": "Gold Star" },
                     "refund_total_cents": 500,
+                    "needs_review": false,
+                    "review_note": null,
                 },
                 "product": purchase["lines"][0]["product"],
                 "quantity": 1,
@@ -565,6 +567,8 @@ async fn a_list_shows_all_unmatched_return_lines() {
                     "returned_on": "2026-02-01",
                     "membership": { "id": membership, "name": "Gold Star" },
                     "refund_total_cents": 1000,
+                    "needs_review": false,
+                    "review_note": null,
                 },
                 "product": purchase["lines"][0]["product"],
                 "quantity": 1,
@@ -578,6 +582,8 @@ async fn a_list_shows_all_unmatched_return_lines() {
                     "returned_on": "2026-02-01",
                     "membership": { "id": membership, "name": "Gold Star" },
                     "refund_total_cents": 1000,
+                    "needs_review": false,
+                    "review_note": null,
                 },
                 "product": purchase["lines"][1]["product"],
                 "quantity": 1,

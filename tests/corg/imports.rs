@@ -568,7 +568,7 @@ async fn a_document_that_cannot_be_read_says_why_and_offers_entry_by_hand() {
     let owner = installation.owner().await;
     let membership = owner.add_membership("Gold Star").await;
 
-    let unreadable: [(&str, Vec<u8>, &str); 7] = [
+    let unreadable: [(&str, Vec<u8>, &str); 5] = [
         // A PDF that is not a PDF inside.
         (
             "damaged.pdf",
@@ -585,16 +585,6 @@ async fn a_document_that_cannot_be_read_says_why_and_offers_entry_by_hand() {
             "list.html",
             sample("warehouse_purchase_list.html"),
             "open the receipt with View Receipt",
-        ),
-        (
-            "return.html",
-            sample("warehouse_return_receipt.html"),
-            "receipt of a return",
-        ),
-        (
-            "return.pdf",
-            sample("warehouse_return_receipt.pdf"),
-            "receipt of a return",
         ),
         ("pixel.png", PNG.to_vec(), "from a photo"),
         (

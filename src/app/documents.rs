@@ -72,7 +72,7 @@ fn tidy_name(name: &str) -> String {
 
 /// What a document is evidence of.
 #[derive(Clone, Copy)]
-enum EvidenceOf {
+pub(super) enum EvidenceOf {
     Purchase(i32),
     Return(i32),
 }
@@ -175,7 +175,7 @@ impl Corg {
         Ok(described(document, Some(added_by.name.clone())))
     }
 
-    /// Keeps a file as a document of a purchase: the file in the document
+    /// Keeps a file as a document of a purchase or return: the file in the document
     /// folder and its record in `db`. If `db` is a transaction that is
     /// then abandoned, the caller removes the file with
     /// [`Self::discard_document_file`].
@@ -183,12 +183,11 @@ impl Corg {
         &self,
         db: &impl ConnectionTrait,
         added_by: &person::Model,
-        purchase_id: i32,
+        evidence_of: EvidenceOf,
         name: &str,
         media_type: MediaType,
         contents: Vec<u8>,
     ) -> Result<document::Model, Error> {
-        let evidence_of = EvidenceOf::Purchase(purchase_id);
         self.store(db, added_by, evidence_of, name, media_type, contents)
             .await
     }

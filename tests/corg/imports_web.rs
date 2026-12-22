@@ -166,6 +166,52 @@ async fn a_receipt_can_be_imported_reviewed_and_approved() {
 }
 
 #[tokio::test]
+async fn a_return_receipt_can_be_imported_reviewed_and_approved() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    owner.add_membership("Gold Star").await;
+    let page = Page::open(&owner, "/import").await;
+
+    // The receipt of a return opens as a return whose lines are Unmatched.
+    let name = "warehouse_return_receipt.pdf";
+    let a_return = page.import(&owner, name, sample(name)).await;
+    assert_eq!(a_return.status, 200);
+    assert!(a_return.path.starts_with("/returns/"));
+    assert!(a_return.texts(".review").is_empty());
+    assert_eq!(a_return.texts(".documents li a:first-child"), [name]);
+    let lines = a_return.texts("tbody tr");
+    assert_eq!(lines.len(), 2);
+    assert!(lines.iter().all(|line| line.contains("Unmatched")));
+    assert!(a_return.text().contains("$33.20"));
+    let again = page.import(&owner, name, sample(name)).await;
+    assert_eq!((again.status, &again.path), (200, &a_return.path));
+
+    // One that does not add up Needs Review until someone approves it.
+    let wrong = String::from_utf8(sample("warehouse_return_receipt.html")).unwrap();
+    let wrong = wrong
+        .replace("21099920500072611141102", "21099920500072611141103")
+        .replace("<span>33.20-</span>", "<span>35.20-</span>");
+    let a_return = page.import(&owner, "wrong.html", wrong.into_bytes()).await;
+    assert_eq!(a_return.status, 200);
+    assert!(a_return.path.starts_with("/returns/"));
+    let approve = format!("{}/approve", a_return.path);
+    let review = a_return.texts(".review").join(" ");
+    assert!(review.contains("Needs Review"), "{review}");
+    assert!(review.contains("prints a total of $35.20"), "{review}");
+    let list = Page::open(&owner, "/needs-review").await;
+    assert_eq!(list.attributes("tbody a", "href"), [a_return.path.as_str()]);
+    assert!(list.text().contains("prints a total of $35.20"));
+    let returns = Page::open(&owner, "/returns").await;
+    assert!(returns.texts("tbody tr")[0].contains("Needs Review"));
+
+    let approved = a_return.press(&owner, &approve).await;
+    assert_eq!((approved.status, &approved.path), (200, &a_return.path));
+    assert!(approved.texts(".review").is_empty());
+    let list = Page::open(&owner, "/needs-review").await;
+    assert!(list.text().contains("Nothing Needs Review"));
+}
+
+#[tokio::test]
 async fn a_saved_page_kept_as_a_document_opens_as_text() {
     let installation = Installation::with_owner().await;
     let owner = installation.owner().await;

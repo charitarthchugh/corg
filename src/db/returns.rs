@@ -13,6 +13,14 @@ pub struct Model {
     /// Empty once the person who added the return has lost access.
     pub added_by_person_id: Option<i32>,
     pub added_at: DateTimeUtc,
+    /// The number under the barcode of the receipt the return was imported
+    /// from. A return entered by hand has none.
+    #[sea_orm(unique)]
+    pub receipt_number: Option<String>,
+    /// An imported return that a person must check before it counts.
+    pub needs_review: bool,
+    /// Why the return Needs Review, as found when it was imported.
+    pub review_note: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

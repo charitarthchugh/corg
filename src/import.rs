@@ -9,9 +9,19 @@ mod warehouse_receipt;
 
 use chrono::NaiveDate;
 
-/// A Warehouse Purchase as its receipt prints it. Amounts are whole cents.
+/// What a warehouse receipt is the receipt of.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ReceiptOf {
+    Purchase,
+    Return,
+}
+
+/// A Warehouse Purchase, or a return made in a warehouse, as its receipt
+/// prints it. Amounts are whole cents. The receipt of a return prints a
+/// minus after every amount: here they are what was given back, without it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct WarehouseReceipt {
+    pub receipt_of: ReceiptOf,
     /// The number under the barcode. No two receipts share one.
     pub receipt_number: String,
     pub warehouse: String,
@@ -106,13 +116,12 @@ pub enum Unreadable {
         "Corg did not find a warehouse receipt or the details of an online order in this document. On costco.com, open the receipt with View Receipt, or open the order with View Order Details, before you save the page or print it to a PDF."
     )]
     NotAReceipt,
-    #[error("This is the receipt of a return. Corg cannot import returns yet.")]
-    Return,
     #[error("Corg found a warehouse receipt but could not read its {0}.")]
     Incomplete(&'static str),
     #[error("Corg found an online order but could not read its {0}.")]
     IncompleteOrder(&'static str),
-    /// The receipt was read, but what it says cannot be a purchase.
+    /// The document was read, but what it says cannot be a purchase or a
+    /// return.
     #[error("Corg read the document, but it cannot be right: {0}")]
     Implausible(String),
 }

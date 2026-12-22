@@ -1,4 +1,5 @@
 mod discounts;
+mod import_returns;
 mod imports;
 mod online_orders;
 mod price_adjustments;
@@ -27,6 +28,7 @@ impl MigratorTrait for Migrator {
             Box::new(imports::ImportPurchases),
             Box::new(returns::RecordReturns),
             Box::new(return_documents::AttachDocumentsToReturns),
+            Box::new(import_returns::ImportReturns),
         ]
     }
 }
