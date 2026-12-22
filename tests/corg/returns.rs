@@ -837,7 +837,7 @@ async fn correcting_a_purchase_cannot_make_kept_negative() {
     assert_eq!(status, 422);
     assert_eq!(
         body["error"],
-        "2 of item 1234567 are on confirmed return lines, so its quantity cannot be less than 2. Undo the matches first."
+        "2 of the purchase line for item number 1234567 are on confirmed return lines, so its quantity cannot be less than 2. Undo the matches first."
     );
     // Nor can the line be removed, or replaced by a new one.
     for lines in [
@@ -848,7 +848,7 @@ async fn correcting_a_purchase_cannot_make_kept_negative() {
         assert_eq!(status, 422);
         assert_eq!(
             body["error"],
-            "Item 1234567 has confirmed return lines, so its purchase line cannot be removed. Undo the matches first."
+            "The purchase line for item number 1234567 has confirmed return lines, so it cannot be removed. Undo the matches first."
         );
     }
     // Nothing of a refused correction is kept.
@@ -1059,4 +1059,59 @@ async fn a_purchase_that_needs_review_cannot_be_matched_until_it_is_approved() {
     let eggs = kept(&owner).await;
     assert!(eggs.iter().all(|(_, quantity)| *quantity == 1), "{eggs:?}");
     assert_eq!(eggs.len(), 2);
+}
+
+#[tokio::test]
+async fn a_return_line_is_matched_only_to_a_purchase_line_of_the_same_product() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let lines = [
+        ("1234567", "Olive Oil 2 L", 2),
+        ("7654321", "Paper Towels", 2),
+    ];
+    let purchase = bought(&owner, membership, "2026-01-15", &lines).await;
+    let a_return = returned(&owner, membership, "2026-02-01", &[("1234567", 1)]).await;
+
+    let message = refused(&owner, &a_return, 0, &purchase["lines"][1]).await;
+
+    assert_eq!(
+        message,
+        "That purchase line is for Paper Towels, item number 7654321, but the return line is for Olive Oil 2 L, item number 1234567. A return line is matched to a purchase line of the same product."
+    );
+    assert_eq!(
+        kept(&owner).await,
+        names(&[("Olive Oil 2 L", 2), ("Paper Towels", 2)])
+    );
+    assert_eq!(unmatched(&owner).await.len(), 1);
+}
+
+#[tokio::test]
+async fn the_item_number_of_a_purchase_line_with_confirmed_return_lines_cannot_be_corrected() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let lines = [("1234567", "Olive Oil 2 L", 2)];
+    let purchase = bought(&owner, membership, "2026-01-15", &lines).await;
+    let a_return = returned(&owner, membership, "2026-02-01", &[("1234567", 1)]).await;
+    confirmed(&owner, &a_return, 0, &purchase["lines"][0]).await;
+    let path = format!("/api/purchases/{}", purchase["id"]);
+    let mut correction =
+        warehouse_purchase(membership, "2026-01-15", &[("7654321", "Paper Towels", 2)]);
+    correction["lines"][0]["id"] = purchase["lines"][0]["id"].clone();
+
+    let response = owner.put(&path).json(&correction).send().await.unwrap();
+
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(
+        body["error"],
+        "The purchase line for item number 1234567 has confirmed return lines, so its item number cannot be corrected. Undo the matches first."
+    );
+    assert_eq!(owner.get_json(&path).await, purchase);
+
+    // Once the match is undone, the line can become another product.
+    undo(&owner, &a_return, 0).await;
+    let response = owner.put(&path).json(&correction).send().await.unwrap();
+    assert_eq!(response.status(), 200);
 }

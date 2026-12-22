@@ -1,23 +1,23 @@
 use std::{collections::HashMap, io::ErrorKind};
 
 use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
-use sea_orm::{
-    ActiveValue::Set, ConnectionTrait, QueryOrder, TransactionTrait, prelude::*, sea_query::Query,
-};
+use sea_orm::{ActiveValue::Set, ConnectionTrait, QueryOrder, TransactionTrait, prelude::*};
 use serde::Serialize;
 use tokio::fs;
 
 use super::{
     Corg, Error,
-    kept::received_quantity,
+    locks::{lock_purchase, lock_purchases_of_lines, lock_return},
     price_adjustments,
     products::{self, Product},
     purchases::{self, Purchase, PurchaseSummary, load_purchase},
-    returns::{self, Return, ReturnSummary, load_return, lock_purchase},
+    returns::{
+        CanMatch, Return, ReturnSummary, WhyNot, can_match, load_return,
+        summaries as return_summaries, unmatch,
+    },
 };
 use crate::db::{
-    document, match_before_trash, product, purchase, purchase_line, return_line,
-    returns as return_table,
+    document, match_before_trash, product, purchase, purchase_line, return_line, returns,
 };
 
 /// How long a deleted purchase or return stays in Trash before it is
@@ -152,8 +152,8 @@ impl Corg {
         if !lock_return(&transaction, id).await? {
             return Err(Error::NotFound("return"));
         }
-        let a_return = return_table::Entity::find_by_id(id)
-            .filter(return_table::Column::DeletedAt.is_null())
+        let a_return = returns::Entity::find_by_id(id)
+            .filter(returns::Column::DeletedAt.is_null())
             .one(&transaction)
             .await?
             .ok_or(Error::NotFound("return"))?;
@@ -165,7 +165,7 @@ impl Corg {
         for line in matched {
             remember_match(&transaction, line).await?;
         }
-        let mut a_return: return_table::ActiveModel = a_return.into();
+        let mut a_return: returns::ActiveModel = a_return.into();
         a_return.deleted_at = Set(Some(now));
         let a_return = a_return.update(&transaction).await?;
         let deleted = deleted_returns(&transaction, vec![a_return]).await?;
@@ -183,10 +183,10 @@ impl Corg {
             .order_by_asc(purchase::Column::Id)
             .all(&self.db)
             .await?;
-        let returns = return_table::Entity::find()
-            .filter(return_table::Column::DeletedAt.gt(cutoff))
-            .order_by_asc(return_table::Column::DeletedAt)
-            .order_by_asc(return_table::Column::Id)
+        let returns = returns::Entity::find()
+            .filter(returns::Column::DeletedAt.gt(cutoff))
+            .order_by_asc(returns::Column::DeletedAt)
+            .order_by_asc(returns::Column::Id)
             .all(&self.db)
             .await?;
         Ok(Trash {
@@ -239,12 +239,12 @@ impl Corg {
         if !lock_return(&transaction, id).await? {
             return Err(not_in_trash("return in Trash"));
         }
-        let a_return = return_table::Entity::find_by_id(id)
-            .filter(return_table::Column::DeletedAt.gt(cutoff))
+        let a_return = returns::Entity::find_by_id(id)
+            .filter(returns::Column::DeletedAt.gt(cutoff))
             .one(&transaction)
             .await?
             .ok_or(not_in_trash("return in Trash"))?;
-        let mut a_return: return_table::ActiveModel = a_return.into();
+        let mut a_return: returns::ActiveModel = a_return.into();
         a_return.deleted_at = Set(None);
         a_return.update(&transaction).await?;
         let lines: Vec<i32> = return_line::Entity::find()
@@ -286,8 +286,8 @@ impl Corg {
             self.remove_purchase_permanently(purchase.id, cutoff)
                 .await?;
         }
-        let returns = return_table::Entity::find()
-            .filter(return_table::Column::DeletedAt.lte(cutoff))
+        let returns = returns::Entity::find()
+            .filter(returns::Column::DeletedAt.lte(cutoff))
             .all(&self.db)
             .await?;
         for a_return in returns {
@@ -374,8 +374,8 @@ impl Corg {
         if !lock_return(&transaction, id).await? {
             return Ok(());
         }
-        let expired = return_table::Entity::find_by_id(id)
-            .filter(return_table::Column::DeletedAt.lte(cutoff))
+        let expired = returns::Entity::find_by_id(id)
+            .filter(returns::Column::DeletedAt.lte(cutoff))
             .one(&transaction)
             .await?;
         if expired.is_none() {
@@ -404,9 +404,7 @@ impl Corg {
             .filter(return_line::Column::ReturnId.eq(id))
             .exec(&transaction)
             .await?;
-        return_table::Entity::delete_by_id(id)
-            .exec(&transaction)
-            .await?;
+        returns::Entity::delete_by_id(id).exec(&transaction).await?;
         transaction.commit().await?;
         self.remove_document_files(documents).await;
         Ok(())
@@ -462,13 +460,13 @@ async fn deleted_purchases(
 
 async fn deleted_returns(
     db: &impl ConnectionTrait,
-    returns: Vec<return_table::Model>,
+    returns: Vec<returns::Model>,
 ) -> Result<Vec<DeletedReturn>, Error> {
     let deleted_at: HashMap<i32, DateTime<Utc>> = returns
         .iter()
         .filter_map(|a_return| Some((a_return.id, a_return.deleted_at?)))
         .collect();
-    Ok(returns::summaries(db, returns)
+    Ok(return_summaries(db, returns)
         .await?
         .into_iter()
         .filter_map(|a_return| {
@@ -480,52 +478,6 @@ async fn deleted_returns(
             })
         })
         .collect())
-}
-
-/// Makes this transaction the only one that deletes or restores a return,
-/// until it ends. It must be the transaction's first statement. False if
-/// there is no such return.
-async fn lock_return(db: &impl ConnectionTrait, id: i32) -> Result<bool, Error> {
-    let locked = return_table::Entity::update_many()
-        .col_expr(
-            return_table::Column::RefundTotalCents,
-            Expr::col(return_table::Column::RefundTotalCents),
-        )
-        .filter(return_table::Column::Id.eq(id))
-        .exec(db)
-        .await?;
-    Ok(locked.rows_affected > 0)
-}
-
-/// [`lock_purchase`] for the purchases that these purchase lines are on.
-async fn lock_purchases_of_lines(
-    db: &impl ConnectionTrait,
-    line_ids: impl IntoIterator<Item = i32>,
-) -> Result<(), Error> {
-    let purchases_of_lines = Query::select()
-        .column(purchase_line::Column::PurchaseId)
-        .from(purchase_line::Entity)
-        .and_where(purchase_line::Column::Id.is_in(line_ids))
-        .to_owned();
-    purchase::Entity::update_many()
-        .col_expr(
-            purchase::Column::TotalCents,
-            Expr::col(purchase::Column::TotalCents),
-        )
-        .filter(purchase::Column::Id.in_subquery(purchases_of_lines))
-        .exec(db)
-        .await?;
-    Ok(())
-}
-
-/// Takes the confirmed match off a return line, so that it is Unmatched.
-async fn unmatch(db: &impl ConnectionTrait, line: return_line::Model) -> Result<(), Error> {
-    let mut line: return_line::ActiveModel = line.into();
-    line.purchase_line_id = Set(None);
-    line.matched_by_person_id = Set(None);
-    line.matched_at = Set(None);
-    line.update(db).await?;
-    Ok(())
 }
 
 /// Takes the confirmed match off a return line and remembers it, for when
@@ -554,9 +506,7 @@ async fn return_of_line_is_in_trash(
     let Some(line) = return_line::Entity::find_by_id(line_id).one(db).await? else {
         return Ok(false);
     };
-    let a_return = return_table::Entity::find_by_id(line.return_id)
-        .one(db)
-        .await?;
+    let a_return = returns::Entity::find_by_id(line.return_id).one(db).await?;
     Ok(a_return.is_some_and(|a_return| a_return.deleted_at.is_some()))
 }
 
@@ -627,60 +577,35 @@ async fn still_valid(
     line: &return_line::Model,
     purchase_line_id: Option<i32>,
 ) -> Result<Remembered, Error> {
-    let gone = || {
-        Remembered::NoLongerValid(
-            "The purchase line it was matched to no longer exists.".to_owned(),
-        )
+    let why_not = match purchase_line_id {
+        Some(purchase_line_id) => match can_match(db, line, purchase_line_id).await? {
+            CanMatch::Yes(purchase_line) => return Ok(Remembered::Valid(purchase_line)),
+            CanMatch::No(why_not) => why_not,
+        },
+        None => WhyNot::Gone,
     };
-    let Some(purchase_line_id) = purchase_line_id else {
-        return Ok(gone());
-    };
-    let Some(purchase_line) = purchase_line::Entity::find_by_id(purchase_line_id)
-        .one(db)
-        .await?
-    else {
-        return Ok(gone());
-    };
-    let Some(purchase) = purchase::Entity::find_by_id(purchase_line.purchase_id)
-        .one(db)
-        .await?
-    else {
-        return Ok(gone());
-    };
-    if purchase.deleted_at.is_some() {
-        return Ok(Remembered::Waiting);
-    }
-    if purchase.needs_review {
-        return Ok(Remembered::NoLongerValid(
-            "Its purchase Needs Review, so nothing on it counts yet.".to_owned(),
-        ));
-    }
-    let product = product::Entity::find_by_id(purchase_line.product_id)
-        .one(db)
-        .await?;
-    if let Some(product) = product
-        && product.is_service
-    {
-        return Ok(Remembered::NoLongerValid(format!(
+    Ok(Remembered::NoLongerValid(match why_not {
+        WhyNot::InTrash => return Ok(Remembered::Waiting),
+        WhyNot::Gone => "The purchase line it was matched to no longer exists.".to_owned(),
+        WhyNot::NeedsReview => "Its purchase Needs Review, so nothing on it counts yet.".to_owned(),
+        WhyNot::AnotherProduct {
+            of_purchase_line, ..
+        } => format!(
+            "The purchase line it was matched to is now for another product: {}, item number {}.",
+            of_purchase_line.name, of_purchase_line.item_number
+        ),
+        WhyNot::Service(product) => format!(
             "{} is now a service, and a service cannot be returned.",
             product.name
-        )));
-    }
-    let received = i64::from(received_quantity(&purchase, &purchase_line));
-    let returned_by_others: i64 = return_line::Entity::find()
-        .filter(return_line::Column::PurchaseLineId.eq(purchase_line.id))
-        .filter(return_line::Column::Id.ne(line.id))
-        .all(db)
-        .await?
-        .iter()
-        .map(|other| i64::from(other.quantity))
-        .sum();
-    let left = received - returned_by_others;
-    if i64::from(line.quantity) > left {
-        return Ok(Remembered::NoLongerValid(format!(
-            "The return line is for {}, but only {left} can still be returned on the purchase line it was matched to.",
-            line.quantity
-        )));
-    }
-    Ok(Remembered::Valid(purchase_line))
+        ),
+        WhyNot::TooMany {
+            wanted,
+            received,
+            returned_by_others,
+            ..
+        } => format!(
+            "The return line is for {wanted}, but only {} can still be returned on the purchase line it was matched to.",
+            received - returned_by_others
+        ),
+    }))
 }

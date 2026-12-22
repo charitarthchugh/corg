@@ -3,11 +3,12 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Corg, Error,
+    locks::lock_purchase,
     purchases::{
         Purchase, PurchaseLineDetails, check_lines, check_order_discount, date_of_purchase,
-        invalid, load_purchase, new_line, product_for, require_membership,
+        invalid, load_purchase, new_line, product_numbered, require_membership,
     },
-    returns::{lock_purchase, returned_quantities},
+    returns::returned_quantities,
 };
 use crate::db::{
     person,
@@ -135,7 +136,7 @@ impl Corg {
             if line.id.is_some() {
                 return invalid("A new purchase cannot contain an existing purchase line.");
             }
-            let product = product_for(&transaction, line).await?;
+            let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
             let mut new_line = new_line(purchase.id, product.id, position, line);
             new_line.ordered_quantity = Set(line.quantity);
             new_line.insert(&transaction).await?;

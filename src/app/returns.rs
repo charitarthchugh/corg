@@ -1,14 +1,13 @@
 use std::collections::HashMap;
 
 use chrono::NaiveDate;
-use sea_orm::{
-    ActiveValue::Set, ConnectionTrait, QueryOrder, TransactionTrait, prelude::*, sea_query::Query,
-};
+use sea_orm::{ActiveValue::Set, ConnectionTrait, QueryOrder, TransactionTrait, prelude::*};
 use serde::{Deserialize, Serialize};
 
 use super::{
     Corg, Error,
     kept::{KeptProduct, KeptPurchaseLine, received_quantity},
+    locks::lock_purchases_of_lines,
     products::{self, Product},
     purchases::{PurchaseOfLine, invalid, product_numbered, require_membership, warehouse_of},
 };
@@ -254,7 +253,7 @@ impl Corg {
         // Whoever else is matching to this purchase, or correcting it, waits
         // here until this match is decided. That keeps two people from
         // returning the same goods at once.
-        if !lock_purchase_of_line(&transaction, chosen.purchase_line_id).await? {
+        if lock_purchases_of_lines(&transaction, [chosen.purchase_line_id]).await? == 0 {
             return Err(Error::NotFound("purchase line"));
         }
         let line = return_line::Entity::find_by_id(line_id)
@@ -271,50 +270,14 @@ impl Corg {
                 "This return Needs Review, so its return lines do not count yet. Approve it before matching them.",
             );
         }
-        let purchase_line = purchase_line::Entity::find_by_id(chosen.purchase_line_id)
-            .one(&transaction)
-            .await?
-            .ok_or(Error::NotFound("purchase line"))?;
-        let purchase = purchase::Entity::find_by_id(purchase_line.purchase_id)
+        let purchase_line = match can_match(&transaction, &line, chosen.purchase_line_id).await? {
+            CanMatch::Yes(purchase_line) => purchase_line,
             // Nothing in Trash can be returned.
-            .filter(purchase::Column::DeletedAt.is_null())
-            .one(&transaction)
-            .await?
-            .ok_or(Error::NotFound("purchase line"))?;
-        let product = product::Entity::find_by_id(purchase_line.product_id)
-            .one(&transaction)
-            .await?
-            .ok_or(Error::NotFound("product"))?;
-        if purchase.needs_review {
-            return invalid(
-                "That purchase Needs Review, so nothing on it counts yet. Approve it before matching a return line to it.",
-            );
-        }
-        if product.is_service {
-            return invalid(format!(
-                "{} is a service, and a service cannot be returned.",
-                product.name
-            ));
-        }
-        let received = i64::from(received_quantity(&purchase, &purchase_line));
-        let returned_by_others: i64 = return_line::Entity::find()
-            .filter(return_line::Column::PurchaseLineId.eq(purchase_line.id))
-            .filter(return_line::Column::Id.ne(line.id))
-            .all(&transaction)
-            .await?
-            .iter()
-            .map(|other| i64::from(other.quantity))
-            .sum();
-        let left = received - returned_by_others;
-        if i64::from(line.quantity) > left {
-            return invalid(more_than_can_be_returned(
-                &purchase,
-                &purchase_line,
-                line.quantity,
-                received,
-                returned_by_others,
-            ));
-        }
+            CanMatch::No(WhyNot::Gone | WhyNot::InTrash) => {
+                return Err(Error::NotFound("purchase line"));
+            }
+            CanMatch::No(why_not) => return invalid(why_not.when_confirming()),
+        };
         let mut line: return_line::ActiveModel = line.into();
         line.purchase_line_id = Set(Some(purchase_line.id));
         line.matched_by_person_id = Set(Some(confirmed_by.id));
@@ -340,11 +303,7 @@ impl Corg {
             .one(&transaction)
             .await?
             .ok_or(Error::NotFound("return line"))?;
-        let mut line: return_line::ActiveModel = line.into();
-        line.purchase_line_id = Set(None);
-        line.matched_by_person_id = Set(None);
-        line.matched_at = Set(None);
-        line.update(&transaction).await?;
+        unmatch(&transaction, line).await?;
         let unmatched = load_return(&transaction, return_id).await?;
         transaction.commit().await?;
         self.with_suggested_matches(unmatched).await
@@ -588,61 +547,167 @@ pub(super) async fn described(
     })
 }
 
-/// Why a return line's quantity cannot come from a purchase line.
-fn more_than_can_be_returned(
-    purchase: &purchase::Model,
-    purchase_line: &purchase_line::Model,
-    wanted: i32,
-    received: i64,
-    returned: i64,
-) -> String {
-    let online = purchase.kind == Kind::Online;
-    if online && received == 0 {
-        return if purchase_line.cancelled_quantity == purchase_line.quantity {
-            "That purchase line was Cancelled, so nothing on it can be returned.".to_owned()
-        } else {
-            "Nothing on that purchase line is Delivered yet, so nothing on it can be returned."
-                .to_owned()
-        };
+/// Whether a return line can be matched to a purchase line.
+pub(super) enum CanMatch {
+    Yes(purchase_line::Model),
+    No(WhyNot),
+}
+
+/// Why a return line cannot be matched to a purchase line.
+pub(super) enum WhyNot {
+    /// There is no such purchase line.
+    Gone,
+    /// Its purchase is in Trash, where nothing counts.
+    InTrash,
+    /// Its purchase Needs Review, so nothing on it counts yet.
+    NeedsReview,
+    /// It is for another product than the return line.
+    AnotherProduct {
+        of_purchase_line: product::Model,
+        of_return_line: Option<product::Model>,
+    },
+    /// Its product is a service.
+    Service(product::Model),
+    /// Less was received on it, and not already returned, than the return
+    /// line is for.
+    TooMany {
+        wanted: i32,
+        received: i64,
+        returned_by_others: i64,
+        online: bool,
+        /// All of the line was Cancelled.
+        cancelled: bool,
+    },
+}
+
+/// The rules for a match, wherever one is confirmed, brought back from
+/// Trash or kept through a correction. A return line is matched to a
+/// purchase line of the same product, on a purchase that counts, for no
+/// more than was received there and not already returned. A service cannot
+/// be returned.
+///
+/// The purchase must be locked first: see [`super::locks`].
+pub(super) async fn can_match(
+    db: &impl ConnectionTrait,
+    line: &return_line::Model,
+    purchase_line_id: i32,
+) -> Result<CanMatch, Error> {
+    let Some(purchase_line) = purchase_line::Entity::find_by_id(purchase_line_id)
+        .one(db)
+        .await?
+    else {
+        return Ok(CanMatch::No(WhyNot::Gone));
+    };
+    let Some(purchase) = purchase::Entity::find_by_id(purchase_line.purchase_id)
+        .one(db)
+        .await?
+    else {
+        return Ok(CanMatch::No(WhyNot::Gone));
+    };
+    if purchase.deleted_at.is_some() {
+        return Ok(CanMatch::No(WhyNot::InTrash));
     }
-    let received_as = if online { "Delivered" } else { "bought" };
-    format!(
-        "The return line is for {wanted}, but only {} can still be returned on that purchase line: {received} {received_as} and {returned} already returned.",
-        received - returned
-    )
+    if purchase.needs_review {
+        return Ok(CanMatch::No(WhyNot::NeedsReview));
+    }
+    let product = product::Entity::find_by_id(purchase_line.product_id)
+        .one(db)
+        .await?
+        .ok_or(Error::NotFound("product"))?;
+    if product.id != line.product_id {
+        return Ok(CanMatch::No(WhyNot::AnotherProduct {
+            of_purchase_line: product,
+            of_return_line: product::Entity::find_by_id(line.product_id).one(db).await?,
+        }));
+    }
+    if product.is_service {
+        return Ok(CanMatch::No(WhyNot::Service(product)));
+    }
+    let received = i64::from(received_quantity(&purchase, &purchase_line));
+    let returned_by_others: i64 = return_line::Entity::find()
+        .filter(return_line::Column::PurchaseLineId.eq(purchase_line.id))
+        .filter(return_line::Column::Id.ne(line.id))
+        .all(db)
+        .await?
+        .iter()
+        .map(|other| i64::from(other.quantity))
+        .sum();
+    if i64::from(line.quantity) > received - returned_by_others {
+        return Ok(CanMatch::No(WhyNot::TooMany {
+            wanted: line.quantity,
+            received,
+            returned_by_others,
+            online: purchase.kind == Kind::Online,
+            cancelled: purchase_line.cancelled_quantity == purchase_line.quantity,
+        }));
+    }
+    Ok(CanMatch::Yes(purchase_line))
 }
 
-/// Makes this transaction the only one that matches return lines to a
-/// purchase or corrects it, until it ends. It must be the transaction's
-/// first statement. False if there is no such purchase.
-pub(super) async fn lock_purchase(db: &impl ConnectionTrait, id: i32) -> Result<bool, Error> {
-    let locked = purchase::Entity::update_many()
-        .col_expr(
-            purchase::Column::TotalCents,
-            Expr::col(purchase::Column::TotalCents),
-        )
-        .filter(purchase::Column::Id.eq(id))
-        .exec(db)
-        .await?;
-    Ok(locked.rows_affected > 0)
+impl WhyNot {
+    /// The refusal as a person reads it who is confirming the match, or
+    /// correcting a return whose match is confirmed.
+    pub(super) fn when_confirming(&self) -> String {
+        match self {
+            Self::Gone | Self::InTrash => "That purchase line no longer exists.".to_owned(),
+            Self::NeedsReview => "That purchase Needs Review, so nothing on it counts yet. Approve it before matching a return line to it.".to_owned(),
+            Self::AnotherProduct {
+                of_purchase_line,
+                of_return_line,
+            } => {
+                let of_return_line = match of_return_line {
+                    Some(product) => format!("{}, item number {}", product.name, product.item_number),
+                    None => "another product".to_owned(),
+                };
+                format!(
+                    "That purchase line is for {}, item number {}, but the return line is for {of_return_line}. A return line is matched to a purchase line of the same product.",
+                    of_purchase_line.name, of_purchase_line.item_number
+                )
+            }
+            Self::Service(product) => format!(
+                "{} is a service, and a service cannot be returned.",
+                product.name
+            ),
+            Self::TooMany {
+                online: true,
+                received: 0,
+                cancelled: true,
+                ..
+            } => "That purchase line was Cancelled, so nothing on it can be returned.".to_owned(),
+            Self::TooMany {
+                online: true,
+                received: 0,
+                ..
+            } => "Nothing on that purchase line is Delivered yet, so nothing on it can be returned."
+                .to_owned(),
+            Self::TooMany {
+                wanted,
+                received,
+                returned_by_others,
+                online,
+                ..
+            } => {
+                let received_as = if *online { "Delivered" } else { "bought" };
+                format!(
+                    "The return line is for {wanted}, but only {} can still be returned on that purchase line: {received} {received_as} and {returned_by_others} already returned.",
+                    received - returned_by_others
+                )
+            }
+        }
+    }
 }
 
-/// [`lock_purchase`] for the purchase that a purchase line is on.
-async fn lock_purchase_of_line(db: &impl ConnectionTrait, line_id: i32) -> Result<bool, Error> {
-    let purchase_of_line = Query::select()
-        .column(purchase_line::Column::PurchaseId)
-        .from(purchase_line::Entity)
-        .and_where(purchase_line::Column::Id.eq(line_id))
-        .to_owned();
-    let locked = purchase::Entity::update_many()
-        .col_expr(
-            purchase::Column::TotalCents,
-            Expr::col(purchase::Column::TotalCents),
-        )
-        .filter(purchase::Column::Id.in_subquery(purchase_of_line))
-        .exec(db)
-        .await?;
-    Ok(locked.rows_affected > 0)
+/// Takes the confirmed match off a return line, so that it is Unmatched.
+pub(super) async fn unmatch(
+    db: &impl ConnectionTrait,
+    line: return_line::Model,
+) -> Result<(), Error> {
+    let mut line: return_line::ActiveModel = line.into();
+    line.purchase_line_id = Set(None);
+    line.matched_by_person_id = Set(None);
+    line.matched_at = Set(None);
+    line.update(db).await?;
+    Ok(())
 }
 
 /// How much of each purchase line is on confirmed return lines. A purchase

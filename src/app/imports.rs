@@ -12,8 +12,7 @@ use super::{
     online_orders::Progress,
     purchases::{
         Purchase, PurchaseLineDetails, PurchaseSummary, check_lines, check_order_discount,
-        described, invalid, load_purchase, new_line, product_for, product_numbered,
-        require_membership,
+        described, invalid, load_purchase, new_line, product_numbered, require_membership,
     },
     returns::{Return, ReturnSummary, load_return},
 };
@@ -578,7 +577,7 @@ impl Corg {
             }
         };
         for (position, (line, progress)) in lines.iter().enumerate() {
-            let product = product_for(&transaction, line).await?;
+            let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
             let mut line = new_line(purchase.id, product.id, position, line);
             if let Some(progress) = progress {
                 line.ordered_quantity = Set(progress.ordered);

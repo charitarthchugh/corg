@@ -9,10 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Corg, Error,
+    locks::lock_purchase,
     online_orders::Progress,
     price_adjustments::{self, PriceAdjustment},
     products::{self, Product},
-    returns::{lock_purchase, returned_quantities},
+    returns::returned_quantities,
 };
 use crate::db::{
     membership, person, product,
@@ -290,7 +291,7 @@ impl Corg {
             if line.id.is_some() {
                 return invalid("A new purchase cannot contain an existing purchase line.");
             }
-            let product = product_for(&transaction, line).await?;
+            let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
             new_line(purchase.id, product.id, position, line)
                 .insert(&transaction)
                 .await?;
@@ -331,60 +332,7 @@ impl Corg {
         purchase.total_cents = Set(details.total_cents);
         purchase.update(&transaction).await?;
 
-        let mut removed: HashMap<i32, purchase_line::Model> = purchase_line::Entity::find()
-            .filter(purchase_line::Column::PurchaseId.eq(id))
-            .all(&transaction)
-            .await?
-            .into_iter()
-            .map(|line| (line.id, line))
-            .collect();
-        // What is on confirmed return lines was bought: Kept is never negative.
-        let returned = returned_quantities(&transaction).await?;
-        for (position, line) in details.lines.iter().enumerate() {
-            let product = product_for(&transaction, line).await?;
-            let mut corrected = new_line(id, product.id, position, line);
-            match line.id {
-                Some(line_id) => {
-                    if removed.remove(&line_id).is_none() {
-                        return invalid("A purchase line does not belong to this purchase.");
-                    }
-                    let returned = returned.get(&line_id).copied().unwrap_or(0);
-                    if i64::from(line.quantity) < returned {
-                        return invalid(format!(
-                            "{returned} of item {} are on confirmed return lines, so its quantity cannot be less than {returned}. Undo the matches first.",
-                            line.item_number
-                        ));
-                    }
-                    corrected.id = Set(line_id);
-                    corrected.update(&transaction).await?;
-                }
-                None => {
-                    corrected.insert(&transaction).await?;
-                }
-            }
-        }
-        let mut returned_from: Vec<&purchase_line::Model> = removed
-            .values()
-            .filter(|line| returned.contains_key(&line.id))
-            .collect();
-        returned_from.sort_by_key(|line| line.position);
-        if let Some(line) = returned_from.first() {
-            let product = product::Entity::find_by_id(line.product_id)
-                .one(&transaction)
-                .await?
-                .ok_or(Error::NotFound("product"))?;
-            return invalid(format!(
-                "Item {} has confirmed return lines, so its purchase line cannot be removed. Undo the matches first.",
-                product.item_number
-            ));
-        }
-        if !removed.is_empty() {
-            price_adjustments::remove_with_lines(&transaction, removed.keys().copied()).await?;
-            purchase_line::Entity::delete_many()
-                .filter(purchase_line::Column::Id.is_in(removed.into_keys()))
-                .exec(&transaction)
-                .await?;
-        }
+        correct_lines(&transaction, id, &details.lines).await?;
         let purchase = load_purchase(&transaction, id).await?;
         // A corrected price or discount can leave less paid for a line than
         // its Price Adjustments gave back.
@@ -473,6 +421,81 @@ impl Corg {
     }
 }
 
+/// Replaces the lines of a purchase with those a person entered. Lines given
+/// with their id stay the same purchase lines, lines without one are added,
+/// and lines left out are removed with their Price Adjustments.
+///
+/// A line with confirmed return lines stays, keeps its product and keeps at
+/// least the quantity that was returned: Kept is never negative, and a
+/// return line is matched to a purchase line of the same product.
+pub(super) async fn correct_lines(
+    db: &impl ConnectionTrait,
+    purchase_id: i32,
+    lines: &[PurchaseLineDetails],
+) -> Result<(), Error> {
+    let mut removed: HashMap<i32, purchase_line::Model> = purchase_line::Entity::find()
+        .filter(purchase_line::Column::PurchaseId.eq(purchase_id))
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|line| (line.id, line))
+        .collect();
+    let returned = returned_quantities(db).await?;
+    for (position, line) in lines.iter().enumerate() {
+        let product = product_numbered(db, &line.item_number, &line.name).await?;
+        let mut corrected = new_line(purchase_id, product.id, position, line);
+        let Some(line_id) = line.id else {
+            corrected.insert(db).await?;
+            continue;
+        };
+        let Some(recorded) = removed.remove(&line_id) else {
+            return invalid("A purchase line does not belong to this purchase.");
+        };
+        let returned = returned.get(&line_id).copied().unwrap_or(0);
+        if returned > 0 && recorded.product_id != product.id {
+            return invalid(format!(
+                "The purchase line for item number {} has confirmed return lines, so its item number cannot be corrected. Undo the matches first.",
+                item_number_of(db, recorded.product_id).await?
+            ));
+        }
+        if i64::from(line.quantity) < returned {
+            return invalid(format!(
+                "{returned} of the purchase line for item number {} are on confirmed return lines, so its quantity cannot be less than {returned}. Undo the matches first.",
+                line.item_number
+            ));
+        }
+        corrected.id = Set(line_id);
+        corrected.update(db).await?;
+    }
+    let mut returned_from: Vec<&purchase_line::Model> = removed
+        .values()
+        .filter(|line| returned.contains_key(&line.id))
+        .collect();
+    returned_from.sort_by_key(|line| line.position);
+    if let Some(line) = returned_from.first() {
+        return invalid(format!(
+            "The purchase line for item number {} has confirmed return lines, so it cannot be removed. Undo the matches first.",
+            item_number_of(db, line.product_id).await?
+        ));
+    }
+    if !removed.is_empty() {
+        price_adjustments::remove_with_lines(db, removed.keys().copied()).await?;
+        purchase_line::Entity::delete_many()
+            .filter(purchase_line::Column::Id.is_in(removed.into_keys()))
+            .exec(db)
+            .await?;
+    }
+    Ok(())
+}
+
+async fn item_number_of(db: &impl ConnectionTrait, product_id: i32) -> Result<String, Error> {
+    let product = product::Entity::find_by_id(product_id)
+        .one(db)
+        .await?
+        .ok_or(Error::NotFound("product"))?;
+    Ok(product.item_number)
+}
+
 /// Purchases as the lists show them, in the order given.
 pub(super) async fn summaries(
     db: &impl ConnectionTrait,
@@ -507,15 +530,6 @@ pub(super) async fn require_membership(db: &impl ConnectionTrait, id: i32) -> Re
         Some(_) => Ok(()),
         None => invalid("Choose one of the household's memberships."),
     }
-}
-
-/// The product with the line's item number, added if this is the first
-/// purchase line for it.
-pub(super) async fn product_for(
-    db: &impl ConnectionTrait,
-    line: &PurchaseLineDetails,
-) -> Result<product::Model, Error> {
-    product_numbered(db, &line.item_number, &line.name).await
 }
 
 /// The product with an item number, added under `name` if this is the first

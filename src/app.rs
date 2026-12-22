@@ -3,6 +3,7 @@ pub mod documents;
 pub mod extension;
 pub mod imports;
 pub mod kept;
+mod locks;
 pub mod memberships;
 pub mod online_orders;
 pub mod price_adjustments;
