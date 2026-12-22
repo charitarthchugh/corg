@@ -39,7 +39,7 @@
     </tfoot>
   </table>
   <h2>Match</h2>
-  <p>Choose the purchase line each return line's goods came from and confirm it. What is Kept on that purchase line then goes down by the returned quantity. An Unmatched return line changes nothing.</p>
+  <p>Where Corg finds a likely purchase line, it offers it as the Suggested Match. Confirm it, or choose the purchase line each return line's goods really came from and confirm that. What is Kept on that purchase line then goes down by the returned quantity. An Unmatched return line changes nothing.</p>
   {% for line in lines %}
   {% if line.matched.is_none() %}
   {% if line.choices.is_empty() %}
@@ -48,10 +48,13 @@
   <form class="match" method="post" action="/returns/{{ id }}/lines/{{ line.id }}/match">
     <fieldset>
       <legend>{{ line.product_name }}, quantity {{ line.quantity }}</legend>
+      {% if let Some(suggested) = line.suggested %}
+      <p class="suggested">Suggested Match: {{ suggested }}</p>
+      {% endif %}
       <label>Purchase line
         <select name="purchase_line_id">
           {% for choice in line.choices %}
-          <option value="{{ choice.purchase_line_id }}">{{ choice.purchased_on }} {{ choice.bought }}, {{ choice.kept_quantity }} of {{ choice.quantity }} Kept</option>
+          <option value="{{ choice.purchase_line_id }}"{% if choice.suggested %} selected{% endif %}>{{ choice.purchased_on }} {{ choice.bought }}, {{ choice.kept_quantity }} of {{ choice.quantity }} Kept</option>
           {% endfor %}
         </select>
       </label>

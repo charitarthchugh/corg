@@ -157,6 +157,15 @@ async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {
         recorded.texts("form.match option"),
         ["2026-01-22 Seattle, 3 of 3 Kept"]
     );
+    // It is also the Suggested Match, so the form starts on it.
+    assert_eq!(
+        recorded.texts("form.match .suggested"),
+        ["Suggested Match: 2026-01-22 Seattle"]
+    );
+    assert_eq!(
+        recorded.texts("form.match option[selected]"),
+        ["2026-01-22 Seattle, 3 of 3 Kept"]
+    );
     assert_eq!(
         recorded.texts("p.match"),
         ["Paper Towels, quantity 1: no purchase line of this product has that many Kept."]
@@ -168,8 +177,8 @@ async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {
     assert_eq!(
         unmatched.texts("tbody tr"),
         [
-            "2026-02-01 Gold Star 1234567 Olive Oil 2 L 2 $33.98",
-            "2026-02-01 Gold Star 7654321 Paper Towels 1 $19.99",
+            "2026-02-01 Gold Star 1234567 Olive Oil 2 L 2 $33.98 2026-01-22 Seattle",
+            "2026-02-01 Gold Star 7654321 Paper Towels 1 $19.99 None",
         ]
     );
     assert_eq!(
@@ -206,8 +215,8 @@ async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {
     assert_eq!(
         unmatched.texts("tbody tr"),
         [
-            "2026-02-03 Gold Star 1234567 Olive Oil 2 L 2 $33.98",
-            "2026-02-01 Gold Star 7654321 Paper Towels 1 $19.99",
+            "2026-02-03 Gold Star 1234567 Olive Oil 2 L 2 $33.98 None",
+            "2026-02-01 Gold Star 7654321 Paper Towels 1 $19.99 None",
         ]
     );
 
