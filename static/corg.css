@@ -39,3 +39,22 @@ button {
   border-left: 0.25rem solid #c62828;
   padding-left: 0.75rem;
 }
+
+nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.people {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+}
+
+.people li {
+  align-items: center;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}

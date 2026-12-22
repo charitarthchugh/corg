@@ -6,8 +6,8 @@ use argon2::{
 };
 use chrono::TimeDelta;
 use sea_orm::{
-    ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr, SqlErr, TransactionTrait,
-    prelude::*,
+    ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr, QueryOrder, SqlErr,
+    TransactionTrait, prelude::*,
 };
 use sha2::{Digest, Sha256};
 
@@ -21,6 +21,8 @@ use crate::{
 };
 
 pub const MIN_PASSWORD_LENGTH: usize = 8;
+
+pub const MAX_HOUSEHOLD_NAME_LENGTH: usize = 100;
 
 /// How long a person stays signed in.
 pub const SESSION_LENGTH: TimeDelta = TimeDelta::days(30);
@@ -43,8 +45,18 @@ pub enum Error {
     PasswordTooShort,
     #[error("The name or password is wrong.")]
     WrongCredentials,
+    #[error("Choose a household name of at most {MAX_HOUSEHOLD_NAME_LENGTH} characters.")]
+    HouseholdNameTooLong,
     #[error("Sign in first.")]
     NotSignedIn,
+    #[error("Only the Owner can do this.")]
+    OwnerOnly,
+    #[error("Someone already has that name.")]
+    NameTaken,
+    #[error("That person is not in the household.")]
+    NoSuchPerson,
+    #[error("You cannot remove yourself: the installation would have no Owner.")]
+    CannotRemoveYourself,
     #[error(transparent)]
     Database(#[from] DbErr),
     #[error("could not hash a password: {0}")]
@@ -58,6 +70,13 @@ pub enum Error {
 pub struct Credentials {
     pub name: String,
     pub password: String,
+}
+
+/// What the Owner can change about the installation.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Settings {
+    /// Empty until the Owner chooses one.
+    pub household_name: String,
 }
 
 /// A person who has just signed in, and the secret that proves it from now on.
@@ -84,20 +103,13 @@ impl Corg {
         if !self.needs_setup().await? {
             return Err(Error::AlreadySetUp);
         }
-        let name = owner.name.trim();
-        if name.is_empty() {
-            return Err(Error::NameMissing);
-        }
-        if owner.password.chars().count() < MIN_PASSWORD_LENGTH {
-            return Err(Error::PasswordTooShort);
-        }
-        let name = name.to_owned();
-        let password_hash = hash_password(owner.password).await?;
+        let owner = new_person(owner, Role::Owner).await?;
 
         let transaction = self.db.begin().await?;
         installation::ActiveModel {
             id: Set(installation::ONLY_ID),
             set_up_at: Set(self.clock.now()),
+            household_name: Set(String::new()),
         }
         .insert(&transaction)
         .await
@@ -105,14 +117,7 @@ impl Corg {
             Some(SqlErr::UniqueConstraintViolation(_)) => Error::AlreadySetUp,
             _ => Error::Database(error),
         })?;
-        let owner = person::ActiveModel {
-            name: Set(name),
-            password_hash: Set(password_hash),
-            role: Set(Role::Owner),
-            ..Default::default()
-        }
-        .insert(&transaction)
-        .await?;
+        let owner = owner.insert(&transaction).await?;
         let sign_in = self.start_session(&transaction, owner).await?;
         transaction.commit().await?;
         Ok(sign_in)
@@ -153,6 +158,89 @@ impl Corg {
         }
     }
 
+    /// Everyone in the household, in the order they were added.
+    pub async fn people(&self, actor: &person::Model) -> Result<Vec<person::Model>, Error> {
+        owner_only(actor)?;
+        Ok(person::Entity::find()
+            .order_by_asc(person::Column::Id)
+            .all(&self.db)
+            .await?)
+    }
+
+    /// Adds a person to the household as a Member.
+    pub async fn add_member(
+        &self,
+        actor: &person::Model,
+        member: Credentials,
+    ) -> Result<person::Model, Error> {
+        owner_only(actor)?;
+        let member = new_person(member, Role::Member).await?;
+        member
+            .insert(&self.db)
+            .await
+            .map_err(|error| match error.sql_err() {
+                Some(SqlErr::UniqueConstraintViolation(_)) => Error::NameTaken,
+                _ => Error::Database(error),
+            })
+    }
+
+    /// Takes away a person's access. Their sessions end with it.
+    pub async fn remove_person(&self, actor: &person::Model, id: i32) -> Result<(), Error> {
+        owner_only(actor)?;
+        if id == actor.id {
+            return Err(Error::CannotRemoveYourself);
+        }
+        let transaction = self.db.begin().await?;
+        session::Entity::delete_many()
+            .filter(session::Column::PersonId.eq(id))
+            .exec(&transaction)
+            .await?;
+        let removed = person::Entity::delete_by_id(id).exec(&transaction).await?;
+        if removed.rows_affected == 0 {
+            return Err(Error::NoSuchPerson);
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    pub async fn settings(&self, actor: &person::Model) -> Result<Settings, Error> {
+        owner_only(actor)?;
+        Ok(Settings {
+            household_name: self.household_name().await?,
+        })
+    }
+
+    pub async fn change_settings(
+        &self,
+        actor: &person::Model,
+        settings: Settings,
+    ) -> Result<Settings, Error> {
+        owner_only(actor)?;
+        let household_name = settings.household_name.trim();
+        if household_name.chars().count() > MAX_HOUSEHOLD_NAME_LENGTH {
+            return Err(Error::HouseholdNameTooLong);
+        }
+        let installation = installation::ActiveModel {
+            id: Set(installation::ONLY_ID),
+            household_name: Set(household_name.to_owned()),
+            ..Default::default()
+        }
+        .update(&self.db)
+        .await?;
+        Ok(Settings {
+            household_name: installation.household_name,
+        })
+    }
+
+    /// What the household calls itself, for everyone in it to see. Empty
+    /// until the Owner chooses a name.
+    pub async fn household_name(&self) -> Result<String, Error> {
+        let installation = installation::Entity::find_by_id(installation::ONLY_ID)
+            .one(&self.db)
+            .await?;
+        Ok(installation.map_or_else(String::new, |installation| installation.household_name))
+    }
+
     async fn start_session(
         &self,
         db: &impl ConnectionTrait,
@@ -173,6 +261,33 @@ impl Corg {
         .await?;
         Ok(SignIn { person, token })
     }
+}
+
+/// People, settings and backups are the Owner's to manage.
+fn owner_only(actor: &person::Model) -> Result<(), Error> {
+    match actor.role {
+        Role::Owner => Ok(()),
+        Role::Member => Err(Error::OwnerOnly),
+    }
+}
+
+/// Checks what a new person will sign in with, ready to be saved.
+async fn new_person(credentials: Credentials, role: Role) -> Result<person::ActiveModel, Error> {
+    let name = credentials.name.trim();
+    if name.is_empty() {
+        return Err(Error::NameMissing);
+    }
+    if credentials.password.chars().count() < MIN_PASSWORD_LENGTH {
+        return Err(Error::PasswordTooShort);
+    }
+    let name = name.to_owned();
+    let password_hash = hash_password(credentials.password).await?;
+    Ok(person::ActiveModel {
+        name: Set(name),
+        password_hash: Set(password_hash),
+        role: Set(role),
+        ..Default::default()
+    })
 }
 
 /// Tokens are long and random, so unlike passwords they need no slow hash.

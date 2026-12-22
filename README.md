@@ -2,7 +2,7 @@
 
 A self-hosted record, shared by one household, of what it bought from Costco US and what it took back.
 
-Corg is at an early stage. So far you can set up an installation, sign in and sign out.
+Corg is at an early stage. So far you can set up an installation, sign in and sign out. The Owner can also add people to the household as Members, remove their access, and name the household in the settings.
 
 ## Run it with Docker
 
@@ -12,6 +12,8 @@ docker run --detach --name corg --publish 127.0.0.1:3000:3000 --volume corg-data
 ```
 
 Open <http://localhost:3000> and create your sign-in. The first person to do this becomes the Owner, and setup then closes for good, so do it before letting anyone else reach the installation.
+
+Once signed in, the Owner adds everyone else under People. A Member signs in with the name and password the Owner chose for them. Removing a person signs them out everywhere at once.
 
 The data is in the `corg-data` volume. It survives restarts and replacing the container.
 
