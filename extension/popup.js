@@ -1,9 +1,9 @@
-// The extension's window: the notice, connecting, and saving the page
-// in the tab it was opened on.
+// The extension's window: the notice, connecting, saving the page in the
+// tab it was opened on, and opening the window that saves several.
 
-import { checkConnection, normalizeAddress, save } from './corg.js';
+import { checkConnection, normalizeAddress } from './corg.js';
+import { saveDisplayed } from './tab.js';
 
-const KEPT_SAVES = 10;
 const STATUS_WORDS = { saved: 'Saved', needs_review: 'Needs Review', failed: 'Failed' };
 
 const element = (id) => document.getElementById(id);
@@ -62,6 +62,7 @@ async function render() {
   listSaves(saves);
   element('connected-to').textContent = `Connected to ${connection.address}.`;
   element('save').disabled = true;
+  element('several').disabled = true;
 
   const checked = await checkConnection(connection);
   if (!checked.ok) {
@@ -87,20 +88,20 @@ async function render() {
   );
   element('membership-choice').hidden = checked.memberships.length < 2;
   element('save').disabled = false;
+  element('several').disabled = false;
 }
 
-/** Captures the receipt or order in the tab this window was opened on. */
-async function capture() {
+/** The tab this window was opened on. */
+async function currentTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  try {
-    const [injected] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: ['capture.js'],
-    });
-    return injected.result ?? { ok: false, message: 'The page could not be read.' };
-  } catch {
-    return { ok: false, message: 'The extension cannot read this tab. Open the receipt or order on costco.com first.' };
-  }
+  return tab;
+}
+
+/** Keeps the membership a person chose, and gives it. */
+async function chosenMembership() {
+  const membershipId = Number(element('membership').value);
+  await chrome.storage.local.set({ membershipId });
+  return membershipId;
 }
 
 element('accept').addEventListener('click', async () => {
@@ -134,18 +135,24 @@ element('connect-form').addEventListener('submit', async (event) => {
 element('save').addEventListener('click', async () => {
   say();
   element('save').disabled = true;
-  const { connection, saves = [] } = await stored(['connection', 'saves']);
-  const membershipId = Number(element('membership').value);
-  await chrome.storage.local.set({ membershipId });
-
-  const captured = await capture();
-  const result = captured.ok
-    ? await save(connection, captured, membershipId)
-    : { status: 'failed', message: captured.message };
-  const kept = [{ ...result, at: Date.now() }, ...saves].slice(0, KEPT_SAVES);
-  await chrome.storage.local.set({ saves: kept });
-  listSaves(kept);
+  await saveDisplayed((await currentTab()).id, await chosenMembership());
+  const { saves = [] } = await stored(['saves']);
+  listSaves(saves);
   element('save').disabled = false;
+});
+
+// Saving several purchases takes longer than this window stays open, so it
+// gets a window of its own, for the tab this one was opened on.
+element('several').addEventListener('click', async () => {
+  await chosenMembership();
+  const tab = await currentTab();
+  await chrome.windows.create({
+    url: chrome.runtime.getURL(`several.html?tab=${tab.id}`),
+    type: 'popup',
+    width: 460,
+    height: 720,
+  });
+  window.close();
 });
 
 element('disconnect').addEventListener('click', async () => {
