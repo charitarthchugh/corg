@@ -1,3 +1,4 @@
+mod products;
 mod purchases;
 
 use askama::Template;
@@ -30,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .route("/people", get(people_page).post(add_member))
         .route("/people/{id}/remove", post(remove_person))
         .route("/settings", get(settings_page).post(change_settings))
+        .merge(products::router())
         .merge(purchases::router())
 }
 

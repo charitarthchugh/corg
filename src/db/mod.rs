@@ -1,3 +1,4 @@
+pub mod category;
 pub mod installation;
 pub mod membership;
 mod migration;

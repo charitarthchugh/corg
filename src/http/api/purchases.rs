@@ -9,6 +9,7 @@ use super::{ApiError, SignedIn};
 use crate::{
     app::{
         Corg,
+        products::ProductChanges,
         purchases::{ProductHistory, Purchase, PurchaseSummary, WarehousePurchaseDetails},
     },
     http::AppState,
@@ -18,7 +19,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/purchases", get(purchases).post(record_purchase))
         .route("/purchases/{id}", get(purchase).put(correct_purchase))
-        .route("/products/{id}", get(product))
+        .route("/products/{id}", get(product).patch(change_product))
 }
 
 async fn purchases(
@@ -62,4 +63,13 @@ async fn product(
     Path(id): Path<i32>,
 ) -> Result<Json<ProductHistory>, ApiError> {
     Ok(Json(corg.product(id).await?))
+}
+
+async fn change_product(
+    State(corg): State<Corg>,
+    _: SignedIn,
+    Path(id): Path<i32>,
+    Json(changes): Json<ProductChanges>,
+) -> Result<Json<ProductHistory>, ApiError> {
+    Ok(Json(corg.change_product(id, changes).await?))
 }

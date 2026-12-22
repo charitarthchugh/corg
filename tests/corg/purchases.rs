@@ -99,6 +99,9 @@ async fn purchase_lines_with_the_same_item_number_share_one_product() {
             "id": product["id"],
             "item_number": "1234567",
             "name": "Olive Oil 2 L",
+            "receipt_name": "Olive Oil 2 L",
+            "category": null,
+            "is_service": false,
             "purchase_lines": [
                 {
                     "id": second["lines"][0]["id"],
