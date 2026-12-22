@@ -101,7 +101,7 @@ The extension saves the warehouse receipt, return receipt or Online Order that c
 
 What it does and does not do:
 
-- It reads a page only when you press Save this page, and only the tab you pressed it on.
+- It reads a page only when you press Save this page, or start saving several purchases, and only the tab you pressed its button on.
 - It sends only the receipt or the order: its text and the shape of its tables. The rest of the page is left out, and so are all scripts, fields, links, pictures and attributes. Of an order it also leaves out the address, contact details, payment method and membership number.
 - It never reads or sends your Costco login token, cookies or the site's stored data, and it never calls Costco's private API or anything else of Costco's.
 - It asks for three permissions: the tab you use it on (`activeTab`), running the capture in that tab (`scripting`), and keeping its connection (`storage`). When you connect, the browser asks to let it reach your installation's address. That is the only site it can reach: it has no access to costco.com beyond the tab you press Save on.
@@ -131,7 +131,23 @@ To revoke access, open Browser extension in Corg and revoke the connection. The 
 
 On costco.com, open Orders and Purchases. Open a receipt with View Receipt, or an order with View Order Details, then press the extension's button and Save this page. If the household has several memberships, choose the one it was bought on first.
 
-The extension lists what it saved from this browser. Each save is Saved, Needs Review or Failed, with a link to the purchase or return in Corg, or to entering it by hand when Corg could not read it. Something that is in Trash is not saved again: the extension says so and links to Trash. A page with only a list of purchases or orders is not saved: open one first.
+The extension lists what it saved from this browser. Each save is Saved, Needs Review or Failed, with a link to the purchase or return in Corg, or to entering it by hand when Corg could not read it. Something that is in Trash is not saved again: the extension says so and links to Trash. A page with only a list of purchases or orders is not saved this way: open one first, or save several at once.
+
+### Save several purchases at once
+
+To bring in older history, open Orders and Purchases on costco.com and choose Warehouse or Online, so that the page lists the purchases you want. Press the extension's button and choose Save several purchases from a list. A window opens with the purchases the page lists. Choose the ones to save. What this browser saved before is marked Saved before and is not chosen, though you can choose it again.
+
+**This is riskier than saving one page.** The extension opens each chosen purchase on the Costco page for you, by pressing the page's own View Receipt or View Order Details, which is automated use of the site and easier for Costco to notice. Costco could limit or close your Costco account. The window says so, and nothing is opened until you accept that warning. The acceptance counts for one save: the next one, a retry included, asks again.
+
+While it runs:
+
+- Purchases are opened one at a time, with a pause of five seconds after each. Each is saved exactly as Save this page saves it, then closed again.
+- It runs only while the Costco page and the window are both open. If you close or leave the Costco page, nothing more is opened.
+- Stop ends it after the purchase that is open. What was saved already stays in Corg.
+- Each purchase shows Saved, Needs Review or Failed, with a link to it in Corg. What failed, or was not reached, stays chosen: accept the warning again and save again to retry it.
+- A purchase Corg already has is not saved twice: Corg recognises it, as it does for an upload.
+
+It still reads only what the page displays and still never calls Costco's private API. It needs no further permission. The list is read as the page shows it, so to save purchases from another period, choose the period on the Costco page and press Read the list again. Opening purchases this way has only been tried on the sample pages, not on costco.com itself.
 
 ## Photo-reading models
 
@@ -231,7 +247,7 @@ scripts/download-photo-models.sh photo-models
 CORG_PHOTO_MODELS=photo-models cargo test --test photo_reader -- --ignored
 ```
 
-The browser extension has a smoke test, which needs Node.js 20 or newer. It captures the sample pages as the extension would, with made-up credentials planted in them, checks that none gets into a capture, and saves the captures to a Corg built from the source. It never contacts costco.com:
+The browser extension has a smoke test, which needs Node.js 20 or newer. It captures the sample pages as the extension would, with made-up credentials planted in them, checks that none gets into a capture, and saves the captures to a Corg built from the source. It also saves several purchases from the sample lists, with the test standing in for the Costco page. It never contacts costco.com:
 
 ```sh
 scripts/test-extension.sh

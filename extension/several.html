@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Save several purchases to Corg</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body class="window">
+    <h1>Save several purchases to Corg</h1>
+    <p id="message" role="alert" hidden></p>
+
+    <section id="several" hidden>
+      <p>These are the purchases listed on the Costco page. Choose the ones to save.</p>
+      <label id="membership-choice" hidden>Membership they were bought on
+        <select id="membership"></select>
+      </label>
+      <ul id="purchases"></ul>
+      <button id="reread" class="quiet">Read the list again</button>
+
+      <section id="warning">
+        <h2>Read this before every save</h2>
+        <p><strong>Saving several purchases at once is riskier than saving one.</strong> The extension will open each chosen purchase on the Costco page for you, one after another, without you pressing anything there.</p>
+        <p>Costco's terms of use restrict software that reads or operates its site. Opening purchases in a row is automated use, and it is easier for Costco to notice than saving a page you opened yourself. Costco could limit or close your Costco account, and nothing in Corg can prevent or undo that.</p>
+        <p>Choose only what you need. Keep the Costco page and this window open until it is done. You can stop at any time, and what is already saved stays saved. Without this, you can open each purchase and save it yourself, or upload a saved page or PDF in Corg under Import.</p>
+        <label class="choice"><input type="checkbox" id="accept"> I have read this and accept the risk for this save</label>
+      </section>
+
+      <button id="start" disabled>Save the chosen purchases</button>
+      <button id="stop" hidden>Stop</button>
+      <p id="progress"></p>
+    </section>
+
+    <script type="module" src="several-window.js"></script>
+  </body>
+</html>

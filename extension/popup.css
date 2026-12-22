@@ -70,3 +70,28 @@ time {
 [role="alert"] {
   font-weight: 600;
 }
+
+body.window {
+  width: auto;
+  max-width: 34rem;
+}
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+label.choice {
+  display: block;
+}
+
+#warning {
+  border: 2px solid currentColor;
+  margin: 0.75rem 0;
+  padding: 0 0.6rem 0.6rem;
+}
+
+li[data-status="failed"] .status {
+  text-decoration: underline;
+}
