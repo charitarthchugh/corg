@@ -58,6 +58,38 @@ A sample adds up when its lines' prices less their discounts equal the subtotal,
 
 This is weaker evidence than it looks: the PDFs are Chromium prints of pages without Costco's styles. Try a PDF that Costco produced before relying on it.
 
+## What the photo reader made of the photo
+
+The photo reader (PP-OCRv6 Small models, run by `ort`) was run on `warehouse_receipt_photo.jpg`. The tests in `tests/photo_reader` check this on every change.
+
+**This sample is far too small to show how accurate the reader is on real US receipts.** It is one clean, flat, sharp photo of a Canadian receipt. Nothing here says how often item numbers and prices will be wrong on faded, creased or badly lit US receipts. The parent spec asks for 10 to 20 real receipts to be tried before photo import is built, and that has not been done.
+
+- All six item numbers, all six prices, the line discount and the total were read, each price on the row of its item number. 49 lines of text were found.
+- Names are less reliable than numbers: `KS ORG 2% 4L` was read as `KS 0RG 2% 4L`. On a second redacted photo from [Endle/beanbeaver](https://github.com/Endle/beanbeaver) (GPL-2.0, not kept here) `DOORDASH2X50` was read as `D00RDASH2X50`, while the three prices and the total that its source records were read correctly.
+- The rows of asterisks Costco prints around some text are read badly, and the logo is read as `OSTCO`.
+- A line and its price are separate lines of text. `12.99 H` was found a few pixels above `295619 KS BAGS 60`, and the discount `5.00- H` above the `TPD` line it belongs to, so pairing must use positions, not the order of the lines.
+
+### Compared with RapidOCR
+
+RapidOCR 3 was run on the same photo with the same two model files and the same settings (no shrinking, thresholds 0.2 and 0.45, unclip ratio 1.4, no line-orientation model). It found 50 lines and Corg 49. 44 had exactly the same text, including every item number, price and total, and confidences differed by at most 0.07. The differences:
+
+- RapidOCR found one more "line", a stray asterisk read as `大` with confidence 0.36. Corg's score for that patch fell below the threshold.
+- The logo's box differs by up to 43 pixels (`OSTCO` here, `CosTCo` there). Other boxes differ by at most 5 pixels.
+- Four lines differ in spaces, asterisks or a redacted card number: `5.00- H` and `5.00-H`, `*END OF PRE-SCANNED ITEMS` and `**END OF PRE-SCANNED ITEMS****`.
+
+They come from the steps Corg does itself, which are close to OpenCV's but not the same: Corg smooths when it shrinks the photo to 4000 pixels high and OpenCV does not; a line is cut out by blending four pixels, not sixteen; a text box is the smallest rectangle around a patch of pixels rather than around its traced outline, and is scored over slightly different pixels; and RapidOCR reads lines in batches padded to the widest, where Corg reads them one at a time. The JPEG decoders also differ.
+
+### Tilted photos, and the Medium models
+
+The photo was turned by 1, 3, 5, 10 and 15 degrees each way with ImageMagick and read again. A turned copy of a flat photo is kinder than a photo taken at an angle, which is also skewed and unevenly lit.
+
+| Models | Tilt | Item numbers | Prices | Total |
+| --- | --- | --- | --- | --- |
+| Small | 0 to 15 degrees, both ways | 6 of 6 every time | 6 of 6 every time | read every time |
+| Medium | 0 to 15 degrees, both ways | 6 of 6 every time | 6 of 6 every time | read every time |
+
+The Medium models did no better on anything Corg needs, here or on the second photo. They read the rows of asterisks more completely and made the same `0RG` and `D00RDASH` mistakes. They are about four times larger to download (139 MB against 31 MB) and took several times longer on each photo. On this evidence there is no reason to move from Small, but this evidence cannot show how either does on a poor photo.
+
 ## Known gaps
 
 - No PDF produced by Costco: neither "Print Receipt" output with Costco's styles nor the "Print Invoice" page of an online order.

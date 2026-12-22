@@ -2,7 +2,7 @@
 
 A self-hosted record, shared by one household, of what it bought from Costco US and what it took back.
 
-Corg is at an early stage. So far you can set up an installation, sign in and sign out. The Owner can also add people to the household as Members, remove their access, name the household in the settings, and download the photo-reading models.
+Corg is at an early stage. So far you can set up an installation, sign in and sign out. The Owner can also add people to the household as Members, remove their access, name the household in the settings, and download the photo-reading models. A developer can try the photo reader on a receipt photo from the command line. It is not connected to the app yet.
 
 Everyone in the household can record its Costco memberships, and record a Warehouse Purchase by hand with its purchase lines, tax and total. They can all browse the purchases, newest first, open one and correct it, and a purchase stays when the person who added it is removed. Purchase lines with the same Costco item number share one product, and the product's page shows every purchase line for it.
 
@@ -13,6 +13,8 @@ On a product's page, anyone in the household can correct its name, which keeps t
 They can also record an Online Order by its order number, with its purchase lines, shipping, fees, tax and total. Corg refuses a second purchase with the same order number and points to the first. Each line of an Online Order is Ordered, Shipped, Delivered or Cancelled, and its quantity can be divided between these for a split shipment. Anyone can change a line's progress, also to put right progress set by mistake. Online Orders appear in the list of purchases with their order number, where a Warehouse Purchase shows its warehouse.
 
 Under Kept, everyone sees the goods the household received and has not returned: each product with the quantity Kept and the purchase lines behind it. Warehouse goods count as soon as they are purchased, and online goods once they are Delivered. Services and Cancelled lines never count. Kept is worked out from the purchases, so correcting a purchase or a line's progress changes it at once.
+
+On a purchase's page, anyone can record a Price Adjustment against a purchase line: money Costco gave back on goods the household keeps, with its date and amount. It is not a return, so it never changes what is Kept. Price Paid stays what the line cost, and the line's Price Adjustments are shown beside it. Adjustments that would total more than the line's Price Paid are refused, and so is correcting a purchase so that a line costs less than its adjustments. A Price Adjustment can be corrected or removed.
 
 Anyone in the household can attach documents to a purchase as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake.
 
@@ -63,11 +65,41 @@ To reach Corg from other devices, put it behind a reverse proxy that provides HT
 
 ## Run it from source
 
-You need a current stable [Rust toolchain](https://rustup.rs) and a C compiler.
+You need a current stable [Rust toolchain](https://rustup.rs) and a C and C++ compiler.
 
 ```sh
 cargo run
 ```
+
+## Read a photo of a receipt
+
+Corg reads photos on its own machine with PaddleOCR's PP-OCRv6 Small models, run by ONNX Runtime. The photo reader is not part of the app yet, but you can run it on a JPEG or PNG:
+
+```sh
+cargo run --release -- read-photo tests/samples/costco/warehouse_receipt_photo.jpg
+```
+
+It uses the models the Owner downloaded, in the data folder. Without an installation, download the same models to a folder of your own (about 31 MB) and name it in `CORG_PHOTO_MODELS`:
+
+```sh
+scripts/download-photo-models.sh photo-models
+CORG_PHOTO_MODELS=photo-models cargo run --release -- read-photo tests/samples/costco/warehouse_receipt_photo.jpg
+```
+
+It prints one line for each line of text it finds, from the top of the photo down, as three fields separated by tabs:
+
+```text
+219,875 770,880 769,937 219,933	0.959	1346909 KS 0RG 2% 4L
+898,880 1041,880 1041,940 898,940	1.000	10.29
+```
+
+The first field is the position: the top left, top right, bottom right and bottom left corners of the line, in pixels from the top left of the photo. The second is the confidence, from 0 to 1. The third is the text. A photo that its EXIF data says was taken sideways is turned the right way up first, and positions are given on the turned photo.
+
+As the example shows, the reader makes mistakes (`0RG` for `ORG`). It only reads text and where it is. It does not work out which price belongs to which item.
+
+To try the larger Medium models, download them to another folder with `scripts/download-photo-models.sh photo-models-medium medium` and set `CORG_PHOTO_MODELS` to it.
+
+Building Corg downloads ONNX Runtime and links it into the `corg` program, so there is nothing more to install. The build needs a C++ compiler for this, and the program needs the C++ standard library when it runs.
 
 ## Settings
 
@@ -79,6 +111,7 @@ Corg reads its settings from environment variables.
 | `CORG_DATA_DIR` | `data` | The folder for data that is not in the database: the documents and the photo-reading models. |
 | `CORG_LISTEN` | `127.0.0.1:3000` | The address and port to listen on. |
 | `CORG_SECURE_COOKIES` | `false` | Set to `true` when people reach Corg over HTTPS. Signing in then stops working over plain HTTP. |
+| `CORG_PHOTO_MODELS` | not set | For developers: a folder of photo-reading models for `corg read-photo` to use in place of the installation's. |
 | `RUST_LOG` | `info` | How much to log. |
 
 The Docker image sets `CORG_DATABASE_URL` to `sqlite:///data/corg.db?mode=rwc`, `CORG_DATA_DIR` to `/data` and `CORG_LISTEN` to `0.0.0.0:3000`.
@@ -105,11 +138,18 @@ docker stop corg-test-postgres
 
 The parsers are tested on the Costco pages, PDFs and photo in `tests/samples/costco`. Its `README.md` says where each came from and what is missing. After changing a page there, print its PDF again with `scripts/print-samples.sh`, which needs Chromium.
 
-To test the Docker image:
+The photo reader has its own tests, which run the real models on the sample photo. They need the downloaded models, so `cargo test` alone skips them:
+
+```sh
+scripts/download-photo-models.sh photo-models
+CORG_PHOTO_MODELS=photo-models cargo test --test photo_reader -- --ignored
+```
+
+To test the Docker image, and that it can read a photo:
 
 ```sh
 docker build --tag corg .
-scripts/test-image.sh corg
+scripts/test-image.sh corg photo-models
 ```
 
 Every push also runs `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`.

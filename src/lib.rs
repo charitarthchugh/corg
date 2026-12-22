@@ -6,3 +6,4 @@ pub mod http;
 pub mod import;
 pub mod money;
 pub mod photo_models;
+pub mod photo_reader;

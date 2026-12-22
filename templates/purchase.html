@@ -29,7 +29,7 @@
   {% if order_number.is_some() %}
   <table>
     <thead>
-      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th>Progress</th><th class="money">Price</th><th class="money">Discount</th><th class="money">Price Paid</th></tr>
+      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th>Progress</th><th class="money">Price</th><th class="money">Discount</th><th class="money">Price Paid</th><th class="money">Price Adjustments</th></tr>
     </thead>
     <tbody>
       {% for line in lines %}
@@ -42,6 +42,7 @@
         <td class="money">${{ line.price }}</td>
         <td class="money">{% if !line.discount.is_empty() %}${{ line.discount }}{% endif %}</td>
         <td class="money">${{ line.price_paid }}</td>
+        <td class="money">{% if !line.price_adjustments_total.is_empty() %}${{ line.price_adjustments_total }}{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -73,7 +74,7 @@
   {% else %}
   <table>
     <thead>
-      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th class="money">Price</th><th class="money">Discount</th><th class="money">Price Paid</th></tr>
+      <tr><th>Item number</th><th>Product</th><th>Category</th><th>Quantity</th><th class="money">Price</th><th class="money">Discount</th><th class="money">Price Paid</th><th class="money">Price Adjustments</th></tr>
     </thead>
     <tbody>
       {% for line in lines %}
@@ -85,6 +86,7 @@
         <td class="money">${{ line.price }}</td>
         <td class="money">{% if !line.discount.is_empty() %}${{ line.discount }}{% endif %}</td>
         <td class="money">${{ line.price_paid }}</td>
+        <td class="money">{% if !line.price_adjustments_total.is_empty() %}${{ line.price_adjustments_total }}{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -99,6 +101,28 @@
   <p>Price Paid is what a purchase line cost after its discounts and its share of any order-wide discount, before tax.</p>
   <p><a href="/purchases/{{ id }}/edit">Correct this purchase</a></p>
   {% endif %}
+  <h2>Price Adjustments</h2>
+  <p>Money Costco gave back on goods the household keeps. A Price Adjustment is not a return: it never changes what is Kept, and it is shown beside Price Paid, not taken off it.</p>
+  {% for line in lines %}
+  <section class="price-adjustments">
+    <h3>{{ line.product_name }}, Price Paid ${{ line.price_paid }}</h3>
+    {% for adjustment in line.price_adjustments %}
+    <form class="price-adjustment" method="post" action="/purchases/{{ id }}/lines/{{ line.id }}/price-adjustments/{{ adjustment.id }}">
+      <label>Date <input name="adjusted_on" type="date" required value="{{ adjustment.adjusted_on }}"></label>
+      <label>Amount <input name="amount" inputmode="decimal" required value="{{ adjustment.amount }}"></label>
+      <button>Save Price Adjustment</button>
+    </form>
+    <form method="post" action="/purchases/{{ id }}/lines/{{ line.id }}/price-adjustments/{{ adjustment.id }}/remove">
+      <button>Remove Price Adjustment of ${{ adjustment.amount }}</button>
+    </form>
+    {% endfor %}
+    <form method="post" action="/purchases/{{ id }}/lines/{{ line.id }}/price-adjustments">
+      <label>Date <input name="adjusted_on" type="date" required></label>
+      <label>Amount <input name="amount" inputmode="decimal" required placeholder="4.00"></label>
+      <button>Record Price Adjustment</button>
+    </form>
+  </section>
+  {% endfor %}
   <h2>Documents</h2>
   {% if documents.is_empty() %}
   <p>No document is attached to this purchase.</p>
