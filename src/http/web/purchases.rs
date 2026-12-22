@@ -15,10 +15,7 @@ use crate::{
         memberships::MembershipDetails,
         online_orders::{OnlineOrderDetails, Progress},
         price_adjustments::PriceAdjustmentDetails,
-        purchases::{
-            Purchase, PurchaseLineDetails, WarehousePurchaseDetails,
-            only_a_warehouse_purchase_is_corrected,
-        },
+        purchases::{Purchase, PurchaseLineDetails, WarehousePurchaseDetails},
     },
     db::{document::MediaType, membership, purchase::Kind},
     http::AppState,
@@ -50,6 +47,7 @@ pub fn router() -> Router<AppState> {
             post(remove_price_adjustment),
         )
         .route("/online-orders", post(record_online_order))
+        .route("/online-orders/{id}", post(correct_online_order))
         .route("/online-orders/new", get(new_online_order_page))
 }
 
@@ -318,7 +316,8 @@ struct EnteredLine {
     discount: String,
 }
 
-/// A discount as a form or page holds it: nothing when there is none.
+/// A discount, or another amount that may be left out, as a form or page
+/// holds it: nothing when there is none.
 fn discount(cents: i64) -> String {
     match cents {
         0 => String::new(),
@@ -369,9 +368,9 @@ impl Entered {
         Self {
             purchased_on: purchase.purchased_on.clone(),
             warehouse: purchase.warehouse.clone().unwrap_or_default(),
-            order_number: String::new(),
-            shipping: String::new(),
-            fees: String::new(),
+            order_number: purchase.order_number.clone().unwrap_or_default(),
+            shipping: purchase.shipping_cents.map(discount).unwrap_or_default(),
+            fees: purchase.fees_cents.map(discount).unwrap_or_default(),
             membership_id: purchase.membership.id.to_string(),
             lines: purchase
                 .lines
@@ -508,6 +507,15 @@ enum FormFor {
     NewPurchase,
     NewOnlineOrder,
     Correction(i32),
+    OnlineOrderCorrection(i32),
+}
+
+impl FormFor {
+    /// Whether the form is for an Online Order, with its order number,
+    /// shipping and fees in place of a warehouse.
+    fn is_online(&self) -> bool {
+        matches!(self, Self::NewOnlineOrder | Self::OnlineOrderCorrection(_))
+    }
 }
 
 async fn purchase_form(
@@ -542,6 +550,11 @@ async fn purchase_form(
             "Save corrections",
             format!("/purchases/{id}"),
         ),
+        FormFor::OnlineOrderCorrection(id) => (
+            "Correct an Online Order",
+            "Save corrections",
+            format!("/online-orders/{id}"),
+        ),
     };
     let already_recorded = match error {
         Some(Error::OrderAlreadyRecorded { purchase_id, .. }) => Some(purchase_id),
@@ -563,7 +576,7 @@ async fn purchase_form(
         error,
         already_recorded,
         in_trash,
-        online: matches!(form_for, FormFor::NewOnlineOrder),
+        online: form_for.is_online(),
         heading,
         button,
         action,
@@ -602,6 +615,10 @@ async fn save_purchase(
         },
         FormFor::Correction(id) => match entered.details() {
             Ok(details) => corg.correct_purchase(*id, details).await,
+            Err(error) => Err(error),
+        },
+        FormFor::OnlineOrderCorrection(id) => match entered.online_order_details() {
+            Ok(details) => corg.correct_online_order(*id, details).await,
             Err(error) => Err(error),
         },
     };
@@ -890,12 +907,22 @@ async fn correct_purchase_page(
     Path(id): Path<i32>,
 ) -> Result<Response, WebError> {
     let purchase = corg.purchase(id).await?;
-    if purchase.kind != Kind::Warehouse {
-        return Err(only_a_warehouse_purchase_is_corrected().into());
-    }
+    // Each kind of purchase has its own form.
+    let form_for = match purchase.kind {
+        Kind::Warehouse => FormFor::Correction(id),
+        Kind::Online => FormFor::OnlineOrderCorrection(id),
+    };
     let entered = Entered::from_purchase(&purchase).with_empty_lines();
-    let name = session.person.name;
-    purchase_form(&corg, name, &FormFor::Correction(id), entered, None).await
+    purchase_form(&corg, session.person.name, &form_for, entered, None).await
+}
+
+async fn correct_online_order(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+    Form(fields): Form<Fields>,
+) -> Result<Response, WebError> {
+    save_purchase(&corg, session, FormFor::OnlineOrderCorrection(id), fields).await
 }
 
 async fn correct_purchase(

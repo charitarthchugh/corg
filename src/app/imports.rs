@@ -580,10 +580,7 @@ impl Corg {
             let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
             let mut line = new_line(purchase.id, product.id, position, line);
             if let Some(progress) = progress {
-                line.ordered_quantity = Set(progress.ordered);
-                line.shipped_quantity = Set(progress.shipped);
-                line.delivered_quantity = Set(progress.delivered);
-                line.cancelled_quantity = Set(progress.cancelled);
+                progress.set_on(&mut line);
             }
             line.insert(&transaction).await?;
         }
@@ -701,10 +698,7 @@ impl Corg {
                     after.in_words()
                 ));
                 let mut line: purchase_line::ActiveModel = line.into();
-                line.ordered_quantity = Set(after.ordered);
-                line.shipped_quantity = Set(after.shipped);
-                line.delivered_quantity = Set(after.delivered);
-                line.cancelled_quantity = Set(after.cancelled);
+                after.set_on(&mut line);
                 line.update(&transaction).await?;
             }
         }

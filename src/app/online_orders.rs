@@ -1,12 +1,16 @@
-use sea_orm::{ActiveValue::Set, DbErr, TransactionTrait, prelude::*, sea_query::OnConflict};
+use chrono::NaiveDate;
+use sea_orm::{
+    ActiveValue::Set, DbErr, SqlErr, TransactionTrait, prelude::*, sea_query::OnConflict,
+};
 use serde::{Deserialize, Serialize};
 
 use super::{
     Corg, Error,
     locks::lock_purchase,
+    price_adjustments,
     purchases::{
-        Purchase, PurchaseLineDetails, check_lines, check_order_discount, date_of_purchase,
-        invalid, load_purchase, new_line, product_numbered, require_membership,
+        Purchase, PurchaseLineDetails, check_lines, check_order_discount, correct_lines,
+        date_of_purchase, invalid, load_purchase, new_line, product_numbered, require_membership,
     },
     returns::returned_quantities,
 };
@@ -16,7 +20,7 @@ use crate::db::{
     purchase_line,
 };
 
-/// What a person enters about an Online Order to record it.
+/// What a person enters about an Online Order, to record or correct it.
 #[derive(Deserialize)]
 pub struct OnlineOrderDetails {
     pub order_number: String,
@@ -54,6 +58,77 @@ impl Progress {
             cancelled: line.cancelled_quantity,
         }
     }
+
+    /// A line's whole quantity as Ordered, which is how a line starts.
+    pub(super) fn ordered(quantity: i32) -> Self {
+        Self {
+            ordered: quantity,
+            ..Self::default()
+        }
+    }
+
+    /// Makes this the progress of a purchase line that is being saved.
+    pub(super) fn set_on(self, line: &mut purchase_line::ActiveModel) {
+        line.ordered_quantity = Set(self.ordered);
+        line.shipped_quantity = Set(self.shipped);
+        line.delivered_quantity = Set(self.delivered);
+        line.cancelled_quantity = Set(self.cancelled);
+    }
+
+    /// The progress of a line whose quantity is corrected from `was` to
+    /// `quantity`, so that the four still add up to it.
+    ///
+    /// A line that is wholly at one stage stays wholly at it. Of a split
+    /// line, what is added is Ordered, and what is taken away comes off
+    /// what is Ordered first, then Shipped, then Cancelled, and off what is
+    /// Delivered last.
+    pub(super) fn with_quantity(mut self, was: i32, quantity: i32) -> Self {
+        let mut stages = [
+            &mut self.ordered,
+            &mut self.shipped,
+            &mut self.cancelled,
+            &mut self.delivered,
+        ];
+        if let Some(whole) = stages.iter_mut().find(|stage| ***stage == was) {
+            **whole = quantity;
+            return self;
+        }
+        let mut change = quantity - was;
+        if change > 0 {
+            *stages[0] += change;
+            return self;
+        }
+        for stage in stages {
+            let taken = (-change).min(*stage);
+            *stage -= taken;
+            change += taken;
+        }
+        self
+    }
+}
+
+impl OnlineOrderDetails {
+    /// Tidies what was entered and refuses what cannot be an Online Order.
+    fn checked(mut self) -> Result<(NaiveDate, Self), Error> {
+        self.order_number = self.order_number.trim().to_owned();
+        if self.order_number.is_empty() {
+            return invalid("Enter the order number.");
+        }
+        let purchased_on = date_of_purchase(&self.purchased_on)?;
+        check_lines(&mut self.lines)?;
+        check_order_discount(self.order_discount_cents, &self.lines)?;
+        for (amount, cents) in [
+            ("shipping", self.shipping_cents),
+            ("fees", self.fees_cents),
+            ("tax", self.tax_cents),
+            ("total", self.total_cents),
+        ] {
+            if cents < 0 {
+                return invalid(format!("The {amount} cannot be less than zero."));
+            }
+        }
+        Ok((purchased_on, self))
+    }
 }
 
 impl Corg {
@@ -62,25 +137,10 @@ impl Corg {
     pub async fn record_online_order(
         &self,
         added_by: &person::Model,
-        mut details: OnlineOrderDetails,
+        details: OnlineOrderDetails,
     ) -> Result<Purchase, Error> {
-        let order_number = details.order_number.trim().to_owned();
-        if order_number.is_empty() {
-            return invalid("Enter the order number.");
-        }
-        let purchased_on = date_of_purchase(&details.purchased_on)?;
-        check_lines(&mut details.lines)?;
-        check_order_discount(details.order_discount_cents, &details.lines)?;
-        for (amount, cents) in [
-            ("shipping", details.shipping_cents),
-            ("fees", details.fees_cents),
-            ("tax", details.tax_cents),
-            ("total", details.total_cents),
-        ] {
-            if cents < 0 {
-                return invalid(format!("The {amount} cannot be less than zero."));
-            }
-        }
+        let (purchased_on, details) = details.checked()?;
+        let order_number = details.order_number.clone();
         // The number of an order that was permanently removed is free again.
         self.remove_expired_from_trash().await?;
         let transaction = self.db.begin().await?;
@@ -120,17 +180,8 @@ impl Corg {
             .one(&transaction)
             .await?
             .ok_or_else(|| DbErr::RecordNotFound(format!("order {order_number}")))?;
-        if !added && purchase.deleted_at.is_some() {
-            return Err(Error::OrderInTrash {
-                order_number,
-                purchase_id: purchase.id,
-            });
-        }
         if !added {
-            return Err(Error::OrderAlreadyRecorded {
-                order_number,
-                purchase_id: purchase.id,
-            });
+            return Err(order_number_taken(order_number, &purchase));
         }
         for (position, line) in details.lines.iter().enumerate() {
             if line.id.is_some() {
@@ -138,10 +189,78 @@ impl Corg {
             }
             let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
             let mut new_line = new_line(purchase.id, product.id, position, line);
-            new_line.ordered_quantity = Set(line.quantity);
+            Progress::ordered(line.quantity).set_on(&mut new_line);
             new_line.insert(&transaction).await?;
         }
         let purchase = load_purchase(&transaction, purchase.id).await?;
+        transaction.commit().await?;
+        Ok(purchase)
+    }
+
+    /// Replaces what is recorded about an Online Order, also one that Needs
+    /// Review. Lines given with their id stay the same purchase lines and
+    /// keep their progress, lines without one are added as Ordered, and
+    /// lines left out are removed.
+    pub async fn correct_online_order(
+        &self,
+        id: i32,
+        details: OnlineOrderDetails,
+    ) -> Result<Purchase, Error> {
+        let (purchased_on, details) = details.checked()?;
+        // The number of an order that was permanently removed is free again.
+        self.remove_expired_from_trash().await?;
+        let transaction = self.db.begin().await?;
+        // Nobody matches a return line to this purchase while it is corrected.
+        if !lock_purchase(&transaction, id).await? {
+            return Err(Error::NotFound("purchase"));
+        }
+        let purchase = purchase::Entity::find_by_id(id)
+            .filter(purchase::Column::DeletedAt.is_null())
+            .one(&transaction)
+            .await?
+            .ok_or(Error::NotFound("purchase"))?;
+        if purchase.kind != Kind::Online {
+            return invalid(
+                "Only an Online Order can be corrected this way. Correct a Warehouse Purchase as a Warehouse Purchase, with its warehouse.",
+            );
+        }
+        // An order number belongs to one Online Order.
+        let with_number = purchase::Entity::find()
+            .filter(purchase::Column::OrderNumber.eq(details.order_number.as_str()))
+            .filter(purchase::Column::Id.ne(id))
+            .one(&transaction)
+            .await?;
+        if let Some(other) = with_number {
+            return Err(order_number_taken(details.order_number, &other));
+        }
+        require_membership(&transaction, details.membership_id).await?;
+        let mut purchase: purchase::ActiveModel = purchase.into();
+        purchase.order_number = Set(Some(details.order_number.clone()));
+        purchase.purchased_on = Set(purchased_on);
+        purchase.membership_id = Set(details.membership_id);
+        purchase.order_discount_cents = Set(details.order_discount_cents);
+        purchase.shipping_cents = Set(details.shipping_cents);
+        purchase.fees_cents = Set(details.fees_cents);
+        purchase.tax_cents = Set(details.tax_cents);
+        purchase.total_cents = Set(details.total_cents);
+        if let Err(error) = purchase.update(&transaction).await {
+            // Someone else may have taken the order number at this moment.
+            let taken = matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_)));
+            drop(transaction);
+            let other = purchase::Entity::find()
+                .filter(purchase::Column::OrderNumber.eq(details.order_number.as_str()))
+                .one(&self.db)
+                .await?;
+            return Err(match other {
+                Some(other) if taken => order_number_taken(details.order_number, &other),
+                _ => error.into(),
+            });
+        }
+        correct_lines(&transaction, id, Kind::Online, &details.lines).await?;
+        let purchase = load_purchase(&transaction, id).await?;
+        // A corrected price or discount can leave less paid for a line than
+        // its Price Adjustments gave back.
+        price_adjustments::check_within_price_paid(&purchase)?;
         transaction.commit().await?;
         Ok(purchase)
     }
@@ -196,13 +315,25 @@ impl Corg {
             ));
         }
         let mut line: purchase_line::ActiveModel = line.into();
-        line.ordered_quantity = Set(progress.ordered);
-        line.shipped_quantity = Set(progress.shipped);
-        line.delivered_quantity = Set(progress.delivered);
-        line.cancelled_quantity = Set(progress.cancelled);
+        progress.set_on(&mut line);
         line.update(&transaction).await?;
         let purchase = load_purchase(&transaction, purchase_id).await?;
         transaction.commit().await?;
         Ok(purchase)
+    }
+}
+
+/// Why an order number cannot be used: another purchase has it, which may
+/// be in Trash.
+fn order_number_taken(order_number: String, has_it: &purchase::Model) -> Error {
+    match has_it.deleted_at {
+        Some(_) => Error::OrderInTrash {
+            order_number,
+            purchase_id: has_it.id,
+        },
+        None => Error::OrderAlreadyRecorded {
+            order_number,
+            purchase_id: has_it.id,
+        },
     }
 }

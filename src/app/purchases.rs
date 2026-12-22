@@ -187,14 +187,6 @@ impl WarehousePurchaseDetails {
     }
 }
 
-/// Why an Online Order is refused where a Warehouse Purchase is corrected.
-pub fn only_a_warehouse_purchase_is_corrected() -> Error {
-    Error::Invalid(
-        "Only a Warehouse Purchase can be corrected this way. Change an Online Order's progress on its lines."
-            .to_owned(),
-    )
-}
-
 /// The date a person entered for a purchase.
 pub(super) fn date_of_purchase(entered: &str) -> Result<NaiveDate, Error> {
     NaiveDate::parse_from_str(entered.trim(), "%Y-%m-%d")
@@ -320,7 +312,9 @@ impl Corg {
             .await?
             .ok_or(Error::NotFound("purchase"))?;
         if purchase.kind != Kind::Warehouse {
-            return Err(only_a_warehouse_purchase_is_corrected());
+            return invalid(
+                "Only a Warehouse Purchase can be corrected this way. Correct an Online Order as an Online Order, with its order number, shipping and fees.",
+            );
         }
         require_membership(&transaction, details.membership_id).await?;
         let mut purchase: purchase::ActiveModel = purchase.into();
@@ -332,7 +326,7 @@ impl Corg {
         purchase.total_cents = Set(details.total_cents);
         purchase.update(&transaction).await?;
 
-        correct_lines(&transaction, id, &details.lines).await?;
+        correct_lines(&transaction, id, Kind::Warehouse, &details.lines).await?;
         let purchase = load_purchase(&transaction, id).await?;
         // A corrected price or discount can leave less paid for a line than
         // its Price Adjustments gave back.
@@ -428,11 +422,16 @@ impl Corg {
 /// A line with confirmed return lines stays, keeps its product and keeps at
 /// least the quantity that was returned: Kept is never negative, and a
 /// return line is matched to a purchase line of the same product.
+///
+/// On an Online Order a new line starts Ordered, and a line that stays
+/// keeps its progress: see [`Progress::with_quantity`].
 pub(super) async fn correct_lines(
     db: &impl ConnectionTrait,
     purchase_id: i32,
+    kind: Kind,
     lines: &[PurchaseLineDetails],
 ) -> Result<(), Error> {
+    let online = kind == Kind::Online;
     let mut removed: HashMap<i32, purchase_line::Model> = purchase_line::Entity::find()
         .filter(purchase_line::Column::PurchaseId.eq(purchase_id))
         .all(db)
@@ -445,12 +444,22 @@ pub(super) async fn correct_lines(
         let product = product_numbered(db, &line.item_number, &line.name).await?;
         let mut corrected = new_line(purchase_id, product.id, position, line);
         let Some(line_id) = line.id else {
+            if online {
+                Progress::ordered(line.quantity).set_on(&mut corrected);
+            }
             corrected.insert(db).await?;
             continue;
         };
         let Some(recorded) = removed.remove(&line_id) else {
             return invalid("A purchase line does not belong to this purchase.");
         };
+        if online {
+            // What is Delivered is taken away last, so it stays at least
+            // what was returned whenever the quantity does.
+            Progress::of(&recorded)
+                .with_quantity(recorded.quantity, line.quantity)
+                .set_on(&mut corrected);
+        }
         let returned = returned.get(&line_id).copied().unwrap_or(0);
         if returned > 0 && recorded.product_id != product.id {
             return invalid(format!(
