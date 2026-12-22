@@ -2,6 +2,7 @@ mod categories;
 mod kept;
 mod memberships;
 mod online_orders;
+mod price_adjustments;
 mod purchases;
 
 use axum::{
@@ -39,6 +40,7 @@ pub fn router() -> Router<AppState> {
         .merge(kept::router())
         .merge(memberships::router())
         .merge(online_orders::router())
+        .merge(price_adjustments::router())
         .merge(purchases::router())
 }
 

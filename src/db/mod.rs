@@ -3,6 +3,7 @@ pub mod installation;
 pub mod membership;
 mod migration;
 pub mod person;
+pub mod price_adjustment;
 pub mod product;
 pub mod purchase;
 pub mod purchase_line;

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     Corg, Error,
     online_orders::Progress,
+    price_adjustments::{self, PriceAdjustment},
     products::{self, Product},
 };
 use crate::db::{
@@ -90,6 +91,17 @@ pub struct PurchaseLine {
     /// What the line cost after its discounts and its share of any
     /// order-wide discount, before tax, shipping and fees.
     pub price_paid_cents: i64,
+    /// Money given back on the line since. Not a return, and not taken off
+    /// Price Paid.
+    pub price_adjustments: Vec<PriceAdjustment>,
+    /// What the Price Adjustments add up to.
+    #[serde(serialize_with = "cents")]
+    pub price_adjustments_cents: i128,
+}
+
+/// A sum of amounts of cents, which is a whole number in the API.
+fn cents<S: serde::Serializer>(cents: &i128, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_i64(i64::try_from(*cents).unwrap_or(i64::MAX))
 }
 
 /// A purchase as it appears in the list of purchases.
@@ -326,12 +338,16 @@ impl Corg {
             }
         }
         if !removed.is_empty() {
+            price_adjustments::remove_with_lines(&transaction, removed.iter().copied()).await?;
             purchase_line::Entity::delete_many()
                 .filter(purchase_line::Column::Id.is_in(removed))
                 .exec(&transaction)
                 .await?;
         }
         let purchase = load_purchase(&transaction, id).await?;
+        // A corrected price or discount can leave less paid for a line than
+        // its Price Adjustments gave back.
+        price_adjustments::check_within_price_paid(&purchase)?;
         transaction.commit().await?;
         Ok(purchase)
     }
@@ -518,10 +534,12 @@ pub(super) async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<
         .map(|line| line.price_cents - line.discount_cents)
         .collect();
     let shares = money::shares(purchase.order_discount_cents, &after_line_discounts);
+    let mut adjustments = price_adjustments::of_lines(db, lines.iter().map(|line| line.id)).await?;
     let lines = lines
         .into_iter()
         .zip(shares)
         .filter_map(|(line, share)| {
+            let price_adjustments = adjustments.remove(&line.id).unwrap_or_default();
             Some(PurchaseLine {
                 id: line.id,
                 product: products.get(&line.product_id)?.clone(),
@@ -531,6 +549,12 @@ pub(super) async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<
                 discount_cents: line.discount_cents,
                 order_discount_share_cents: share,
                 price_paid_cents: line.price_cents - line.discount_cents - share,
+                // The sum of many amounts of cents can be too large for 64 bits.
+                price_adjustments_cents: price_adjustments
+                    .iter()
+                    .map(|adjustment| i128::from(adjustment.amount_cents))
+                    .sum(),
+                price_adjustments,
             })
         })
         .collect();

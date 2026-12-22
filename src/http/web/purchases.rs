@@ -13,6 +13,7 @@ use crate::{
         Corg, Error,
         memberships::MembershipDetails,
         online_orders::{OnlineOrderDetails, Progress},
+        price_adjustments::PriceAdjustmentDetails,
         purchases::{
             Purchase, PurchaseLineDetails, WarehousePurchaseDetails,
             only_a_warehouse_purchase_is_corrected,
@@ -34,6 +35,18 @@ pub fn router() -> Router<AppState> {
         .route(
             "/purchases/{id}/lines/{line_id}/progress",
             post(change_progress),
+        )
+        .route(
+            "/purchases/{id}/lines/{line_id}/price-adjustments",
+            post(record_price_adjustment),
+        )
+        .route(
+            "/purchases/{id}/lines/{line_id}/price-adjustments/{adjustment_id}",
+            post(correct_price_adjustment),
+        )
+        .route(
+            "/purchases/{id}/lines/{line_id}/price-adjustments/{adjustment_id}/remove",
+            post(remove_price_adjustment),
         )
         .route("/online-orders", post(record_online_order))
         .route("/online-orders/new", get(new_online_order_page))
@@ -107,6 +120,36 @@ struct LineRow {
     /// Empty for a line without a discount.
     discount: String,
     price_paid: String,
+    /// What the line's Price Adjustments add up to. Empty when it has none.
+    price_adjustments_total: String,
+    price_adjustments: Vec<PriceAdjustmentRow>,
+}
+
+struct PriceAdjustmentRow {
+    id: i32,
+    adjusted_on: String,
+    amount: String,
+}
+
+/// The date and amount a person typed for a Price Adjustment.
+#[derive(serde::Deserialize)]
+struct EnteredPriceAdjustment {
+    #[serde(default)]
+    adjusted_on: String,
+    #[serde(default)]
+    amount: String,
+}
+
+impl EnteredPriceAdjustment {
+    fn details(self) -> Result<PriceAdjustmentDetails, Error> {
+        let amount_cents = money::cents(&self.amount).ok_or_else(|| {
+            Error::Invalid("Enter the Price Adjustment in dollars and cents, like 4.00.".to_owned())
+        })?;
+        Ok(PriceAdjustmentDetails {
+            adjusted_on: self.adjusted_on,
+            amount_cents,
+        })
+    }
 }
 
 /// The progress as a person reads it. A line wholly at one stage needs no
@@ -649,6 +692,21 @@ fn show_purchase(signed_in_as: String, purchase: Purchase, error: Option<String>
                 price: money::dollars(line.price_cents),
                 discount: discount(line.discount_cents),
                 price_paid: money::dollars(line.price_paid_cents),
+                price_adjustments_total: match line.price_adjustments.is_empty() {
+                    true => String::new(),
+                    false => money::dollars(
+                        i64::try_from(line.price_adjustments_cents).unwrap_or(i64::MAX),
+                    ),
+                },
+                price_adjustments: line
+                    .price_adjustments
+                    .into_iter()
+                    .map(|adjustment| PriceAdjustmentRow {
+                        id: adjustment.id,
+                        adjusted_on: adjustment.adjusted_on,
+                        amount: money::dollars(adjustment.amount_cents),
+                    })
+                    .collect(),
                 progress_in_words: in_words(&progress, line.quantity),
                 progress,
             }
@@ -691,6 +749,64 @@ async fn change_progress(
         }
         Err(error) => Err(error.into()),
     }
+}
+
+/// Goes back to the purchase after a change to it, or shows it with what
+/// was wrong with the change.
+async fn after_purchase_change(
+    corg: &Corg,
+    session: super::Session,
+    id: i32,
+    changed: Result<Purchase, Error>,
+) -> Result<Response, WebError> {
+    match changed {
+        Ok(_) => Ok(Redirect::to(&format!("/purchases/{id}")).into_response()),
+        Err(Error::Invalid(message)) => {
+            let purchase = corg.purchase(id).await?;
+            Ok(show_purchase(session.person.name, purchase, Some(message)))
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn record_price_adjustment(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path((id, line_id)): Path<(i32, i32)>,
+    Form(entered): Form<EnteredPriceAdjustment>,
+) -> Result<Response, WebError> {
+    let recorded = match entered.details() {
+        Ok(details) => corg.record_price_adjustment(id, line_id, details).await,
+        Err(error) => Err(error),
+    };
+    after_purchase_change(&corg, session, id, recorded).await
+}
+
+async fn correct_price_adjustment(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path((id, line_id, adjustment_id)): Path<(i32, i32, i32)>,
+    Form(entered): Form<EnteredPriceAdjustment>,
+) -> Result<Response, WebError> {
+    let corrected = match entered.details() {
+        Ok(details) => {
+            corg.correct_price_adjustment(id, line_id, adjustment_id, details)
+                .await
+        }
+        Err(error) => Err(error),
+    };
+    after_purchase_change(&corg, session, id, corrected).await
+}
+
+async fn remove_price_adjustment(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path((id, line_id, adjustment_id)): Path<(i32, i32, i32)>,
+) -> Result<Response, WebError> {
+    let removed = corg
+        .remove_price_adjustment(id, line_id, adjustment_id)
+        .await;
+    after_purchase_change(&corg, session, id, removed).await
 }
 
 async fn correct_purchase_page(

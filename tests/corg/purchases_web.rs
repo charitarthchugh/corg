@@ -111,7 +111,7 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
     }
     assert_eq!(
         purchase.texts("thead th")[4..],
-        ["Price", "Discount", "Price Paid"]
+        ["Price", "Discount", "Price Paid", "Price Adjustments"]
     );
     assert_eq!(
         purchase.texts("tfoot th"),
@@ -467,5 +467,114 @@ async fn an_online_order_can_be_recorded_and_its_progress_changed() {
             "2026-03-05 Seattle 1 $19.99",
             "2026-03-02 Online Order 1122334455 3 $59.97",
         ]
+    );
+}
+
+#[tokio::test]
+async fn a_price_adjustment_can_be_recorded_corrected_and_removed() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let response = owner
+        .post("/api/purchases")
+        .json(&json!({
+            "purchased_on": "2026-01-15",
+            "warehouse": "Seattle",
+            "membership_id": membership,
+            "lines": [
+                { "item_number": "1234567", "name": "Olive Oil 2 L", "quantity": 2, "price_cents": 3398, "discount_cents": 600 },
+                { "item_number": "7654321", "name": "Paper Towels", "quantity": 1, "price_cents": 1999 },
+            ],
+            "tax_cents": 205,
+            "total_cents": 5002,
+        }))
+        .send()
+        .await
+        .unwrap();
+    let purchase: Value = response.json().await.unwrap();
+    let page = Page::open(&owner, &format!("/purchases/{}", purchase["id"])).await;
+    assert!(page.text().contains("A Price Adjustment is not a return"));
+    let olive_oil = format!(
+        "/purchases/{}/lines/{}/price-adjustments",
+        purchase["id"], purchase["lines"][0]["id"]
+    );
+
+    let adjusted = page
+        .submit(
+            &owner,
+            &olive_oil,
+            &[("adjusted_on", "2026-01-29"), ("amount", "4.00")],
+        )
+        .await;
+    assert_eq!((adjusted.status, &adjusted.path), (200, &page.path));
+    // The Price Adjustment is beside Price Paid, which stays 27.98.
+    assert_eq!(
+        adjusted.texts("tbody tr"),
+        [
+            "1234567 Olive Oil 2 L 2 $33.98 $6.00 $27.98 $4.00",
+            "7654321 Paper Towels 1 $19.99 $19.99",
+        ]
+    );
+    let recorded = adjusted.attributes("form.price-adjustment", "action")[0].clone();
+    assert!(recorded.starts_with(&olive_oil));
+    assert_eq!(
+        adjusted.values(&format!("form[action='{recorded}'] input")),
+        ["2026-01-29", "4.00"]
+    );
+
+    let refused = adjusted
+        .submit(
+            &owner,
+            &olive_oil,
+            &[("adjusted_on", "2026-02-02"), ("amount", "24")],
+        )
+        .await;
+    assert_eq!(refused.status, 422);
+    assert!(
+        refused
+            .text()
+            .contains("would total $28.00, more than the $27.98 paid for it")
+    );
+    let refused = adjusted
+        .submit(
+            &owner,
+            &olive_oil,
+            &[("adjusted_on", "2026-02-02"), ("amount", "four")],
+        )
+        .await;
+    assert_eq!(refused.status, 422);
+    assert!(
+        refused
+            .text()
+            .contains("Enter the Price Adjustment in dollars and cents, like 4.00.")
+    );
+    assert_eq!(refused.texts("tbody tr"), adjusted.texts("tbody tr"));
+
+    let corrected = adjusted
+        .submit(
+            &owner,
+            &recorded,
+            &[("adjusted_on", "2026-01-30"), ("amount", "5.5")],
+        )
+        .await;
+    assert_eq!((corrected.status, &corrected.path), (200, &page.path));
+    assert_eq!(
+        corrected.values(&format!("form[action='{recorded}'] input")),
+        ["2026-01-30", "5.50"]
+    );
+    assert_eq!(
+        corrected.texts("tbody tr")[0],
+        "1234567 Olive Oil 2 L 2 $33.98 $6.00 $27.98 $5.50"
+    );
+
+    let removed = corrected
+        .submit(&owner, &format!("{recorded}/remove"), &[])
+        .await;
+    assert_eq!((removed.status, &removed.path), (200, &page.path));
+    assert_eq!(removed.texts("tbody tr"), page.texts("tbody tr"));
+    assert!(
+        removed
+            .attributes("form.price-adjustment", "action")
+            .is_empty()
     );
 }
