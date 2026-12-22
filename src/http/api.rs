@@ -1,9 +1,9 @@
 use axum::{
     Json, Router,
-    extract::{FromRequestParts, State},
+    extract::{FromRequestParts, Path, State},
     http::{StatusCode, request::Parts},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use axum_extra::extract::cookie::CookieJar;
 use serde::Serialize;
@@ -14,7 +14,7 @@ use super::{
     session::{self, Session},
 };
 use crate::{
-    app::{Corg, Credentials, Error},
+    app::{Corg, Credentials, Error, Settings},
     db::person::{self, Role},
 };
 
@@ -23,6 +23,9 @@ pub fn router() -> Router<AppState> {
         .route("/setup", get(setup_status).post(set_up))
         .route("/session", post(sign_in).delete(sign_out))
         .route("/me", get(me))
+        .route("/people", get(people).post(add_member))
+        .route("/people/{id}", delete(remove_person))
+        .route("/settings", get(settings).put(change_settings))
 }
 
 /// Refuses a request unless a person is signed in.
@@ -53,6 +56,24 @@ struct Person {
 impl From<person::Model> for Person {
     fn from(person: person::Model) -> Self {
         Self {
+            name: person.name,
+            role: person.role,
+        }
+    }
+}
+
+/// A person as the Owner sees them when managing the household.
+#[derive(Serialize)]
+struct HouseholdPerson {
+    id: i32,
+    name: String,
+    role: Role,
+}
+
+impl From<person::Model> for HouseholdPerson {
+    fn from(person: person::Model) -> Self {
+        Self {
+            id: person.id,
             name: person.name,
             role: person.role,
         }
@@ -99,6 +120,47 @@ async fn sign_out(
 
 async fn me(SignedIn(session): SignedIn) -> Json<Person> {
     Json(session.person.into())
+}
+
+async fn people(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Json<Vec<HouseholdPerson>>, ApiError> {
+    let people = corg.people(&session.person).await?;
+    Ok(Json(people.into_iter().map(Into::into).collect()))
+}
+
+async fn add_member(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Json(member): Json<Credentials>,
+) -> Result<(StatusCode, Json<HouseholdPerson>), ApiError> {
+    let member = corg.add_member(&session.person, member).await?;
+    Ok((StatusCode::CREATED, Json(member.into())))
+}
+
+async fn remove_person(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+) -> Result<StatusCode, ApiError> {
+    corg.remove_person(&session.person, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn settings(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Json<Settings>, ApiError> {
+    Ok(Json(corg.settings(&session.person).await?))
+}
+
+async fn change_settings(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Json(settings): Json<Settings>,
+) -> Result<Json<Settings>, ApiError> {
+    Ok(Json(corg.change_settings(&session.person, settings).await?))
 }
 
 struct ApiError(Error);

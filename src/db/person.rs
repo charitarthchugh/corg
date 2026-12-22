@@ -18,6 +18,8 @@ pub struct Model {
 pub enum Role {
     #[sea_orm(string_value = "owner")]
     Owner,
+    #[sea_orm(string_value = "member")]
+    Member,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
