@@ -11,6 +11,8 @@ mod price_paid;
 mod products;
 mod purchases;
 mod purchases_web;
+mod returns;
+mod returns_web;
 mod samples;
 mod settings;
 mod setup;

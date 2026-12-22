@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Record a return{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Record a return</h1>
+  {% include "error.html" %}
+  {% if memberships.is_empty() %}
+  <p>A return is made on a membership. <a href="/memberships">Add a membership</a> first.</p>
+  {% else %}
+  <form class="purchase" method="post" action="/returns">
+    <label>Date
+      <input name="returned_on" type="date" value="{{ entered.returned_on }}" required>
+    </label>
+    <label>Membership
+      <select name="membership_id">
+        {% for membership in memberships %}
+        <option value="{{ membership.id }}"{% if membership.chosen %} selected{% endif %}>{{ membership.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <table>
+      <caption>Return lines. The refund is for the whole quantity. Leave a line empty to leave it out.</caption>
+      <thead>
+        <tr><th>Item number</th><th>Product name</th><th>Quantity</th><th>Refund</th></tr>
+      </thead>
+      <tbody>
+        {% for line in entered.lines %}
+        <tr>
+          <td><input name="item_number" value="{{ line.item_number }}" inputmode="numeric" aria-label="Item number"></td>
+          <td><input name="product_name" value="{{ line.product_name }}" aria-label="Product name"></td>
+          <td><input name="quantity" value="{{ line.quantity }}" inputmode="numeric" size="4" placeholder="1" aria-label="Quantity"></td>
+          <td><input name="refund" value="{{ line.refund }}" inputmode="decimal" size="8" aria-label="Refund"></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p>A product name is needed only the first time its item number is recorded. Goods bought on different purchases go on separate lines.</p>
+    <button name="more" value="lines" formnovalidate>More lines</button>
+    <label>Refund total
+      <input name="refund_total" value="{{ entered.refund_total }}" inputmode="decimal" required>
+    </label>
+    <button>Record return</button>
+  </form>
+  {% endif %}
+</main>
+{% endblock %}

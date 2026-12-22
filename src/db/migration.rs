@@ -4,6 +4,8 @@ mod online_orders;
 mod price_adjustments;
 mod product_categories;
 mod purchase_documents;
+mod return_documents;
+mod returns;
 mod warehouse_purchases;
 
 use sea_orm_migration::{prelude::*, schema::*};
@@ -23,6 +25,8 @@ impl MigratorTrait for Migrator {
             Box::new(price_adjustments::RecordPriceAdjustments),
             Box::new(purchase_documents::AttachDocumentsToPurchases),
             Box::new(imports::ImportPurchases),
+            Box::new(returns::RecordReturns),
+            Box::new(return_documents::AttachDocumentsToReturns),
         ]
     }
 }

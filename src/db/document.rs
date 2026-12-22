@@ -6,7 +6,9 @@ use serde::Serialize;
 pub struct Model {
     #[sea_orm(primary_key)]
     pub id: i32,
-    pub purchase_id: i32,
+    /// A document belongs to a purchase or to a return: one of the two is set.
+    pub purchase_id: Option<i32>,
+    pub return_id: Option<i32>,
     /// What the file was called when it was attached.
     pub name: String,
     /// What the contents of the file were found to be.

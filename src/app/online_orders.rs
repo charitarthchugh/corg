@@ -7,6 +7,7 @@ use super::{
         Purchase, PurchaseLineDetails, check_lines, check_order_discount, date_of_purchase,
         invalid, load_purchase, new_line, product_for, require_membership,
     },
+    returns::{lock_purchase, returned_quantities},
 };
 use crate::db::{
     person,
@@ -145,6 +146,10 @@ impl Corg {
         progress: Progress,
     ) -> Result<Purchase, Error> {
         let transaction = self.db.begin().await?;
+        // Nobody matches a return line to this purchase while it changes.
+        if !lock_purchase(&transaction, purchase_id).await? {
+            return Err(Error::NotFound("purchase"));
+        }
         let purchase = purchase::Entity::find_by_id(purchase_id)
             .one(&transaction)
             .await?
@@ -171,6 +176,14 @@ impl Corg {
             return invalid(format!(
                 "Ordered, Shipped, Delivered and Cancelled must add up to the line's quantity of {}.",
                 line.quantity
+            ));
+        }
+        // What is on confirmed return lines was Delivered: Kept is never negative.
+        let returned = returned_quantities(&transaction).await?;
+        let returned = returned.get(&line.id).copied().unwrap_or(0);
+        if i64::from(progress.delivered) < returned {
+            return invalid(format!(
+                "{returned} of this purchase line are on confirmed return lines, so at least {returned} must be Delivered. Undo the matches first."
             ));
         }
         let mut line: purchase_line::ActiveModel = line.into();

@@ -7,7 +7,7 @@ use tokio::fs;
 use super::{Corg, Error};
 use crate::db::{
     document::{self, MediaType},
-    person, purchase,
+    person, purchase, returns,
 };
 
 /// The largest file that can be a document.
@@ -20,7 +20,12 @@ const MAX_NAME_LENGTH: usize = 200;
 #[derive(Serialize)]
 pub struct Document {
     pub id: i32,
-    pub purchase_id: i32,
+    /// The purchase the document is evidence of, unless it is of a return.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purchase_id: Option<i32>,
+    /// The return the document is evidence of, unless it is of a purchase.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub return_id: Option<i32>,
     /// What the file was called when it was attached.
     pub name: String,
     pub media_type: MediaType,
@@ -65,6 +70,55 @@ fn tidy_name(name: &str) -> String {
     }
 }
 
+/// What a document is evidence of.
+#[derive(Clone, Copy)]
+enum EvidenceOf {
+    Purchase(i32),
+    Return(i32),
+}
+
+impl EvidenceOf {
+    fn purchase_id(self) -> Option<i32> {
+        match self {
+            Self::Purchase(id) => Some(id),
+            Self::Return(_) => None,
+        }
+    }
+
+    fn return_id(self) -> Option<i32> {
+        match self {
+            Self::Purchase(_) => None,
+            Self::Return(id) => Some(id),
+        }
+    }
+
+    /// The documents of this purchase or return.
+    fn documents(self) -> Select<document::Entity> {
+        document::Entity::find().filter(match self {
+            Self::Purchase(id) => document::Column::PurchaseId.eq(id),
+            Self::Return(id) => document::Column::ReturnId.eq(id),
+        })
+    }
+
+    async fn require(self, db: &impl ConnectionTrait) -> Result<(), Error> {
+        let (found, what) = match self {
+            Self::Purchase(id) => (
+                purchase::Entity::find_by_id(id).one(db).await?.is_some(),
+                "purchase",
+            ),
+            Self::Return(id) => (
+                returns::Entity::find_by_id(id).one(db).await?.is_some(),
+                "return",
+            ),
+        };
+        if found {
+            Ok(())
+        } else {
+            Err(Error::NotFound(what))
+        }
+    }
+}
+
 impl Corg {
     /// Attaches a file to a purchase as a document.
     pub async fn attach_document(
@@ -74,7 +128,40 @@ impl Corg {
         name: &str,
         contents: Vec<u8>,
     ) -> Result<Document, Error> {
-        require_purchase(&self.db, purchase_id).await?;
+        let evidence_of = EvidenceOf::Purchase(purchase_id);
+        self.attach(added_by, evidence_of, name, contents).await
+    }
+
+    /// Attaches a file to a return as a document.
+    pub async fn attach_document_to_return(
+        &self,
+        added_by: &person::Model,
+        return_id: i32,
+        name: &str,
+        contents: Vec<u8>,
+    ) -> Result<Document, Error> {
+        let evidence_of = EvidenceOf::Return(return_id);
+        self.attach(added_by, evidence_of, name, contents).await
+    }
+
+    /// The documents attached to a purchase, in the order they were attached.
+    pub async fn purchase_documents(&self, purchase_id: i32) -> Result<Vec<Document>, Error> {
+        self.documents_of(EvidenceOf::Purchase(purchase_id)).await
+    }
+
+    /// The documents attached to a return, in the order they were attached.
+    pub async fn return_documents(&self, return_id: i32) -> Result<Vec<Document>, Error> {
+        self.documents_of(EvidenceOf::Return(return_id)).await
+    }
+
+    async fn attach(
+        &self,
+        added_by: &person::Model,
+        evidence_of: EvidenceOf,
+        name: &str,
+        contents: Vec<u8>,
+    ) -> Result<Document, Error> {
+        evidence_of.require(&self.db).await?;
         if contents.is_empty() {
             return Err(Error::Invalid("Choose a file to attach.".to_owned()));
         }
@@ -83,7 +170,7 @@ impl Corg {
         }
         let media_type = MediaType::of(&contents).ok_or(Error::UnsupportedDocument)?;
         let document = self
-            .store_document(&self.db, added_by, purchase_id, name, media_type, contents)
+            .store(&self.db, added_by, evidence_of, name, media_type, contents)
             .await?;
         Ok(described(document, Some(added_by.name.clone())))
     }
@@ -101,12 +188,27 @@ impl Corg {
         media_type: MediaType,
         contents: Vec<u8>,
     ) -> Result<document::Model, Error> {
+        let evidence_of = EvidenceOf::Purchase(purchase_id);
+        self.store(db, added_by, evidence_of, name, media_type, contents)
+            .await
+    }
+
+    async fn store(
+        &self,
+        db: &impl ConnectionTrait,
+        added_by: &person::Model,
+        evidence_of: EvidenceOf,
+        name: &str,
+        media_type: MediaType,
+        contents: Vec<u8>,
+    ) -> Result<document::Model, Error> {
         let stored_as = hex::encode(rand::random::<[u8; 16]>());
         let path = self.documents.join(&stored_as);
         fs::create_dir_all(&*self.documents).await?;
         fs::write(&path, &contents).await?;
         let document = document::ActiveModel {
-            purchase_id: Set(purchase_id),
+            purchase_id: Set(evidence_of.purchase_id()),
+            return_id: Set(evidence_of.return_id()),
             name: Set(tidy_name(name)),
             media_type: Set(media_type),
             size_bytes: Set(contents.len() as i64),
@@ -132,11 +234,10 @@ impl Corg {
         let _ = fs::remove_file(self.documents.join(&document.stored_as)).await;
     }
 
-    /// The documents attached to a purchase, in the order they were attached.
-    pub async fn purchase_documents(&self, purchase_id: i32) -> Result<Vec<Document>, Error> {
-        require_purchase(&self.db, purchase_id).await?;
-        let documents = document::Entity::find()
-            .filter(document::Column::PurchaseId.eq(purchase_id))
+    async fn documents_of(&self, evidence_of: EvidenceOf) -> Result<Vec<Document>, Error> {
+        evidence_of.require(&self.db).await?;
+        let documents = evidence_of
+            .documents()
             .order_by_asc(document::Column::Id)
             .all(&self.db)
             .await?;
@@ -200,16 +301,10 @@ fn described(document: document::Model, added_by: Option<String>) -> Document {
     Document {
         id: document.id,
         purchase_id: document.purchase_id,
+        return_id: document.return_id,
         name: document.name,
         media_type: document.media_type,
         size_bytes: document.size_bytes,
         added_by,
-    }
-}
-
-async fn require_purchase(db: &impl ConnectionTrait, id: i32) -> Result<(), Error> {
-    match purchase::Entity::find_by_id(id).one(db).await? {
-        Some(_) => Ok(()),
-        None => Err(Error::NotFound("purchase")),
     }
 }
