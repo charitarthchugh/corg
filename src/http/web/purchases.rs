@@ -11,6 +11,7 @@ use super::{SignedIn, WebError, page};
 use crate::{
     app::{
         Corg, Error,
+        documents::MAX_DOCUMENT_BYTES,
         memberships::MembershipDetails,
         online_orders::{OnlineOrderDetails, Progress},
         purchases::{
@@ -18,7 +19,7 @@ use crate::{
             only_a_warehouse_purchase_is_corrected,
         },
     },
-    db::{membership, purchase::Kind},
+    db::{document::MediaType, membership, purchase::Kind},
     http::AppState,
     money,
 };
@@ -89,6 +90,28 @@ struct PurchasePage {
     order_discount: String,
     tax: String,
     total: String,
+    documents: Vec<DocumentRow>,
+    max_document_megabytes: usize,
+}
+
+struct DocumentRow {
+    id: i32,
+    name: String,
+    kind: &'static str,
+    size: String,
+}
+
+/// A size as people say it, such as "340 KB".
+fn readable_size(bytes: i64) -> String {
+    match bytes {
+        ..1024 => format!("{bytes} bytes"),
+        1024..1_048_576 => format!("{} KB", bytes / 1024),
+        _ => format!(
+            "{}.{} MB",
+            bytes / 1_048_576,
+            bytes % 1_048_576 * 10 / 1_048_576
+        ),
+    }
 }
 
 struct LineRow {
@@ -620,16 +643,33 @@ async fn purchase_page(
     SignedIn(session): SignedIn,
     Path(id): Path<i32>,
 ) -> Result<Response, WebError> {
-    let purchase = corg.purchase(id).await?;
-    Ok(show_purchase(session.person.name, purchase, None))
+    show_purchase(&corg, session.person.name, id, StatusCode::OK, None).await
 }
 
-/// The page of a purchase, with what was wrong with a change to it.
-fn show_purchase(signed_in_as: String, purchase: Purchase, error: Option<String>) -> Response {
-    let status = match error {
-        Some(_) => StatusCode::UNPROCESSABLE_ENTITY,
-        None => StatusCode::OK,
-    };
+/// The page of a purchase, with what was wrong with a change to it or with a
+/// file sent to attach to it.
+pub(super) async fn show_purchase(
+    corg: &Corg,
+    signed_in_as: String,
+    id: i32,
+    status: StatusCode,
+    error: Option<String>,
+) -> Result<Response, WebError> {
+    let purchase = corg.purchase(id).await?;
+    let documents = corg.purchase_documents(id).await?;
+    let documents = documents
+        .into_iter()
+        .map(|document| DocumentRow {
+            id: document.id,
+            name: document.name,
+            kind: match document.media_type {
+                MediaType::Pdf => "PDF",
+                MediaType::Jpeg => "JPEG",
+                MediaType::Png => "PNG",
+            },
+            size: readable_size(document.size_bytes),
+        })
+        .collect();
     let lines = purchase
         .lines
         .into_iter()
@@ -669,8 +709,10 @@ fn show_purchase(signed_in_as: String, purchase: Purchase, error: Option<String>
         order_discount: discount(purchase.order_discount_cents),
         tax: money::dollars(purchase.tax_cents),
         total: money::dollars(purchase.total_cents),
+        documents,
+        max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
     };
-    page(status, template)
+    Ok(page(status, template))
 }
 
 async fn change_progress(
@@ -686,8 +728,8 @@ async fn change_progress(
     match changed {
         Ok(_) => Ok(Redirect::to(&format!("/purchases/{id}")).into_response()),
         Err(Error::Invalid(message)) => {
-            let purchase = corg.purchase(id).await?;
-            Ok(show_purchase(session.person.name, purchase, Some(message)))
+            let status = StatusCode::UNPROCESSABLE_ENTITY;
+            show_purchase(&corg, session.person.name, id, status, Some(message)).await
         }
         Err(error) => Err(error.into()),
     }

@@ -1,6 +1,7 @@
 mod discounts;
 mod online_orders;
 mod product_categories;
+mod purchase_documents;
 mod warehouse_purchases;
 
 use sea_orm_migration::{prelude::*, schema::*};
@@ -17,6 +18,7 @@ impl MigratorTrait for Migrator {
             Box::new(product_categories::CategoriseProducts),
             Box::new(online_orders::RecordOnlineOrders),
             Box::new(discounts::RecordDiscounts),
+            Box::new(purchase_documents::AttachDocumentsToPurchases),
         ]
     }
 }

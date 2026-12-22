@@ -26,7 +26,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         ModelSet::pp_ocrv6_small(),
         Arc::new(HttpSource::new()?),
     )?;
-    let corg = Corg::new(db, Arc::new(SystemClock), photo_models);
+    let documents = config.data_dir.join("documents");
+    let corg = Corg::new(db, Arc::new(SystemClock), photo_models, &documents);
     let router = http::router(corg, config.secure_cookies);
 
     // Docker stops a container with SIGTERM.
