@@ -14,7 +14,7 @@ The HIG is written for GTK. Where a pattern has no web equivalent, we keep its i
 - **Type and spacing.** Adwaita Sans, then Inter, Cantarell and the system font, with nothing fetched from another site. Spacing is in steps of 6px, cards have a 12px radius, and amounts of money are right-aligned in tabular figures.
 - **Writing.** Header-style capitalisation for titles and buttons, sentence style for everything else, no full stop on labels, and the words in `GLOSSARY.md`.
 - **Access.** Text meets WCAG AA contrast in both modes, every control works from the keyboard with a visible focus ring, an icon never carries meaning alone, and motion respects `prefers-reduced-motion`.
-- **Adaptive.** Every page works from about 360px wide to a desktop window without scrolling sideways, apart from a wide table inside its own scrolling area.
+- **Responsive.** Layouts are responsive: every page works from about 360px wide to a desktop window without scrolling sideways, apart from a wide table inside its own scrolling area. We want to be able to package Corg as a progressive web app (PWA) later, installed on a phone as readily as opened on a desktop, so a phone-sized screen is a first-class target and not a fallback. Controls are large enough to use by touch, and nothing depends on hover.
 
 ## Consequences
 
@@ -22,5 +22,6 @@ The HIG is written for GTK. Where a pattern has no web equivalent, we keep its i
 - There is one stylesheet, built from the named colours and shared patterns. A new page should need little or no CSS of its own.
 - Icons are our own simple symbolic drawings in the Adwaita manner. We do not copy GNOME's icon files.
 - The UI will look most at home on GNOME and plainer elsewhere. We accept that.
+- Packaging as a PWA is not done yet. It should later need only a manifest, icons and a service worker, not a second layout.
 - It stays within [ADR 0004](0004-render-the-web-ui-on-the-server.md): no front-end framework and no build step.
 - The browser extension's popup and windows follow the same guidelines as far as their small size allows.
