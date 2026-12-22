@@ -26,6 +26,12 @@ pub fn router() -> Router<AppState> {
                 .post(attach_document)
                 .layer(documents::body_limit()),
         )
+        .route(
+            "/returns/{id}/documents",
+            get(return_documents)
+                .post(attach_document_to_return)
+                .layer(documents::body_limit()),
+        )
         .route("/documents/{id}", delete(remove_document))
         .route("/documents/{id}/file", get(view_document))
         .route("/documents/{id}/download", get(download_document))
@@ -48,6 +54,27 @@ async fn attach_document(
     let upload = documents::upload(form).await?;
     let document = corg
         .attach_document(&session.person, purchase, &upload.name, upload.contents)
+        .await?;
+    Ok((StatusCode::CREATED, Json(document)))
+}
+
+async fn return_documents(
+    State(corg): State<Corg>,
+    _: SignedIn,
+    Path(a_return): Path<i32>,
+) -> Result<Json<Vec<Document>>, ApiError> {
+    Ok(Json(corg.return_documents(a_return).await?))
+}
+
+async fn attach_document_to_return(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(a_return): Path<i32>,
+    form: Result<Multipart, MultipartRejection>,
+) -> Result<(StatusCode, Json<Document>), ApiError> {
+    let upload = documents::upload(form).await?;
+    let document = corg
+        .attach_document_to_return(&session.person, a_return, &upload.name, upload.contents)
         .await?;
     Ok((StatusCode::CREATED, Json(document)))
 }

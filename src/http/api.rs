@@ -6,6 +6,7 @@ mod memberships;
 mod online_orders;
 mod price_adjustments;
 mod purchases;
+mod returns;
 
 use axum::{
     Json, Router,
@@ -46,6 +47,7 @@ pub fn router() -> Router<AppState> {
         .merge(online_orders::router())
         .merge(price_adjustments::router())
         .merge(purchases::router())
+        .merge(returns::router())
 }
 
 /// Refuses a request unless a person is signed in.

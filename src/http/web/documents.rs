@@ -76,5 +76,11 @@ async fn remove_document(
     Path(id): Path<i32>,
 ) -> Result<Redirect, WebError> {
     let removed = corg.remove_document(id).await?;
-    Ok(Redirect::to(&format!("/purchases/{}", removed.purchase_id)))
+    Ok(Redirect::to(
+        &match (removed.purchase_id, removed.return_id) {
+            (Some(purchase), _) => format!("/purchases/{purchase}"),
+            (None, Some(a_return)) => format!("/returns/{a_return}"),
+            (None, None) => "/".to_owned(),
+        },
+    ))
 }

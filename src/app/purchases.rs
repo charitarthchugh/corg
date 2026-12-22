@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use sea_orm::{
@@ -12,6 +12,7 @@ use super::{
     online_orders::Progress,
     price_adjustments::{self, PriceAdjustment},
     products::{self, Product},
+    returns::{lock_purchase, returned_quantities},
 };
 use crate::db::{
     membership, person, product,
@@ -146,7 +147,7 @@ pub struct ProductPurchaseLine {
     pub price_cents: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct PurchaseOfLine {
     pub id: i32,
     pub purchased_on: String,
@@ -309,6 +310,10 @@ impl Corg {
     ) -> Result<Purchase, Error> {
         let (purchased_on, details) = details.checked()?;
         let transaction = self.db.begin().await?;
+        // Nobody matches a return line to this purchase while it is corrected.
+        if !lock_purchase(&transaction, id).await? {
+            return Err(Error::NotFound("purchase"));
+        }
         let purchase = purchase::Entity::find_by_id(id)
             .one(&transaction)
             .await?
@@ -326,20 +331,29 @@ impl Corg {
         purchase.total_cents = Set(details.total_cents);
         purchase.update(&transaction).await?;
 
-        let mut removed: HashSet<i32> = purchase_line::Entity::find()
+        let mut removed: HashMap<i32, purchase_line::Model> = purchase_line::Entity::find()
             .filter(purchase_line::Column::PurchaseId.eq(id))
             .all(&transaction)
             .await?
             .into_iter()
-            .map(|line| line.id)
+            .map(|line| (line.id, line))
             .collect();
+        // What is on confirmed return lines was bought: Kept is never negative.
+        let returned = returned_quantities(&transaction).await?;
         for (position, line) in details.lines.iter().enumerate() {
             let product = product_for(&transaction, line).await?;
             let mut corrected = new_line(id, product.id, position, line);
             match line.id {
                 Some(line_id) => {
-                    if !removed.remove(&line_id) {
+                    if removed.remove(&line_id).is_none() {
                         return invalid("A purchase line does not belong to this purchase.");
+                    }
+                    let returned = returned.get(&line_id).copied().unwrap_or(0);
+                    if i64::from(line.quantity) < returned {
+                        return invalid(format!(
+                            "{returned} of item {} are on confirmed return lines, so its quantity cannot be less than {returned}. Undo the matches first.",
+                            line.item_number
+                        ));
                     }
                     corrected.id = Set(line_id);
                     corrected.update(&transaction).await?;
@@ -349,10 +363,25 @@ impl Corg {
                 }
             }
         }
+        let mut returned_from: Vec<&purchase_line::Model> = removed
+            .values()
+            .filter(|line| returned.contains_key(&line.id))
+            .collect();
+        returned_from.sort_by_key(|line| line.position);
+        if let Some(line) = returned_from.first() {
+            let product = product::Entity::find_by_id(line.product_id)
+                .one(&transaction)
+                .await?
+                .ok_or(Error::NotFound("product"))?;
+            return invalid(format!(
+                "Item {} has confirmed return lines, so its purchase line cannot be removed. Undo the matches first.",
+                product.item_number
+            ));
+        }
         if !removed.is_empty() {
-            price_adjustments::remove_with_lines(&transaction, removed.iter().copied()).await?;
+            price_adjustments::remove_with_lines(&transaction, removed.keys().copied()).await?;
             purchase_line::Entity::delete_many()
-                .filter(purchase_line::Column::Id.is_in(removed))
+                .filter(purchase_line::Column::Id.is_in(removed.into_keys()))
                 .exec(&transaction)
                 .await?;
         }
@@ -476,23 +505,33 @@ pub(super) async fn product_for(
     db: &impl ConnectionTrait,
     line: &PurchaseLineDetails,
 ) -> Result<product::Model, Error> {
+    product_numbered(db, &line.item_number, &line.name).await
+}
+
+/// The product with an item number, added under `name` if this is the first
+/// line for it.
+pub(super) async fn product_numbered(
+    db: &impl ConnectionTrait,
+    item_number: &str,
+    name: &str,
+) -> Result<product::Model, Error> {
     let find = || {
         product::Entity::find()
-            .filter(product::Column::ItemNumber.eq(line.item_number.as_str()))
+            .filter(product::Column::ItemNumber.eq(item_number))
             .one(db)
     };
     if let Some(product) = find().await? {
         return Ok(product);
     }
-    if line.name.is_empty() {
-        return invalid(format!("Enter a name for item {}.", line.item_number));
+    if name.is_empty() {
+        return invalid(format!("Enter a name for item {item_number}."));
     }
     // Someone else may add the same product at this moment. Their product
     // then serves both.
     let added = product::Entity::insert(product::ActiveModel {
-        item_number: Set(line.item_number.clone()),
-        name: Set(line.name.clone()),
-        receipt_name: Set(line.name.clone()),
+        item_number: Set(item_number.to_owned()),
+        name: Set(name.to_owned()),
+        receipt_name: Set(name.to_owned()),
         ..Default::default()
     })
     .on_conflict(
@@ -508,7 +547,7 @@ pub(super) async fn product_for(
     }
     Ok(find()
         .await?
-        .ok_or_else(|| DbErr::RecordNotFound(format!("product {}", line.item_number)))?)
+        .ok_or_else(|| DbErr::RecordNotFound(format!("product {item_number}")))?)
 }
 
 pub(super) fn new_line(

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Returns{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Returns</h1>
+  <p><a href="/returns/new">Record a return</a></p>
+  <p><a href="/returns/unmatched">Unmatched return lines</a></p>
+  {% if returns.is_empty() %}
+  <p>No return is recorded yet.</p>
+  {% else %}
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Membership</th><th class="money">Refund total</th></tr>
+    </thead>
+    <tbody>
+      {% for a_return in returns %}
+      <tr>
+        <td><a href="/returns/{{ a_return.id }}">{{ a_return.returned_on }}</a></td>
+        <td>{{ a_return.membership }}</td>
+        <td class="money">${{ a_return.refund_total }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</main>
+{% endblock %}

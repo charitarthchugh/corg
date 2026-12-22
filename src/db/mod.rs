@@ -8,6 +8,8 @@ pub mod price_adjustment;
 pub mod product;
 pub mod purchase;
 pub mod purchase_line;
+pub mod return_line;
+pub mod returns;
 pub mod session;
 
 use sea_orm::{ConnectOptions, Database, DatabaseConnection, DbErr};
