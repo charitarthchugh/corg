@@ -19,7 +19,7 @@ use super::{
 use crate::{
     app::{
         Corg, Error,
-        documents::MAX_DOCUMENT_BYTES,
+        documents::MAX_DOCUMENT_MEGABYTES,
         returns::{ChosenPurchaseLine, Return, ReturnDetails, ReturnLineDetails},
     },
     http::{AppState, documents},
@@ -513,7 +513,7 @@ async fn show_return(
         lines,
         refund_total: money::dollars(a_return.refund_total_cents),
         documents,
-        max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+        max_document_megabytes: MAX_DOCUMENT_MEGABYTES,
     };
     Ok(page(status, template))
 }

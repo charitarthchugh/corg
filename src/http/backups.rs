@@ -19,7 +19,9 @@ use crate::app::{Corg, Error, backups::Backup};
 /// The name of the form field that holds the backup.
 const FIELD: &str = "file";
 
-/// A backup holds every document, so it has no size that is too large.
+/// A backup holds every document, so it is far larger than other requests.
+/// Axum's own limit is off for it: [`upload`] counts what arrives and
+/// stops at the most this installation restores.
 pub fn body_limit() -> DefaultBodyLimit {
     DefaultBodyLimit::disable()
 }
@@ -47,7 +49,7 @@ pub fn file(backup: Backup) -> Response {
 
 /// Receives the backup in a form sent as `multipart/form-data`, without
 /// holding it in memory. Nothing is received unless a backup can be
-/// restored here.
+/// restored here, and no more than this installation restores.
 pub async fn upload(
     corg: &Corg,
     form: Result<Multipart, MultipartRejection>,
@@ -64,10 +66,11 @@ pub async fn upload(
             continue;
         }
         let mut file = tokio::fs::File::from_std(corg.backup_workfile()?);
-        let mut size = 0;
+        let mut size: u64 = 0;
         while let Some(piece) = field.chunk().await.map_err(cut_off)? {
+            size += piece.len() as u64;
+            corg.check_backup_size(size)?;
             file.write_all(&piece).await?;
-            size += piece.len();
         }
         if size == 0 {
             break;

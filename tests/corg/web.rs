@@ -23,7 +23,7 @@ async fn a_new_installation_can_be_set_up_and_signed_in_to() {
         (page.status, page.path.as_str()),
         (200, "/setup/photo-reading")
     );
-    assert!(page.text().contains("The download is 4.0 kB."));
+    assert!(page.text().contains("The download is 4 KB."));
 
     let page = page.follow(&owner, "Skip for now").await;
     assert_eq!((page.status, page.path.as_str()), (200, "/"));
@@ -130,7 +130,7 @@ async fn the_owner_can_download_the_photo_reading_models_during_setup() {
         (200, "/setup/photo-reading")
     );
     assert!(page.text().contains("Downloading the photo-reading models"));
-    assert!(page.text().contains("of 4.0 kB"));
+    assert!(page.text().contains("of 4 KB"));
 
     installation.model_source.release();
     let progress = page.refreshed_part(&owner, "The photo-reading models are installed.");
@@ -149,7 +149,7 @@ async fn the_owner_can_download_the_photo_reading_models_from_settings_and_retry
     let settings = Page::open(&owner, "/settings").await;
     let not_installed = "The photo-reading models are not installed.";
     assert!(settings.text().contains(not_installed));
-    assert!(settings.text().contains("The download is 4.0 kB."));
+    assert!(settings.text().contains("The download is 4 KB."));
     installation.model_source.be_unreachable(DETECTION);
 
     let settings = settings

@@ -11,7 +11,7 @@ use super::{SignedIn, WebError, page};
 use crate::{
     app::{
         Corg, Error,
-        documents::{Document, MAX_DOCUMENT_BYTES},
+        documents::{Document, MAX_DOCUMENT_MEGABYTES},
         memberships::MembershipDetails,
         online_orders::{OnlineOrderDetails, Progress},
         price_adjustments::PriceAdjustmentDetails,
@@ -19,7 +19,7 @@ use crate::{
     },
     db::{document::MediaType, membership, purchase::Kind},
     http::AppState,
-    money,
+    money, size,
 };
 
 pub fn router() -> Router<AppState> {
@@ -139,23 +139,10 @@ pub(super) fn document_rows(documents: Vec<Document>) -> Vec<DocumentRow> {
                 MediaType::Png => "PNG",
                 MediaType::Html => "Saved page",
             },
-            size: readable_size(document.size_bytes),
+            size: size::readable(u64::try_from(document.size_bytes).unwrap_or_default()),
             is_photo: matches!(document.media_type, MediaType::Jpeg | MediaType::Png),
         })
         .collect()
-}
-
-/// A size as people say it, such as "340 KB".
-fn readable_size(bytes: i64) -> String {
-    match bytes {
-        ..1024 => format!("{bytes} bytes"),
-        1024..1_048_576 => format!("{} KB", bytes / 1024),
-        _ => format!(
-            "{}.{} MB",
-            bytes / 1_048_576,
-            bytes % 1_048_576 * 10 / 1_048_576
-        ),
-    }
 }
 
 struct LineRow {
@@ -816,7 +803,7 @@ pub(super) async fn show_purchase(
         total: money::dollars(purchase.total_cents),
         review_photo: review_photo(purchase.needs_review, &documents),
         documents,
-        max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+        max_document_megabytes: MAX_DOCUMENT_MEGABYTES,
         needs_review: purchase.needs_review,
         review_note: purchase.review_note,
     };

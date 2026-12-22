@@ -36,23 +36,31 @@ pub struct Installation {
     pub model_source: Arc<TestModelSource>,
     /// What reads this installation's photos, once the models are installed.
     pub photo_reader: Arc<TestPhotoReader>,
+    /// The largest backup it restores, in bytes, if not Corg's own limit.
+    max_restore_bytes: Option<u64>,
 }
 
 impl Installation {
     pub async fn new() -> Self {
-        match env::var("CORG_TEST_POSTGRES_URL") {
-            Ok(server) => Self::on(Some(&server)).await,
-            Err(_) => Self::on(None).await,
-        }
+        Self::on(env::var("CORG_TEST_POSTGRES_URL").ok().as_deref(), None).await
+    }
+
+    /// A new installation that restores a backup of at most this many bytes.
+    pub async fn restoring_at_most(bytes: u64) -> Self {
+        Self::on(
+            env::var("CORG_TEST_POSTGRES_URL").ok().as_deref(),
+            Some(bytes),
+        )
+        .await
     }
 
     /// A running Corg with its own empty SQLite database, whatever
     /// database the other installations of this test run use.
     pub async fn on_sqlite() -> Self {
-        Self::on(None).await
+        Self::on(None, None).await
     }
 
-    async fn on(postgres_server: Option<&str>) -> Self {
+    async fn on(postgres_server: Option<&str>, max_restore_bytes: Option<u64>) -> Self {
         let data = TempDir::new().unwrap();
         let database_url = match postgres_server {
             Some(server) => create_postgres_database(server).await,
@@ -61,7 +69,15 @@ impl Installation {
         let clock = Arc::new(TestClock::new());
         let model_source = Arc::new(TestModelSource::new());
         let photo_reader = Arc::new(TestPhotoReader::default());
-        Self::start(data, database_url, clock, model_source, photo_reader).await
+        Self::start(
+            data,
+            database_url,
+            clock,
+            model_source,
+            photo_reader,
+            max_restore_bytes,
+        )
+        .await
     }
 
     async fn start(
@@ -70,15 +86,19 @@ impl Installation {
         clock: Arc<TestClock>,
         model_source: Arc<TestModelSource>,
         photo_reader: Arc<TestPhotoReader>,
+        max_restore_bytes: Option<u64>,
     ) -> Self {
         let db = db::connect(&database_url).await.unwrap();
         let photo_models =
             PhotoModels::open(data.path(), test_model_set(), model_source.clone()).unwrap();
         let documents = data.path().join("documents");
         let reader = photo_reader.clone();
-        let corg = Corg::new(db, clock.clone(), photo_models, &documents).with_photo_reader(
+        let mut corg = Corg::new(db, clock.clone(), photo_models, &documents).with_photo_reader(
             Arc::new(move |_| Ok(reader.clone() as Arc<dyn PhotoReader>)),
         );
+        if let Some(bytes) = max_restore_bytes {
+            corg = corg.restoring_at_most(bytes);
+        }
         // As when Corg starts.
         corg.remove_expired_from_trash().await.unwrap();
         let router = http::router(corg, false);
@@ -92,6 +112,7 @@ impl Installation {
             data,
             model_source,
             photo_reader,
+            max_restore_bytes,
         }
     }
 
@@ -104,6 +125,7 @@ impl Installation {
             self.clock,
             self.model_source,
             self.photo_reader,
+            self.max_restore_bytes,
         )
         .await
     }

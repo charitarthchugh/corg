@@ -24,7 +24,7 @@ use sea_orm::{
 use serde::{Deserialize, Serialize};
 use zip::{CompressionMethod, ZipArchive, ZipWriter, result::ZipError, write::SimpleFileOptions};
 
-use super::{Corg, Error, owner_only};
+use super::{Corg, Error, documents::MAX_DOCUMENT_BYTES, owner_only};
 use crate::{
     db::{
         category, document, extension_connection, installation, match_before_trash, membership,
@@ -41,8 +41,14 @@ pub const FORMAT_VERSION: u32 = 1;
 /// The name of the records inside a backup.
 const RECORDS: &str = "backup.json";
 
-/// Records are small. More than this is not a backup Corg made.
-const MAX_RECORDS_BYTES: u64 = 1024 * 1024 * 1024;
+/// The largest backup an installation restores unless it is told
+/// otherwise, in bytes: 4 GB. Restoring is open to anyone who reaches a new
+/// installation, so what it takes in has an end.
+pub const MAX_RESTORE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+
+/// Records are small, and they are read into memory. More than this is not
+/// a backup Corg made.
+const MAX_RECORDS_BYTES: u64 = 128 * 1024 * 1024;
 
 /// How often a backup is started again because a document was removed
 /// while its file was being copied.
@@ -266,13 +272,26 @@ impl Corg {
         }
     }
 
+    /// Refuses a backup of more bytes than this installation restores. An
+    /// upload is checked as it arrives, so that no more is taken in.
+    pub fn check_backup_size(&self, bytes: u64) -> Result<(), Error> {
+        if bytes > self.max_restore_bytes {
+            return Err(Error::BackupTooLarge {
+                max_bytes: self.max_restore_bytes,
+            });
+        }
+        Ok(())
+    }
+
     /// Restores the backup in `archive` into this new, empty installation:
     /// all of it, or nothing.
     pub async fn restore_backup(&self, archive: File) -> Result<Restored, Error> {
         self.check_restorable().await?;
+        self.check_backup_size(archive.metadata()?.len())?;
         let documents = self.documents.clone();
+        let max_bytes = self.max_restore_bytes;
         let (contents, unpacked) =
-            tokio::task::spawn_blocking(move || unpack(archive, &documents)).await??;
+            tokio::task::spawn_blocking(move || unpack(archive, &documents, max_bytes)).await??;
         let Contents {
             created_at,
             mut records,
@@ -376,15 +395,26 @@ impl Drop for Unpacked {
 /// Reads the records out of the archive and puts the file of each document
 /// in the document folder, after checking that the backup is one this Corg
 /// can restore and that all of it is there.
-fn unpack(archive: File, documents: &Path) -> Result<(Contents, Unpacked), Error> {
+///
+/// An archive can say one size and unpack into another, so nothing is
+/// trusted to be as small as it says: the records are read up to their
+/// limit, each document up to the size its record gives, and the documents
+/// together up to `max_bytes`, the most this installation restores.
+fn unpack(archive: File, documents: &Path, max_bytes: u64) -> Result<(Contents, Unpacked), Error> {
     let mut archive = ZipArchive::new(archive).map_err(|_| damaged("it is not a whole archive"))?;
+    let max_records_bytes = MAX_RECORDS_BYTES.min(max_bytes);
     let mut records = Vec::new();
     archive
         .by_name(RECORDS)
         .map_err(|_| damaged("it has no records"))?
-        .take(MAX_RECORDS_BYTES)
+        .take(max_records_bytes + 1)
         .read_to_end(&mut records)
         .map_err(|_| damaged("its records cannot be read"))?;
+    if records.len() as u64 > max_records_bytes {
+        return Err(damaged(
+            "its records are larger than the records of a backup can be",
+        ));
+    }
     let header: Header =
         serde_json::from_slice(&records).map_err(|_| damaged("its records cannot be read"))?;
     if header.format_version != u64::from(FORMAT_VERSION) {
@@ -394,6 +424,20 @@ fn unpack(archive: File, documents: &Path) -> Result<(Contents, Unpacked), Error
     }
     let contents: Contents =
         serde_json::from_slice(&records).map_err(|_| damaged("its records are not complete"))?;
+
+    // What the documents come to is known before any of them is unpacked.
+    let mut all_documents: u64 = 0;
+    for document in &contents.records.document {
+        let size = u64::try_from(document.size_bytes)
+            .map_err(|_| damaged("the file of a document is not whole"))?;
+        if size > MAX_DOCUMENT_BYTES as u64 {
+            return Err(damaged("a document is larger than a document can be"));
+        }
+        all_documents = all_documents.saturating_add(size);
+    }
+    if all_documents > max_bytes {
+        return Err(Error::BackupTooLarge { max_bytes });
+    }
 
     let mut unpacked = Unpacked { files: Vec::new() };
     let mut names = HashSet::new();
@@ -407,11 +451,11 @@ fn unpack(archive: File, documents: &Path) -> Result<(Contents, Unpacked), Error
         if !made_by_corg || !names.insert(name) {
             return Err(damaged("a document has a name Corg did not give it"));
         }
-        let mut entry = archive
+        let entry = archive
             .by_name(&entry_name(document))
             .map_err(|_| damaged("the file of a document is missing"))?;
-        let size = u64::try_from(document.size_bytes).ok();
-        if size != Some(entry.size()) {
+        let size = u64::try_from(document.size_bytes).unwrap_or_default();
+        if size != entry.size() {
             return Err(damaged("the file of a document is not whole"));
         }
         fs::create_dir_all(documents)?;
@@ -421,18 +465,27 @@ fn unpack(archive: File, documents: &Path) -> Result<(Contents, Unpacked), Error
             .create_new(true)
             .open(&path)?;
         unpacked.files.push(path);
-        // Reading to the end also checks the file against its checksum.
-        let mut contents = Vec::new();
-        let read = loop {
-            contents.resize(64 * 1024, 0);
-            match entry.read(&mut contents) {
-                Ok(0) => break Ok(()),
-                Ok(read) => file.write_all(&contents[..read])?,
-                Err(error) => break Err(error),
+        // The archive gave the size, and may unpack into more: one byte
+        // past it is enough to know. Reading to the end also checks the
+        // file against its checksum.
+        let mut entry = entry.take(size + 1);
+        let mut piece = vec![0; 64 * 1024];
+        let mut written: u64 = 0;
+        loop {
+            match entry.read(&mut piece) {
+                Ok(0) => break,
+                Ok(read) => {
+                    written += read as u64;
+                    if written > size {
+                        return Err(damaged("the file of a document is not whole"));
+                    }
+                    file.write_all(&piece[..read])?;
+                }
+                Err(_) => return Err(damaged("the file of a document is damaged")),
             }
-        };
-        if read.is_err() {
-            return Err(damaged("the file of a document is damaged"));
+        }
+        if written != size {
+            return Err(damaged("the file of a document is not whole"));
         }
     }
     Ok((contents, unpacked))

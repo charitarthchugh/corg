@@ -10,8 +10,11 @@ use crate::db::{
     person, purchase, returns,
 };
 
+/// The largest file that can be a document, in megabytes.
+pub const MAX_DOCUMENT_MEGABYTES: usize = 20;
+
 /// The largest file that can be a document.
-pub const MAX_DOCUMENT_BYTES: usize = 20 * 1024 * 1024;
+pub const MAX_DOCUMENT_BYTES: usize = MAX_DOCUMENT_MEGABYTES * 1024 * 1024;
 
 /// The longest name a document keeps, in characters.
 const MAX_NAME_LENGTH: usize = 200;

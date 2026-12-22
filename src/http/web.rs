@@ -150,8 +150,8 @@ impl PhotoModels {
         Self {
             installed: status.state == photo_models::State::Installed,
             downloading: status.state == photo_models::State::Downloading,
-            size: human_size(status.size_bytes),
-            downloaded: human_size(status.downloaded_bytes),
+            size: crate::size::readable(status.size_bytes),
+            downloaded: crate::size::readable(status.downloaded_bytes),
             percent: (status.downloaded_bytes * 100)
                 .checked_div(status.size_bytes)
                 .unwrap_or(100),
@@ -162,14 +162,6 @@ impl PhotoModels {
             },
             in_setup: origin == Origin::Setup,
         }
-    }
-}
-
-fn human_size(bytes: u64) -> String {
-    match bytes {
-        0..1_000 => format!("{bytes} bytes"),
-        1_000..1_000_000 => format!("{:.1} kB", bytes as f64 / 1e3),
-        _ => format!("{:.1} MB", bytes as f64 / 1e6),
     }
 }
 
