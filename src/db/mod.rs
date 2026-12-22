@@ -1,6 +1,10 @@
 pub mod installation;
+pub mod membership;
 mod migration;
 pub mod person;
+pub mod product;
+pub mod purchase;
+pub mod purchase_line;
 pub mod session;
 
 use sea_orm::{ConnectOptions, Database, DatabaseConnection, DbErr};

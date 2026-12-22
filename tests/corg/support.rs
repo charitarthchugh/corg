@@ -117,6 +117,10 @@ impl Visitor {
         self.client.put(format!("{}{path}", self.url))
     }
 
+    pub fn patch(&self, path: &str) -> RequestBuilder {
+        self.client.patch(format!("{}{path}", self.url))
+    }
+
     pub fn delete(&self, path: &str) -> RequestBuilder {
         self.client.delete(format!("{}{path}", self.url))
     }
@@ -134,6 +138,20 @@ impl Visitor {
             .json(&json!({ "name": name, "password": password }))
             .send()
             .await
+            .unwrap()
+    }
+
+    /// Adds a membership and returns its id.
+    pub async fn add_membership(&self, name: &str) -> i64 {
+        let response = self
+            .post("/api/memberships")
+            .json(&json!({ "name": name }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 201);
+        response.json::<Value>().await.unwrap()["id"]
+            .as_i64()
             .unwrap()
     }
 

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Memberships{% endblock %}
+{% block body %}
+{% include "header.html" %}
+<main>
+  <h1>Memberships</h1>
+  <p>The Costco memberships the household buys on. They are separate from the people who sign in to Corg.</p>
+  {% include "error.html" %}
+  {% for membership in memberships %}
+  <form method="post" action="/memberships/{{ membership.id }}">
+    <label>Name
+      <input name="name" value="{{ membership.name }}" required>
+    </label>
+    <button>Rename</button>
+  </form>
+  {% endfor %}
+  <h2>Add a membership</h2>
+  <form method="post" action="/memberships">
+    <label>Name
+      <input name="name" value="" required>
+    </label>
+    <button>Add membership</button>
+  </form>
+</main>
+{% endblock %}

@@ -4,6 +4,8 @@ A self-hosted record, shared by one household, of what it bought from Costco US 
 
 Corg is at an early stage. So far you can set up an installation, sign in and sign out. The Owner can also add people to the household as Members, remove their access, and name the household in the settings.
 
+Everyone in the household can record its Costco memberships, and record a Warehouse Purchase by hand with its purchase lines, tax and total. They can all browse the purchases, newest first, open one and correct it, and a purchase stays when the person who added it is removed. Purchase lines with the same Costco item number share one product, and the product's page shows every purchase line for it.
+
 ## Run it with Docker
 
 ```sh

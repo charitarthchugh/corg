@@ -13,6 +13,9 @@
 {% endif %}
 <main>
   <h1>{% if household_name.is_empty() %}Corg{% else %}{{ household_name }}{% endif %}</h1>
-  <p>Nothing is recorded yet.</p>
+  <ul>
+    <li><a href="/purchases">Purchases</a></li>
+    <li><a href="/memberships">Memberships</a></li>
+  </ul>
 </main>
 {% endblock %}

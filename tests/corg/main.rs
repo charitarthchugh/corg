@@ -1,4 +1,7 @@
+mod memberships;
 mod people;
+mod purchases;
+mod purchases_web;
 mod samples;
 mod settings;
 mod setup;
