@@ -59,7 +59,8 @@ struct CategoryChoice {
 struct ProductLineRow {
     purchase_id: i32,
     purchased_on: String,
-    warehouse: String,
+    /// The warehouse, or the order number of an Online Order.
+    bought: String,
     quantity: i32,
     price: String,
 }
@@ -180,7 +181,7 @@ async fn show_product(
         .map(|line| ProductLineRow {
             purchase_id: line.purchase.id,
             purchased_on: line.purchase.purchased_on,
-            warehouse: line.purchase.warehouse,
+            bought: super::purchases::bought(line.purchase.warehouse, line.purchase.order_number),
             quantity: line.quantity,
             price: money::dollars(line.price_cents),
         })
