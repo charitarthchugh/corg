@@ -32,7 +32,7 @@
   <table>
     <caption>Every purchase line for this product</caption>
     <thead>
-      <tr><th>Date</th><th>Warehouse or order</th><th>Quantity</th><th class="money">Price</th></tr>
+      <tr><th>Date</th><th>Warehouse or order</th><th>Quantity</th><th class="money">Price</th><th class="money">Price Paid</th></tr>
     </thead>
     <tbody>
       {% for line in lines %}
@@ -41,10 +41,12 @@
         <td>{{ line.bought }}</td>
         <td>{{ line.quantity }}</td>
         <td class="money">${{ line.price }}</td>
+        <td class="money">${{ line.price_paid }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  <p>Price Paid is what a purchase line cost after its discounts and its share of any order-wide discount, before tax, shipping and fees. Compare it between purchases to see how the price has changed.</p>
   {% endif %}
 </main>
 {% endblock %}

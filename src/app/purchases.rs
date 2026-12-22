@@ -9,10 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Corg, Error,
+    locks::lock_purchase,
     online_orders::Progress,
     price_adjustments::{self, PriceAdjustment},
     products::{self, Product},
-    returns::{lock_purchase, returned_quantities},
+    returns::returned_quantities,
 };
 use crate::db::{
     membership, person, product,
@@ -36,6 +37,14 @@ pub struct WarehousePurchaseDetails {
     pub total_cents: i64,
 }
 
+/// The quantity of a purchase line or return line whose quantity a person
+/// left out: most lines are for one.
+pub const QUANTITY_WHEN_LEFT_OUT: i32 = 1;
+
+pub(super) fn quantity_when_left_out() -> i32 {
+    QUANTITY_WHEN_LEFT_OUT
+}
+
 #[derive(Deserialize)]
 pub struct PurchaseLineDetails {
     /// The purchase line to correct. Without it, the line is new.
@@ -45,6 +54,8 @@ pub struct PurchaseLineDetails {
     /// Names the product the first time its item number is recorded.
     #[serde(default)]
     pub name: String,
+    /// Left out, it is [`QUANTITY_WHEN_LEFT_OUT`].
+    #[serde(default = "quantity_when_left_out")]
     pub quantity: i32,
     /// The price of the whole quantity, before its discounts and tax.
     pub price_cents: i64,
@@ -99,7 +110,8 @@ pub struct PurchaseLine {
     /// The line's share of the order-wide discount.
     pub order_discount_share_cents: i64,
     /// What the line cost after its discounts and its share of any
-    /// order-wide discount, before tax, shipping and fees.
+    /// order-wide discount, before tax, shipping and fees. A Cancelled
+    /// quantity is not charged, so it costs nothing.
     pub price_paid_cents: i64,
     /// Money given back on the line since. Not a return, and not taken off
     /// Price Paid.
@@ -145,6 +157,10 @@ pub struct ProductPurchaseLine {
     pub purchase: PurchaseOfLine,
     pub quantity: i32,
     pub price_cents: i64,
+    /// What the line cost after its discounts and its share of any
+    /// order-wide discount, before tax, shipping and fees. This is what
+    /// makes prices comparable between purchases.
+    pub price_paid_cents: i64,
 }
 
 #[derive(Clone, Serialize)]
@@ -186,14 +202,6 @@ impl WarehousePurchaseDetails {
     }
 }
 
-/// Why an Online Order is refused where a Warehouse Purchase is corrected.
-pub fn only_a_warehouse_purchase_is_corrected() -> Error {
-    Error::Invalid(
-        "Only a Warehouse Purchase can be corrected this way. Change an Online Order's progress on its lines."
-            .to_owned(),
-    )
-}
-
 /// The date a person entered for a purchase.
 pub(super) fn date_of_purchase(entered: &str) -> Result<NaiveDate, Error> {
     NaiveDate::parse_from_str(entered.trim(), "%Y-%m-%d")
@@ -213,25 +221,25 @@ pub(super) fn check_lines(lines: &mut [PurchaseLineDetails]) -> Result<(), Error
         }
         if line.quantity < 1 {
             return invalid(format!(
-                "Enter a quantity of at least 1 for item {}.",
+                "Enter a quantity of at least 1 for item number {}.",
                 line.item_number
             ));
         }
         if line.price_cents < 0 {
             return invalid(format!(
-                "The price of item {} cannot be less than zero.",
+                "The price of item number {} cannot be less than zero.",
                 line.item_number
             ));
         }
         if line.discount_cents < 0 {
             return invalid(format!(
-                "The discount on item {} cannot be less than zero.",
+                "The discount on item number {} cannot be less than zero.",
                 line.item_number
             ));
         }
         if line.discount_cents > line.price_cents {
             return invalid(format!(
-                "The discount on item {} cannot be more than its price of ${}.",
+                "The discount on item number {} cannot be more than its price of ${}.",
                 line.item_number,
                 money::dollars(line.price_cents)
             ));
@@ -290,7 +298,7 @@ impl Corg {
             if line.id.is_some() {
                 return invalid("A new purchase cannot contain an existing purchase line.");
             }
-            let product = product_for(&transaction, line).await?;
+            let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
             new_line(purchase.id, product.id, position, line)
                 .insert(&transaction)
                 .await?;
@@ -319,7 +327,9 @@ impl Corg {
             .await?
             .ok_or(Error::NotFound("purchase"))?;
         if purchase.kind != Kind::Warehouse {
-            return Err(only_a_warehouse_purchase_is_corrected());
+            return invalid(
+                "Only a Warehouse Purchase can be corrected this way. Correct an Online Order as an Online Order, with its order number, shipping and fees.",
+            );
         }
         require_membership(&transaction, details.membership_id).await?;
         let mut purchase: purchase::ActiveModel = purchase.into();
@@ -331,60 +341,7 @@ impl Corg {
         purchase.total_cents = Set(details.total_cents);
         purchase.update(&transaction).await?;
 
-        let mut removed: HashMap<i32, purchase_line::Model> = purchase_line::Entity::find()
-            .filter(purchase_line::Column::PurchaseId.eq(id))
-            .all(&transaction)
-            .await?
-            .into_iter()
-            .map(|line| (line.id, line))
-            .collect();
-        // What is on confirmed return lines was bought: Kept is never negative.
-        let returned = returned_quantities(&transaction).await?;
-        for (position, line) in details.lines.iter().enumerate() {
-            let product = product_for(&transaction, line).await?;
-            let mut corrected = new_line(id, product.id, position, line);
-            match line.id {
-                Some(line_id) => {
-                    if removed.remove(&line_id).is_none() {
-                        return invalid("A purchase line does not belong to this purchase.");
-                    }
-                    let returned = returned.get(&line_id).copied().unwrap_or(0);
-                    if i64::from(line.quantity) < returned {
-                        return invalid(format!(
-                            "{returned} of item {} are on confirmed return lines, so its quantity cannot be less than {returned}. Undo the matches first.",
-                            line.item_number
-                        ));
-                    }
-                    corrected.id = Set(line_id);
-                    corrected.update(&transaction).await?;
-                }
-                None => {
-                    corrected.insert(&transaction).await?;
-                }
-            }
-        }
-        let mut returned_from: Vec<&purchase_line::Model> = removed
-            .values()
-            .filter(|line| returned.contains_key(&line.id))
-            .collect();
-        returned_from.sort_by_key(|line| line.position);
-        if let Some(line) = returned_from.first() {
-            let product = product::Entity::find_by_id(line.product_id)
-                .one(&transaction)
-                .await?
-                .ok_or(Error::NotFound("product"))?;
-            return invalid(format!(
-                "Item {} has confirmed return lines, so its purchase line cannot be removed. Undo the matches first.",
-                product.item_number
-            ));
-        }
-        if !removed.is_empty() {
-            price_adjustments::remove_with_lines(&transaction, removed.keys().copied()).await?;
-            purchase_line::Entity::delete_many()
-                .filter(purchase_line::Column::Id.is_in(removed.into_keys()))
-                .exec(&transaction)
-                .await?;
-        }
+        correct_lines(&transaction, id, Kind::Warehouse, &details.lines).await?;
         let purchase = load_purchase(&transaction, id).await?;
         // A corrected price or discount can leave less paid for a line than
         // its Price Adjustments gave back.
@@ -443,6 +400,31 @@ impl Corg {
             .into_iter()
             .map(|purchase| (purchase.id, purchase))
             .collect();
+        // Price Paid depends on the other lines of the same purchase.
+        let mut lines_of_purchases: HashMap<i32, Vec<purchase_line::Model>> = HashMap::new();
+        let all_lines = purchase_line::Entity::find()
+            .filter(purchase_line::Column::PurchaseId.is_in(purchases.keys().copied()))
+            .order_by_asc(purchase_line::Column::Position)
+            .order_by_asc(purchase_line::Column::Id)
+            .all(&self.db)
+            .await?;
+        for line in all_lines {
+            lines_of_purchases
+                .entry(line.purchase_id)
+                .or_default()
+                .push(line);
+        }
+        let price_paid: HashMap<i32, i64> = lines_of_purchases
+            .iter()
+            .filter_map(|(purchase_id, lines)| Some((purchases.get(purchase_id)?, lines)))
+            .flat_map(|(purchase, lines)| {
+                let paid = paid_for_lines(purchase, lines);
+                lines
+                    .iter()
+                    .zip(paid)
+                    .map(|(line, paid)| (line.id, paid.price_paid_cents))
+            })
+            .collect();
         let mut lines: Vec<_> = lines
             .into_iter()
             .filter_map(|line| Some((purchases.get(&line.purchase_id)?, line)))
@@ -464,6 +446,7 @@ impl Corg {
                 },
                 quantity: line.quantity,
                 price_cents: line.price_cents,
+                price_paid_cents: price_paid.get(&line.id).copied().unwrap_or_default(),
             })
             .collect();
         Ok(ProductHistory {
@@ -471,6 +454,96 @@ impl Corg {
             purchase_lines,
         })
     }
+}
+
+/// Replaces the lines of a purchase with those a person entered. Lines given
+/// with their id stay the same purchase lines, lines without one are added,
+/// and lines left out are removed with their Price Adjustments.
+///
+/// A line with confirmed return lines stays, keeps its product and keeps at
+/// least the quantity that was returned: Kept is never negative, and a
+/// return line is matched to a purchase line of the same product.
+///
+/// On an Online Order a new line starts Ordered, and a line that stays
+/// keeps its progress: see [`Progress::with_quantity`].
+pub(super) async fn correct_lines(
+    db: &impl ConnectionTrait,
+    purchase_id: i32,
+    kind: Kind,
+    lines: &[PurchaseLineDetails],
+) -> Result<(), Error> {
+    let online = kind == Kind::Online;
+    let mut removed: HashMap<i32, purchase_line::Model> = purchase_line::Entity::find()
+        .filter(purchase_line::Column::PurchaseId.eq(purchase_id))
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|line| (line.id, line))
+        .collect();
+    let returned = returned_quantities(db).await?;
+    for (position, line) in lines.iter().enumerate() {
+        let product = product_numbered(db, &line.item_number, &line.name).await?;
+        let mut corrected = new_line(purchase_id, product.id, position, line);
+        let Some(line_id) = line.id else {
+            if online {
+                Progress::ordered(line.quantity).set_on(&mut corrected);
+            }
+            corrected.insert(db).await?;
+            continue;
+        };
+        let Some(recorded) = removed.remove(&line_id) else {
+            return invalid("A purchase line does not belong to this purchase.");
+        };
+        if online {
+            // What is Delivered is taken away last, so it stays at least
+            // what was returned whenever the quantity does.
+            Progress::of(&recorded)
+                .with_quantity(recorded.quantity, line.quantity)
+                .set_on(&mut corrected);
+        }
+        let returned = returned.get(&line_id).copied().unwrap_or(0);
+        if returned > 0 && recorded.product_id != product.id {
+            return invalid(format!(
+                "The purchase line for item number {} has confirmed return lines, so its item number cannot be corrected. Undo the matches first.",
+                item_number_of(db, recorded.product_id).await?
+            ));
+        }
+        if i64::from(line.quantity) < returned {
+            return invalid(format!(
+                "{returned} of the purchase line for item number {} are on confirmed return lines, so its quantity cannot be less than {returned}. Undo the matches first.",
+                line.item_number
+            ));
+        }
+        corrected.id = Set(line_id);
+        corrected.update(db).await?;
+    }
+    let mut returned_from: Vec<&purchase_line::Model> = removed
+        .values()
+        .filter(|line| returned.contains_key(&line.id))
+        .collect();
+    returned_from.sort_by_key(|line| line.position);
+    if let Some(line) = returned_from.first() {
+        return invalid(format!(
+            "The purchase line for item number {} has confirmed return lines, so it cannot be removed. Undo the matches first.",
+            item_number_of(db, line.product_id).await?
+        ));
+    }
+    if !removed.is_empty() {
+        price_adjustments::remove_with_lines(db, removed.keys().copied()).await?;
+        purchase_line::Entity::delete_many()
+            .filter(purchase_line::Column::Id.is_in(removed.into_keys()))
+            .exec(db)
+            .await?;
+    }
+    Ok(())
+}
+
+async fn item_number_of(db: &impl ConnectionTrait, product_id: i32) -> Result<String, Error> {
+    let product = product::Entity::find_by_id(product_id)
+        .one(db)
+        .await?
+        .ok_or(Error::NotFound("product"))?;
+    Ok(product.item_number)
 }
 
 /// Purchases as the lists show them, in the order given.
@@ -505,17 +578,14 @@ pub(super) async fn summaries(
 pub(super) async fn require_membership(db: &impl ConnectionTrait, id: i32) -> Result<(), Error> {
     match membership::Entity::find_by_id(id).one(db).await? {
         Some(_) => Ok(()),
-        None => invalid("Choose one of the household's memberships."),
+        None => Err(not_a_membership()),
     }
 }
 
-/// The product with the line's item number, added if this is the first
-/// purchase line for it.
-pub(super) async fn product_for(
-    db: &impl ConnectionTrait,
-    line: &PurchaseLineDetails,
-) -> Result<product::Model, Error> {
-    product_numbered(db, &line.item_number, &line.name).await
+/// Why a purchase, a return or an import is refused when what was given as
+/// its membership is not one of the household's.
+pub fn not_a_membership() -> Error {
+    Error::Invalid("Choose one of the household's memberships.".to_owned())
 }
 
 /// The product with an item number, added under `name` if this is the first
@@ -534,7 +604,7 @@ pub(super) async fn product_numbered(
         return Ok(product);
     }
     if name.is_empty() {
-        return invalid(format!("Enter a name for item {item_number}."));
+        return invalid(format!("Enter a name for item number {item_number}."));
     }
     // Someone else may add the same product at this moment. Their product
     // then serves both.
@@ -577,6 +647,48 @@ pub(super) fn new_line(
     }
 }
 
+/// What a purchase line cost.
+struct Paid {
+    /// The line's share of the order-wide discount.
+    order_discount_share_cents: i64,
+    /// Price Paid: what was charged for the line after its discounts and
+    /// that share, before tax, shipping and fees.
+    price_paid_cents: i64,
+}
+
+/// What each line of a purchase cost, in the order of `lines`, which must
+/// be all the lines of the purchase.
+///
+/// A Cancelled quantity is not charged. So a line is charged its price
+/// after its own discounts for the part of its quantity that is not
+/// Cancelled, and the order-wide discount is shared in proportion to what
+/// the lines were charged: a wholly Cancelled line takes no share and its
+/// Price Paid is zero. The discount never takes off more than was charged.
+fn paid_for_lines(purchase: &purchase::Model, lines: &[purchase_line::Model]) -> Vec<Paid> {
+    let charged: Vec<i64> = lines
+        .iter()
+        .map(|line| {
+            money::part_charged(
+                line.price_cents - line.discount_cents,
+                line.quantity - line.cancelled_quantity,
+                line.quantity,
+            )
+        })
+        .collect();
+    // The sum of many amounts of cents can be too large for 64 bits.
+    let all_charged: i128 = charged.iter().map(|cents| i128::from(*cents)).sum();
+    let discount = i128::from(purchase.order_discount_cents).min(all_charged);
+    let shares = money::shares(i64::try_from(discount).unwrap_or(i64::MAX), &charged);
+    charged
+        .into_iter()
+        .zip(shares)
+        .map(|(charged, share)| Paid {
+            order_discount_share_cents: share,
+            price_paid_cents: charged - share,
+        })
+        .collect()
+}
+
 /// A purchase with its lines. One that is in Trash is not found, so
 /// nothing that ends by loading the purchase can change it there.
 pub(super) async fn load_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Purchase, Error> {
@@ -617,16 +729,12 @@ pub(super) async fn described(
         .await?;
     let products = products::described(db, products).await?;
     let online = purchase.kind == Kind::Online;
-    let after_line_discounts: Vec<i64> = lines
-        .iter()
-        .map(|line| line.price_cents - line.discount_cents)
-        .collect();
-    let shares = money::shares(purchase.order_discount_cents, &after_line_discounts);
+    let paid = paid_for_lines(&purchase, &lines);
     let mut adjustments = price_adjustments::of_lines(db, lines.iter().map(|line| line.id)).await?;
     let lines = lines
         .into_iter()
-        .zip(shares)
-        .filter_map(|(line, share)| {
+        .zip(paid)
+        .filter_map(|(line, paid)| {
             let price_adjustments = adjustments.remove(&line.id).unwrap_or_default();
             Some(PurchaseLine {
                 id: line.id,
@@ -635,8 +743,8 @@ pub(super) async fn described(
                 price_cents: line.price_cents,
                 progress: online.then(|| Progress::of(&line)),
                 discount_cents: line.discount_cents,
-                order_discount_share_cents: share,
-                price_paid_cents: line.price_cents - line.discount_cents - share,
+                order_discount_share_cents: paid.order_discount_share_cents,
+                price_paid_cents: paid.price_paid_cents,
                 // The sum of many amounts of cents can be too large for 64 bits.
                 price_adjustments_cents: price_adjustments
                     .iter()

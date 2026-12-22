@@ -49,8 +49,11 @@
     return copy;
   }
 
+  // The kind is named as Corg names the kind of a purchase: 'warehouse' for
+  // a warehouse receipt, of a purchase or of a return, and 'online' for an
+  // online order.
   function captured(kind, copy) {
-    const title = kind === 'receipt' ? 'Costco warehouse receipt' : 'Costco online order';
+    const title = kind === 'warehouse' ? 'Costco warehouse receipt' : 'Costco online order';
     return {
       ok: true,
       kind,
@@ -65,7 +68,7 @@
     const copy = clean(receipt.cloneNode(true));
     // Corg finds the receipt by this name.
     copy.setAttribute('id', 'dataToPrint');
-    return captured('receipt', copy);
+    return captured('warehouse', copy);
   }
 
   // An online order is the page from its order number on.
@@ -102,7 +105,7 @@
     for (const element of copy.querySelectorAll('nav, header, footer, [role="dialog"]')) {
       element.remove();
     }
-    return captured('order', clean(copy));
+    return captured('online', clean(copy));
   }
 
   return { ok: false, message: NOT_FOUND };

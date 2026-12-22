@@ -1,36 +1,13 @@
 //! Importing a return from the receipt of a return.
 
-use std::fs;
-
-use reqwest::{
-    Response,
-    multipart::{Form, Part},
-};
+use reqwest::Response;
 use serde_json::{Value, json};
 
-use crate::support::{Installation, Visitor};
-
-fn sample(name: &str) -> Vec<u8> {
-    fs::read(format!("tests/samples/costco/{name}")).unwrap()
-}
+use crate::support::{Installation, Visitor, return_receipt_with_wrong_total, sample, upload};
 
 /// What a sample is expected to be read as, written beside it by hand.
 fn expected(name: &str) -> Value {
     serde_json::from_slice(&sample(&format!("{name}.json"))).unwrap()
-}
-
-/// Uploads a document to import, the way a browser's form does.
-async fn upload(person: &Visitor, membership: i64, name: &str, contents: Vec<u8>) -> Response {
-    let file = Part::bytes(contents).file_name(name.to_owned());
-    let form = Form::new()
-        .text("membership_id", membership.to_string())
-        .part("file", file);
-    person
-        .post("/api/imports")
-        .multipart(form)
-        .send()
-        .await
-        .unwrap()
 }
 
 /// Imports a document that Corg has not seen and returns the whole answer.
@@ -106,16 +83,6 @@ async fn uploading_the_sample_return_receipt_creates_the_return_and_its_lines() 
         // A return is not a purchase.
         assert_eq!(member.get_json("/api/purchases").await, json!([]));
     }
-}
-
-/// The sample return receipt with a printed total that is 2.00 more than
-/// its subtotal and tax come to.
-fn return_receipt_with_wrong_total() -> Vec<u8> {
-    let page = String::from_utf8(sample("warehouse_return_receipt.html")).unwrap();
-    let printed = "<td>Total</td><td><span>33.20-</span></td>";
-    assert!(page.contains(printed));
-    page.replace(printed, "<td>Total</td><td><span>35.20-</span></td>")
-        .into_bytes()
 }
 
 /// How many of an item number are Kept.
@@ -385,4 +352,55 @@ async fn approving_a_return_needs_a_signed_in_person_and_an_existing_return() {
     assert_eq!(refused.status(), 401);
     let missing = owner.post("/api/returns/1/approve").send().await.unwrap();
     assert_eq!(missing.status(), 404);
+}
+
+#[tokio::test]
+async fn an_imported_return_that_needs_review_can_be_corrected_and_then_approved() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let mut imported = import(
+        &owner,
+        membership,
+        "wrong_total.html",
+        return_receipt_with_wrong_total(),
+    )
+    .await;
+    let a_return = imported["return"].take();
+    assert_eq!(a_return["needs_review"], true);
+    let line = |line: &Value, quantity: i64| {
+        json!({
+            "id": line["id"],
+            "item_number": line["product"]["item_number"],
+            "quantity": quantity,
+            "refund_cents": line["refund_cents"],
+        })
+    };
+
+    // The total was read wrongly, and so was the quantity of the first line.
+    let path = format!("/api/returns/{}", a_return["id"]);
+    let correction = json!({
+        "returned_on": a_return["returned_on"],
+        "membership_id": membership,
+        "lines": [line(&a_return["lines"][0], 2), line(&a_return["lines"][1], 1)],
+        "refund_total_cents": 3320,
+    });
+    let response = owner.put(&path).json(&correction).send().await.unwrap();
+
+    assert_eq!(response.status(), 200);
+    let corrected: Value = response.json().await.unwrap();
+    assert_eq!(corrected["refund_total_cents"], 3320);
+    assert_eq!(corrected["lines"][0]["quantity"], 2);
+    assert_eq!(corrected["lines"][0]["id"], a_return["lines"][0]["id"]);
+    assert_eq!(corrected["receipt_number"], a_return["receipt_number"]);
+    // Correcting alone does not approve it.
+    assert_eq!(corrected["needs_review"], true);
+    assert_eq!(corrected["review_note"], a_return["review_note"]);
+
+    let approve = format!("/api/returns/{}/approve", a_return["id"]);
+    let approved = owner.post(&approve).send().await.unwrap();
+    assert_eq!(approved.status(), 200);
+    let approved: Value = approved.json().await.unwrap();
+    assert_eq!(approved["needs_review"], false);
+    assert_eq!(approved["lines"], corrected["lines"]);
 }

@@ -132,7 +132,7 @@ async fn price_adjustments_that_total_more_than_was_paid_for_the_line_are_refuse
     assert_refused(
         response,
         422,
-        "The Price Adjustments on item 1234567 would total $27.99, more than the $27.98 paid for it.",
+        "The Price Adjustments on the purchase line for item number 1234567 would total $27.99, more than the $27.98 paid for it.",
     )
     .await;
     let opened = owner
@@ -361,7 +361,7 @@ async fn a_purchase_line_cannot_be_corrected_to_cost_less_than_its_price_adjustm
     assert_refused(
         response,
         422,
-        "The Price Adjustments on item 1234567 would total $4.00, more than the $3.99 paid for it.",
+        "The Price Adjustments on the purchase line for item number 1234567 would total $4.00, more than the $3.99 paid for it.",
     )
     .await;
     assert_eq!(owner.get_json(&path).await, adjusted);
@@ -469,4 +469,70 @@ async fn a_member_records_price_adjustments_and_a_visitor_does_not() {
         assert_refused(response, 401, "Sign in first.").await;
     }
     assert_eq!(member.delete(&path).send().await.unwrap().status(), 200);
+}
+
+#[tokio::test]
+async fn a_line_with_price_adjustments_cannot_be_cancelled_down_to_less_than_they_gave_back() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let order = json!({
+        "order_number": "1122334455",
+        "purchased_on": "2026-03-02",
+        "membership_id": membership,
+        "lines": [
+            { "item_number": "4000456", "name": "Bath Towel", "quantity": 4, "price_cents": 4000 },
+        ],
+        "shipping_cents": 0,
+        "fees_cents": 0,
+        "tax_cents": 0,
+        "total_cents": 4000,
+    });
+    let response = owner.post("/api/online-orders").json(&order).send().await;
+    let order: Value = response.unwrap().json().await.unwrap();
+    let adjustment = json!({ "adjusted_on": "2026-03-10", "amount_cents": 2500 });
+    adjust(&owner, &order, 0, adjustment).await;
+    let path = format!(
+        "/api/purchases/{}/lines/{}/progress",
+        order["id"], order["lines"][0]["id"]
+    );
+
+    // Two towels Cancelled leaves 20.00 paid, less than the 25.00 given back.
+    let progress = json!({ "delivered": 2, "cancelled": 2 });
+    let response = owner.put(&path).json(&progress).send().await.unwrap();
+
+    assert_refused(
+        response,
+        422,
+        "The Price Adjustments on the purchase line for item number 4000456 would total $25.00, more than the $20.00 paid for it.",
+    )
+    .await;
+    let progress = json!({ "delivered": 3, "cancelled": 1 });
+    let response = owner.put(&path).json(&progress).send().await.unwrap();
+    assert_eq!(response.status(), 200);
+}
+
+#[tokio::test]
+async fn people_adjusting_at_once_cannot_get_back_more_than_was_paid_for_the_line() {
+    let (installation, owner, purchase) = household().await;
+    let member = installation.member("Sam").await;
+
+    // Eight adjustments of 9.00 at once, on a line that cost 27.98.
+    let mut attempts = tokio::task::JoinSet::new();
+    for attempt in 0..8 {
+        let person = if attempt % 2 == 0 { &owner } else { &member };
+        let adjustment = json!({ "adjusted_on": "2026-01-29", "amount_cents": 900 });
+        let request = person.post(&adjustments_of(&purchase, 0)).json(&adjustment);
+        attempts.spawn(request.send());
+    }
+    let mut statuses = Vec::new();
+    while let Some(response) = attempts.join_next().await {
+        statuses.push(response.unwrap().unwrap().status().as_u16());
+    }
+
+    statuses.sort_unstable();
+    assert_eq!(statuses, [201, 201, 201, 422, 422, 422, 422, 422]);
+    let path = format!("/api/purchases/{}", purchase["id"]);
+    let opened = owner.get_json(&path).await;
+    assert_eq!(opened["lines"][0]["price_adjustments_cents"], 2700);
 }

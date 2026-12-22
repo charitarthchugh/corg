@@ -11,18 +11,18 @@ use super::{SignedIn, WebError, page};
 use crate::{
     app::{
         Corg, Error,
-        documents::{Document, MAX_DOCUMENT_BYTES},
+        documents::{Document, MAX_DOCUMENT_MEGABYTES},
         memberships::MembershipDetails,
         online_orders::{OnlineOrderDetails, Progress},
         price_adjustments::PriceAdjustmentDetails,
         purchases::{
-            Purchase, PurchaseLineDetails, WarehousePurchaseDetails,
-            only_a_warehouse_purchase_is_corrected,
+            Purchase, PurchaseLineDetails, QUANTITY_WHEN_LEFT_OUT, WarehousePurchaseDetails,
+            not_a_membership,
         },
     },
     db::{document::MediaType, membership, purchase::Kind},
     http::AppState,
-    money,
+    money, size,
 };
 
 pub fn router() -> Router<AppState> {
@@ -50,6 +50,7 @@ pub fn router() -> Router<AppState> {
             post(remove_price_adjustment),
         )
         .route("/online-orders", post(record_online_order))
+        .route("/online-orders/{id}", post(correct_online_order))
         .route("/online-orders/new", get(new_online_order_page))
 }
 
@@ -141,23 +142,10 @@ pub(super) fn document_rows(documents: Vec<Document>) -> Vec<DocumentRow> {
                 MediaType::Png => "PNG",
                 MediaType::Html => "Saved page",
             },
-            size: readable_size(document.size_bytes),
+            size: size::readable(u64::try_from(document.size_bytes).unwrap_or_default()),
             is_photo: matches!(document.media_type, MediaType::Jpeg | MediaType::Png),
         })
         .collect()
-}
-
-/// A size as people say it, such as "340 KB".
-fn readable_size(bytes: i64) -> String {
-    match bytes {
-        ..1024 => format!("{bytes} bytes"),
-        1024..1_048_576 => format!("{} KB", bytes / 1024),
-        _ => format!(
-            "{}.{} MB",
-            bytes / 1_048_576,
-            bytes % 1_048_576 * 10 / 1_048_576
-        ),
-    }
 }
 
 struct LineRow {
@@ -318,7 +306,8 @@ struct EnteredLine {
     discount: String,
 }
 
-/// A discount as a form or page holds it: nothing when there is none.
+/// A discount, or another amount that may be left out, as a form or page
+/// holds it: nothing when there is none.
 fn discount(cents: i64) -> String {
     match cents {
         0 => String::new(),
@@ -369,9 +358,9 @@ impl Entered {
         Self {
             purchased_on: purchase.purchased_on.clone(),
             warehouse: purchase.warehouse.clone().unwrap_or_default(),
-            order_number: String::new(),
-            shipping: String::new(),
-            fees: String::new(),
+            order_number: purchase.order_number.clone().unwrap_or_default(),
+            shipping: purchase.shipping_cents.map(discount).unwrap_or_default(),
+            fees: purchase.fees_cents.map(discount).unwrap_or_default(),
             membership_id: purchase.membership.id.to_string(),
             lines: purchase
                 .lines
@@ -435,9 +424,7 @@ impl Entered {
     }
 
     fn membership(&self) -> Result<i32, Error> {
-        self.membership_id
-            .parse()
-            .map_err(|_| Error::Invalid("Choose one of the household's memberships.".to_owned()))
+        self.membership_id.parse().map_err(|_| not_a_membership())
     }
 
     fn total_cents(&self) -> Result<i64, Error> {
@@ -458,23 +445,23 @@ impl Entered {
                 })?),
             };
             let quantity = match line.quantity.trim() {
-                "" => 1,
+                "" => QUANTITY_WHEN_LEFT_OUT,
                 quantity => quantity.parse().map_err(|_| {
                     invalid(format!(
-                        "Enter the quantity of item {item_number} as a whole number."
+                        "Enter the quantity of item number {item_number} as a whole number."
                     ))
                 })?,
             };
             let price_cents = money::cents(&line.price).ok_or_else(|| {
                 invalid(format!(
-                    "Enter the price of item {item_number} in dollars and cents, like 12.99."
+                    "Enter the price of item number {item_number} in dollars and cents, like 12.99."
                 ))
             })?;
             let discount_cents = match line.discount.trim() {
                 "" => 0,
                 discount => money::cents(discount).ok_or_else(|| {
                     invalid(format!(
-                        "Enter the discount on item {item_number} in dollars and cents, like 4.00."
+                        "Enter the discount on item number {item_number} in dollars and cents, like 4.00."
                     ))
                 })?,
             };
@@ -508,6 +495,15 @@ enum FormFor {
     NewPurchase,
     NewOnlineOrder,
     Correction(i32),
+    OnlineOrderCorrection(i32),
+}
+
+impl FormFor {
+    /// Whether the form is for an Online Order, with its order number,
+    /// shipping and fees in place of a warehouse.
+    fn is_online(&self) -> bool {
+        matches!(self, Self::NewOnlineOrder | Self::OnlineOrderCorrection(_))
+    }
 }
 
 async fn purchase_form(
@@ -542,6 +538,11 @@ async fn purchase_form(
             "Save corrections",
             format!("/purchases/{id}"),
         ),
+        FormFor::OnlineOrderCorrection(id) => (
+            "Correct an Online Order",
+            "Save corrections",
+            format!("/online-orders/{id}"),
+        ),
     };
     let already_recorded = match error {
         Some(Error::OrderAlreadyRecorded { purchase_id, .. }) => Some(purchase_id),
@@ -563,7 +564,7 @@ async fn purchase_form(
         error,
         already_recorded,
         in_trash,
-        online: matches!(form_for, FormFor::NewOnlineOrder),
+        online: form_for.is_online(),
         heading,
         button,
         action,
@@ -602,6 +603,10 @@ async fn save_purchase(
         },
         FormFor::Correction(id) => match entered.details() {
             Ok(details) => corg.correct_purchase(*id, details).await,
+            Err(error) => Err(error),
+        },
+        FormFor::OnlineOrderCorrection(id) => match entered.online_order_details() {
+            Ok(details) => corg.correct_online_order(*id, details).await,
             Err(error) => Err(error),
         },
     };
@@ -799,7 +804,7 @@ pub(super) async fn show_purchase(
         total: money::dollars(purchase.total_cents),
         review_photo: review_photo(purchase.needs_review, &documents),
         documents,
-        max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+        max_document_megabytes: MAX_DOCUMENT_MEGABYTES,
         needs_review: purchase.needs_review,
         review_note: purchase.review_note,
     };
@@ -890,12 +895,22 @@ async fn correct_purchase_page(
     Path(id): Path<i32>,
 ) -> Result<Response, WebError> {
     let purchase = corg.purchase(id).await?;
-    if purchase.kind != Kind::Warehouse {
-        return Err(only_a_warehouse_purchase_is_corrected().into());
-    }
+    // Each kind of purchase has its own form.
+    let form_for = match purchase.kind {
+        Kind::Warehouse => FormFor::Correction(id),
+        Kind::Online => FormFor::OnlineOrderCorrection(id),
+    };
     let entered = Entered::from_purchase(&purchase).with_empty_lines();
-    let name = session.person.name;
-    purchase_form(&corg, name, &FormFor::Correction(id), entered, None).await
+    purchase_form(&corg, session.person.name, &form_for, entered, None).await
+}
+
+async fn correct_online_order(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+    Form(fields): Form<Fields>,
+) -> Result<Response, WebError> {
+    save_purchase(&corg, session, FormFor::OnlineOrderCorrection(id), fields).await
 }
 
 async fn correct_purchase(

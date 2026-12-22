@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Corg, Error,
+    locks::lock_purchase,
     purchases::{Purchase, invalid, load_purchase},
 };
 use crate::db::{price_adjustment, purchase_line};
@@ -84,7 +85,7 @@ pub(super) fn check_within_price_paid(purchase: &Purchase) -> Result<(), Error> 
     for line in &purchase.lines {
         if line.price_adjustments_cents > i128::from(line.price_paid_cents) {
             return invalid(format!(
-                "The Price Adjustments on item {} would total ${}, more than the ${} paid for it.",
+                "The Price Adjustments on the purchase line for item number {} would total ${}, more than the ${} paid for it.",
                 line.product.item_number,
                 money::dollars(i64::try_from(line.price_adjustments_cents).unwrap_or(i64::MAX)),
                 money::dollars(line.price_paid_cents)
@@ -130,6 +131,11 @@ impl Corg {
         details: PriceAdjustmentDetails,
     ) -> Result<Purchase, Error> {
         let transaction = self.db.begin().await?;
+        // Of several people adjusting this purchase at once, each sees
+        // what the others recorded before the total is checked.
+        if !lock_purchase(&transaction, purchase_id).await? {
+            return Err(Error::NotFound("purchase line"));
+        }
         require_line(&transaction, purchase_id, line_id).await?;
         let adjusted_on = details.checked()?;
         price_adjustment::ActiveModel {
@@ -155,6 +161,10 @@ impl Corg {
         details: PriceAdjustmentDetails,
     ) -> Result<Purchase, Error> {
         let transaction = self.db.begin().await?;
+        // As when one is recorded.
+        if !lock_purchase(&transaction, purchase_id).await? {
+            return Err(Error::NotFound("purchase line"));
+        }
         let adjustment = require_adjustment(&transaction, purchase_id, line_id, id).await?;
         let adjusted_on = details.checked()?;
         let mut adjustment: price_adjustment::ActiveModel = adjustment.into();

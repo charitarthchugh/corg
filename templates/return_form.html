@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Record a return{% endblock %}
+{% block title %}{{ heading }}{% endblock %}
 {% block body %}
 {% include "header.html" %}
 <main>
-  <h1>Record a return</h1>
+  <h1>{{ heading }}</h1>
   {% include "error.html" %}
   {% if memberships.is_empty() %}
   <p>A return is made on a membership. <a href="/memberships">Add a membership</a> first.</p>
   {% else %}
-  <form class="purchase" method="post" action="/returns">
+  <form class="purchase" method="post" action="{{ action }}">
     <label>Date
       <input name="returned_on" type="date" value="{{ entered.returned_on }}" required>
     </label>
@@ -27,7 +27,10 @@
       <tbody>
         {% for line in entered.lines %}
         <tr>
-          <td><input name="item_number" value="{{ line.item_number }}" inputmode="numeric" aria-label="Item number"></td>
+          <td>
+            <input name="item_number" value="{{ line.item_number }}" inputmode="numeric" aria-label="Item number">
+            <input name="line_id" type="hidden" value="{{ line.id }}">
+          </td>
           <td><input name="product_name" value="{{ line.product_name }}" aria-label="Product name"></td>
           <td><input name="quantity" value="{{ line.quantity }}" inputmode="numeric" size="4" placeholder="1" aria-label="Quantity"></td>
           <td><input name="refund" value="{{ line.refund }}" inputmode="decimal" size="8" aria-label="Refund"></td>
@@ -40,7 +43,7 @@
     <label>Refund total
       <input name="refund_total" value="{{ entered.refund_total }}" inputmode="decimal" required>
     </label>
-    <button>Record return</button>
+    <button>{{ button }}</button>
   </form>
   {% endif %}
 </main>

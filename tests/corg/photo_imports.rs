@@ -4,14 +4,11 @@
 use std::{fs, time::Duration};
 
 use corg::photo_reader::{Point, TextLine};
-use reqwest::{
-    Response,
-    multipart::{Form, Part},
-};
+use reqwest::multipart::{Form, Part};
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
 
-use crate::support::{Installation, Visitor, text_line};
+use crate::support::{Installation, Visitor, text_line, upload};
 
 /// The sample photo of a paper warehouse receipt.
 fn photo() -> Vec<u8> {
@@ -104,20 +101,6 @@ fn assert_has_the_printed_lines(purchase: &Value) {
         })
         .collect();
     assert_eq!(lines, PRINTED_LINES);
-}
-
-/// Uploads a file to import, the way a browser's form does.
-async fn upload(person: &Visitor, membership: i64, name: &str, contents: Vec<u8>) -> Response {
-    let file = Part::bytes(contents).file_name(name.to_owned());
-    let form = Form::new()
-        .text("membership_id", membership.to_string())
-        .part("file", file);
-    person
-        .post("/api/imports")
-        .multipart(form)
-        .send()
-        .await
-        .unwrap()
 }
 
 /// Imports a photo that the reader finds `lines` on, and returns what the

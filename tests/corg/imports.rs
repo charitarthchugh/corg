@@ -8,29 +8,11 @@ use reqwest::{
 };
 use serde_json::{Value, json};
 
-use crate::support::{Installation, Visitor};
-
-fn sample(name: &str) -> Vec<u8> {
-    fs::read(format!("tests/samples/costco/{name}")).unwrap()
-}
+use crate::support::{Installation, Visitor, sample, upload};
 
 /// What a sample is expected to be read as, written beside it by hand.
 fn expected(name: &str) -> Value {
     serde_json::from_slice(&sample(&format!("{name}.json"))).unwrap()
-}
-
-/// Uploads a document to import, the way a browser's form does.
-async fn upload(person: &Visitor, membership: i64, name: &str, contents: Vec<u8>) -> Response {
-    let file = Part::bytes(contents).file_name(name.to_owned());
-    let form = Form::new()
-        .text("membership_id", membership.to_string())
-        .part("file", file);
-    person
-        .post("/api/imports")
-        .multipart(form)
-        .send()
-        .await
-        .unwrap()
 }
 
 /// Imports a sample document that Corg has not seen and returns the purchase.
@@ -219,6 +201,14 @@ fn page_with_tokens() -> Vec<u8> {
 <input type="hidden" name="authToken" value="made-up-field-value">
 <div data-auth-token="made-up-attribute-value" data-api="Bearer made-up-bearer-value">{TOKEN}</div>
 <a href="https://www.costco.com/?id_token={TOKEN}">Account</a>
+<a href="https://www.costco.com/OrderStatusCmd?orderId=123&amp;access_token=made-up-link-value&amp;page=2">Orders</a>
+<a href="https://www.costco.com/#session_id=made-up-fragment-value">Home</a>
+<div data-state='{{"idToken":"made-up-json-value","page":2,"user":{{"name":"Robin","refreshToken":"made-up-nested-value"}},"auth":{{"t":"made-up-object-value"}}}}'></div>
+<div data-config="apiKey=made-up-key-value; theme=dark"></div>
+<p>Signed in with session_id=made-up-text-value until tomorrow.</p>
+<p>See https://www.costco.com/callback?code=1&amp;sessionToken=made-up-text-url-value for more.</p>
+<pre>{{"accessToken": "made-up-pre-value", "items": 3}}</pre>
+<!-- clientSecret: made-up-comment-value -->
 <script src="https://example.com/app.js"></script>"#
     );
     let page = page
@@ -266,6 +256,16 @@ async fn a_saved_page_is_kept_without_its_scripts_and_login_tokens_and_is_never_
         // What was read is still there to check.
         assert!(kept.contains("21099920100422611071815"));
         assert!(kept.contains("KS ORG EGGS"));
+        // What is beside a token and is not one stays.
+        for harmless in [
+            "orderId=123",
+            "page=2",
+            "theme=dark",
+            "Robin",
+            "until tomorrow",
+        ] {
+            assert!(kept.contains(harmless), "the kept page lost {harmless}");
+        }
         for secret in [
             TOKEN,
             "eyJ",
@@ -274,6 +274,16 @@ async fn a_saved_page_is_kept_without_its_scripts_and_login_tokens_and_is_never_
             "made-up-field-value",
             "made-up-attribute-value",
             "made-up-bearer-value",
+            "made-up-link-value",
+            "made-up-fragment-value",
+            "made-up-json-value",
+            "made-up-nested-value",
+            "made-up-object-value",
+            "made-up-key-value",
+            "made-up-text-value",
+            "made-up-text-url-value",
+            "made-up-pre-value",
+            "made-up-comment-value",
             "<script",
             "example.com/app.js",
         ] {

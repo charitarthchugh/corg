@@ -12,6 +12,8 @@ pub struct Config {
     /// A folder of photo-reading models for `corg read-photo` to use in
     /// place of the installation's.
     pub photo_models: Option<PathBuf>,
+    /// The largest backup that is restored, in megabytes.
+    pub max_restore_megabytes: u64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -29,6 +31,7 @@ impl Config {
             listen: read("CORG_LISTEN", "127.0.0.1:3000")?,
             secure_cookies: read("CORG_SECURE_COOKIES", "false")?,
             photo_models: env::var_os("CORG_PHOTO_MODELS").map(PathBuf::from),
+            max_restore_megabytes: read("CORG_MAX_RESTORE_MB", "4096")?,
         })
     }
 }

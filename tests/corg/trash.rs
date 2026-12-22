@@ -7,7 +7,7 @@ use chrono::TimeDelta;
 use reqwest::multipart::{Form, Part};
 use serde_json::{Value, json};
 
-use crate::support::{Installation, NAME, Visitor};
+use crate::support::{Installation, NAME, Visitor, return_receipt_with_wrong_total};
 
 /// A file that Corg takes for a PDF.
 const PDF: &[u8] = b"%PDF-1.4\nA receipt.";
@@ -126,16 +126,6 @@ async fn import_return_receipt(
 /// The sample receipt of a return.
 fn return_receipt() -> Vec<u8> {
     fs::read("tests/samples/costco/warehouse_return_receipt.html").unwrap()
-}
-
-/// The sample receipt of a return with a printed total that is 2.00 more
-/// than its subtotal and tax come to, so that its return Needs Review.
-fn return_receipt_with_wrong_total() -> Vec<u8> {
-    let page = String::from_utf8(return_receipt()).unwrap();
-    let printed = "<td>Total</td><td><span>33.20-</span></td>";
-    assert!(page.contains(printed));
-    page.replace(printed, "<td>Total</td><td><span>35.20-</span></td>")
-        .into_bytes()
 }
 
 /// How many of the product are Kept.

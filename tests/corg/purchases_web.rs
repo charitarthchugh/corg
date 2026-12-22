@@ -1,15 +1,9 @@
 //! A smoke test of recording a Warehouse Purchase in the pages. The rules
 //! behind them are tested through the API.
 
-use reqwest::{
-    Response,
-    multipart::{Form, Part},
-};
-use scraper::{Html, Selector};
-
 use serde_json::{Value, json};
 
-use crate::support::{Installation, Visitor};
+use crate::support::{Installation, Page};
 
 #[tokio::test]
 async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
@@ -67,7 +61,7 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
     assert!(
         refused
             .text()
-            .contains("Enter the price of item 1234567 in dollars and cents")
+            .contains("Enter the price of item number 1234567 in dollars and cents")
     );
     assert_eq!(refused.values("input[name=warehouse]"), ["Seattle"]);
     assert_eq!(
@@ -85,9 +79,9 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
         .await;
     assert_eq!(refused.status, 422);
     assert!(
-        refused
-            .text()
-            .contains("The discount on item 1234567 cannot be more than its price of $33.98.")
+        refused.text().contains(
+            "The discount on item number 1234567 cannot be more than its price of $33.98."
+        )
     );
     assert_eq!(refused.values("input[name=discount]")[0], "33.99");
     assert_eq!(refused.values("input[name=order_discount]"), ["10"]);
@@ -167,7 +161,10 @@ async fn a_warehouse_purchase_can_be_recorded_browsed_and_corrected() {
 
     let product = Page::open(&owner, &corrected.links("tbody a")[0]).await;
     assert!(product.text().contains("Olive Oil 2 L"));
-    assert_eq!(product.texts("tbody tr"), ["2026-01-15 Seattle 2 $30.00"]);
+    assert_eq!(
+        product.texts("tbody tr"),
+        ["2026-01-15 Seattle 2 $30.00 $30.00"]
+    );
     assert_eq!(product.links("tbody a"), [purchase.path.as_str()]);
 }
 
@@ -334,83 +331,6 @@ async fn the_purchase_pages_send_people_who_are_not_signed_in_to_sign_in() {
     }
 }
 
-/// What a person sees in their browser.
-struct Page {
-    status: u16,
-    path: String,
-    html: Html,
-}
-
-impl Page {
-    async fn open(visitor: &Visitor, path: &str) -> Self {
-        Self::read(visitor.get(path).send().await.unwrap()).await
-    }
-
-    /// Fills in the page's form that goes to `action` and sends it.
-    async fn submit(&self, visitor: &Visitor, action: &str, fields: &[(&str, &str)]) -> Self {
-        let form = Selector::parse(&format!("form[method=post][action='{action}']")).unwrap();
-        let form = self.html.select(&form).next().expect("no form");
-        for (name, _) in fields {
-            let field = Selector::parse(&format!("[name={name}]")).unwrap();
-            assert!(form.select(&field).next().is_some(), "no field {name}");
-        }
-        Self::read(visitor.post(action).form(fields).send().await.unwrap()).await
-    }
-
-    /// Chooses a file in the page's form that goes to `action` and sends it.
-    async fn attach(&self, visitor: &Visitor, action: &str, name: &str, file: Vec<u8>) -> Self {
-        let field = format!(
-            "form[method=post][action='{action}'][enctype='multipart/form-data'] input[type=file]"
-        );
-        let field = self.attributes(&field, "name");
-        let field = field.first().expect("no file field").clone();
-        let file = Part::bytes(file).file_name(name.to_owned());
-        let form = Form::new().part(field, file);
-        Self::read(visitor.post(action).multipart(form).send().await.unwrap()).await
-    }
-
-    async fn read(response: Response) -> Self {
-        Self {
-            status: response.status().as_u16(),
-            path: response.url().path().to_owned(),
-            html: Html::parse_document(&response.text().await.unwrap()),
-        }
-    }
-
-    fn text(&self) -> String {
-        let text: String = self.html.root_element().text().collect();
-        text.split_whitespace().collect::<Vec<_>>().join(" ")
-    }
-
-    /// The text of each element that `selector` finds, with single spaces.
-    fn texts(&self, selector: &str) -> Vec<String> {
-        let selector = Selector::parse(selector).unwrap();
-        let found = self.html.select(&selector);
-        found
-            .map(|element| {
-                let text: String = element.text().collect();
-                text.split_whitespace().collect::<Vec<_>>().join(" ")
-            })
-            .collect()
-    }
-
-    fn values(&self, selector: &str) -> Vec<String> {
-        self.attributes(selector, "value")
-    }
-
-    fn links(&self, selector: &str) -> Vec<String> {
-        self.attributes(selector, "href")
-    }
-
-    fn attributes(&self, selector: &str, name: &str) -> Vec<String> {
-        let selector = Selector::parse(selector).unwrap();
-        let found = self.html.select(&selector);
-        found
-            .map(|element| element.attr(name).unwrap_or_default().to_owned())
-            .collect()
-    }
-}
-
 #[tokio::test]
 async fn an_online_order_can_be_recorded_and_its_progress_changed() {
     let installation = Installation::with_owner().await;
@@ -537,8 +457,8 @@ async fn an_online_order_can_be_recorded_and_its_progress_changed() {
     assert_eq!(
         product.texts("tbody tr"),
         [
-            "2026-03-05 Seattle 1 $19.99",
-            "2026-03-02 Online Order 1122334455 3 $59.97",
+            "2026-03-05 Seattle 1 $19.99 $19.99",
+            "2026-03-02 Online Order 1122334455 3 $59.97 $59.97",
         ]
     );
 }
@@ -649,5 +569,95 @@ async fn a_price_adjustment_can_be_recorded_corrected_and_removed() {
         removed
             .attributes("form.price-adjustment", "action")
             .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn an_online_order_can_be_corrected_in_the_pages() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let order = json!({
+        "order_number": "1122334455",
+        "purchased_on": "2026-03-02",
+        "membership_id": membership,
+        "lines": [
+            { "item_number": "4000123", "name": "Robot Vacuum", "quantity": 1, "price_cents": 29999 },
+            { "item_number": "4000456", "name": "Bath Towels 6-pack", "quantity": 3, "price_cents": 5997 },
+        ],
+        "shipping_cents": 599,
+        "fees_cents": 250,
+        "tax_cents": 3690,
+        "total_cents": 40535,
+    });
+    let response = owner.post("/api/online-orders").json(&order).send().await;
+    let order: Value = response.unwrap().json().await.unwrap();
+    let path = format!("/purchases/{}", order["id"]);
+    let edit = format!("{path}/edit");
+    let action = format!("/online-orders/{}", order["id"]);
+
+    let page = Page::open(&owner, &path).await;
+    assert!(page.links("main a").contains(&edit));
+    let form = Page::open(&owner, &edit).await;
+    assert_eq!(form.status, 200);
+    assert_eq!(form.texts("h1"), ["Correct an Online Order"]);
+    assert_eq!(form.values("input[name=order_number]"), ["1122334455"]);
+    assert_eq!(form.values("input[name=shipping]"), ["5.99"]);
+    assert_eq!(form.values("input[name=fees]"), ["2.50"]);
+    assert_eq!(form.values("input[name=warehouse]"), [] as [&str; 0]);
+    assert_eq!(form.values("input[name=price]")[..2], ["299.99", "59.97"]);
+    let line_ids = form.values("input[name=line_id]");
+    let membership = membership.to_string();
+    // The vacuum cost less, and the fee was never charged.
+    let fields = [
+        ("order_number", "1122334455"),
+        ("purchased_on", "2026-03-02"),
+        ("membership_id", membership.as_str()),
+        ("line_id", line_ids[0].as_str()),
+        ("item_number", "4000123"),
+        ("product_name", ""),
+        ("quantity", "1"),
+        ("price", "279.99"),
+        ("discount", ""),
+        ("line_id", line_ids[1].as_str()),
+        ("item_number", "4000456"),
+        ("product_name", ""),
+        ("quantity", "3"),
+        ("price", "59.97"),
+        ("discount", ""),
+        ("shipping", "5.99"),
+        ("fees", ""),
+        ("order_discount", ""),
+        ("tax", "36.90"),
+        ("total", "382.85"),
+    ];
+
+    let refused = form
+        .submit(
+            &owner,
+            &action,
+            &[&fields[..1], &[("purchased_on", "")], &fields[2..]].concat(),
+        )
+        .await;
+    assert_eq!(refused.status, 422);
+    assert_eq!(
+        refused.texts(".error"),
+        ["Enter the date of the purchase, like 2026-01-15."]
+    );
+    assert_eq!(refused.texts("h1"), ["Correct an Online Order"]);
+    assert_eq!(refused.values("input[name=price]")[0], "279.99");
+
+    let corrected = refused.submit(&owner, &action, &fields).await;
+    assert_eq!((corrected.status, &corrected.path), (200, &path));
+    assert_eq!(
+        corrected.texts("tbody tr"),
+        [
+            "4000123 Robot Vacuum 1 Ordered $279.99 $279.99",
+            "4000456 Bath Towels 6-pack 3 Ordered $59.97 $59.97",
+        ]
+    );
+    assert_eq!(
+        corrected.texts("tfoot td"),
+        ["$5.99", "$0.00", "$36.90", "$382.85"]
     );
 }

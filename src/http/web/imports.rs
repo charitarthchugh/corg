@@ -14,7 +14,7 @@ use super::{SignedIn, WebError, page, purchases::bought};
 use crate::{
     app::{
         Corg, Error,
-        documents::MAX_DOCUMENT_BYTES,
+        documents::MAX_DOCUMENT_MEGABYTES,
         imports::{Imported, Outcome},
     },
     db::membership,
@@ -110,7 +110,7 @@ async fn show_import_page(
         enter_by_hand: matches!(error, Some(Error::Unreadable(_))),
         error: error.map(|error| error.to_string()),
         memberships: corg.memberships().await?,
-        max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+        max_document_megabytes: MAX_DOCUMENT_MEGABYTES,
         can_read_photos: corg.can_read_photos(),
     };
     Ok(page(status, template))

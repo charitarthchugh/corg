@@ -24,6 +24,22 @@ pub fn cents(dollars: &str) -> Option<i64> {
     whole.checked_mul(100)?.checked_add(fraction)
 }
 
+/// What was charged of `amount` cents for a quantity when only `charged`
+/// of it was charged, such as the part of an Online Order's line that was
+/// not Cancelled. Half a cent or more is rounded up to the next cent.
+pub fn part_charged(amount: i64, charged: i32, quantity: i32) -> i64 {
+    if quantity <= 0 || charged >= quantity {
+        return amount;
+    }
+    // A product of an amount of cents and a quantity can be too large for 64 bits.
+    let (amount, charged, quantity) = (
+        i128::from(amount),
+        i128::from(charged),
+        i128::from(quantity),
+    );
+    ((2 * amount * charged.max(0) + quantity) / (2 * quantity)) as i64
+}
+
 /// Shares `discount` cents between lines in proportion to `prices`, what
 /// each line cost after its own discounts. The shares always add up to the
 /// discount exactly.

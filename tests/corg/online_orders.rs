@@ -461,3 +461,179 @@ async fn online_orders_and_progress_are_refused_to_people_who_are_not_signed_in(
         .await;
     assert_eq!(opened, order);
 }
+
+/// Asks to correct an Online Order.
+async fn correct(person: &Visitor, purchase: &Value, correction: &Value) -> Response {
+    let path = format!("/api/online-orders/{}", purchase["id"]);
+    person.put(&path).json(correction).send().await.unwrap()
+}
+
+/// The vacuum and towels again, each line with the id it was recorded with.
+fn correction(membership: i64, recorded: &Value) -> Value {
+    let mut correction = vacuum_and_towels(membership);
+    for line in 0..2 {
+        correction["lines"][line]["id"] = recorded["lines"][line]["id"].clone();
+    }
+    correction
+}
+
+#[tokio::test]
+async fn an_online_order_and_its_lines_can_be_corrected() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let gold_star = owner.add_membership("Gold Star").await;
+    let executive = owner.add_membership("Executive").await;
+    let recorded = record(&owner, &vacuum_and_towels(gold_star)).await;
+    let split = json!({ "shipped": 1, "delivered": 2 });
+    assert_eq!(progress(&owner, &recorded, 1, split).await.status(), 200);
+
+    // Anyone in the household corrects it: its details, a line, and a line
+    // that was left out.
+    let member = installation.member("Sam").await;
+    let mut correction = correction(executive, &recorded);
+    correction["order_number"] = json!("1122334499");
+    correction["purchased_on"] = json!("2026-03-03");
+    correction["lines"][0]["price_cents"] = json!(27999);
+    let dish_soap = json!({ "item_number": "4000789", "name": "Dish Soap", "quantity": 2, "price_cents": 1398 });
+    correction["lines"].as_array_mut().unwrap().push(dish_soap);
+    correction["shipping_cents"] = json!(0);
+    correction["fees_cents"] = json!(100);
+    correction["tax_cents"] = json!(3500);
+    correction["total_cents"] = json!(38994);
+    let response = correct(&member, &recorded, &correction).await;
+
+    assert_eq!(response.status(), 200);
+    let corrected: Value = response.json().await.unwrap();
+    assert_eq!(corrected["id"], recorded["id"]);
+    assert_eq!(corrected["kind"], "online");
+    assert_eq!(corrected["order_number"], "1122334499");
+    assert_eq!(corrected["purchased_on"], "2026-03-03");
+    assert_eq!(corrected["membership"]["name"], "Executive");
+    assert_eq!(corrected["shipping_cents"], 0);
+    assert_eq!(corrected["fees_cents"], 100);
+    assert_eq!(corrected["tax_cents"], 3500);
+    assert_eq!(corrected["total_cents"], 38994);
+    assert_eq!(corrected["added_by"], NAME);
+    let lines = corrected["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0]["id"], recorded["lines"][0]["id"]);
+    assert_eq!(lines[0]["price_cents"], 27999);
+    // A line that stays keeps its progress, and a new line starts Ordered.
+    assert_eq!(
+        lines[1]["progress"],
+        json!({ "ordered": 0, "shipped": 1, "delivered": 2, "cancelled": 0 })
+    );
+    assert_eq!(lines[2]["product"]["name"], "Dish Soap");
+    assert_eq!(
+        lines[2]["progress"],
+        json!({ "ordered": 2, "shipped": 0, "delivered": 0, "cancelled": 0 })
+    );
+    let path = format!("/api/purchases/{}", recorded["id"]);
+    assert_eq!(owner.get_json(&path).await, corrected);
+}
+
+#[tokio::test]
+async fn correcting_a_quantity_keeps_the_progress_adding_up_to_it() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let recorded = record(&owner, &vacuum_and_towels(membership)).await;
+    let towels = async |quantity: i64| {
+        let mut correction = correction(membership, &recorded);
+        correction["lines"][1]["quantity"] = json!(quantity);
+        let response = correct(&owner, &recorded, &correction).await;
+        assert_eq!(response.status(), 200);
+        response.json::<Value>().await.unwrap()["lines"][1]["progress"].clone()
+    };
+    let stages = |ordered: i64, shipped: i64, delivered: i64, cancelled: i64| json!({ "ordered": ordered, "shipped": shipped, "delivered": delivered, "cancelled": cancelled });
+
+    // A line that is wholly at one stage stays wholly at it.
+    let delivered = json!({ "delivered": 3 });
+    assert_eq!(
+        progress(&owner, &recorded, 1, delivered).await.status(),
+        200
+    );
+    assert_eq!(towels(5).await, stages(0, 0, 5, 0));
+    assert_eq!(towels(3).await, stages(0, 0, 3, 0));
+
+    // Of a split line, what is added is Ordered.
+    let split = json!({ "shipped": 1, "delivered": 2 });
+    assert_eq!(progress(&owner, &recorded, 1, split).await.status(), 200);
+    assert_eq!(towels(5).await, stages(2, 1, 2, 0));
+    // What is taken away comes off what is Ordered first, then Shipped,
+    // then Cancelled, and off what is Delivered last.
+    assert_eq!(towels(4).await, stages(1, 1, 2, 0));
+    assert_eq!(towels(2).await, stages(0, 0, 2, 0));
+    assert_eq!(towels(1).await, stages(0, 0, 1, 0));
+}
+
+#[tokio::test]
+async fn a_correction_that_cannot_be_an_online_order_is_refused_and_changes_nothing() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let recorded = record(&owner, &vacuum_and_towels(membership)).await;
+    let mut other = vacuum_and_towels(membership);
+    other["order_number"] = json!("9988776655");
+    let other = record(&owner, &other).await;
+    let warehouse_purchase = owner
+        .post("/api/purchases")
+        .json(&olive_oil(membership))
+        .send()
+        .await
+        .unwrap();
+    let warehouse_purchase: Value = warehouse_purchase.json().await.unwrap();
+    let refusal = async |purchase: &Value, correction: &Value, status: u16| {
+        let response = correct(&owner, purchase, correction).await;
+        assert_eq!(response.status(), status);
+        response.json::<Value>().await.unwrap()
+    };
+    let good = correction(membership, &recorded);
+
+    // An order number belongs to one Online Order.
+    let mut taken = good.clone();
+    taken["order_number"] = json!("9988776655");
+    let refused = refusal(&recorded, &taken, 409).await;
+    assert_eq!(
+        refused["error"],
+        "Online Order 9988776655 is already recorded."
+    );
+    assert_eq!(refused["purchase"]["id"], other["id"]);
+
+    let mut no_number = good.clone();
+    no_number["order_number"] = json!(" ");
+    let refused = refusal(&recorded, &no_number, 422).await;
+    assert_eq!(refused["error"], "Enter the order number.");
+
+    let mut negative = good.clone();
+    negative["shipping_cents"] = json!(-1);
+    let refused = refusal(&recorded, &negative, 422).await;
+    assert_eq!(refused["error"], "The shipping cannot be less than zero.");
+
+    // A Warehouse Purchase is not corrected as an Online Order, nor an
+    // Online Order as a Warehouse Purchase.
+    let mut unnumbered = vacuum_and_towels(membership);
+    unnumbered["order_number"] = json!("5544332211");
+    let refused = refusal(&warehouse_purchase, &unnumbered, 422).await;
+    assert_eq!(
+        refused["error"],
+        "Only an Online Order can be corrected this way. Correct a Warehouse Purchase as a Warehouse Purchase, with its warehouse."
+    );
+    let path = format!("/api/purchases/{}", recorded["id"]);
+    let response = owner.put(&path).json(&olive_oil(membership)).send().await;
+    let response = response.unwrap();
+    assert_eq!(response.status(), 422);
+    let refused: Value = response.json().await.unwrap();
+    assert_eq!(
+        refused["error"],
+        "Only a Warehouse Purchase can be corrected this way. Correct an Online Order as an Online Order, with its order number, shipping and fees."
+    );
+
+    assert_eq!(owner.get_json(&path).await, recorded);
+    assert_eq!(
+        refusal(&json!({ "id": 0 }), &good, 404).await["error"],
+        "There is no such purchase."
+    );
+    let visitor = installation.visitor();
+    assert_eq!(correct(&visitor, &recorded, &good).await.status(), 401);
+}

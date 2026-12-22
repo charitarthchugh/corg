@@ -3,27 +3,13 @@ use std::fs;
 use reqwest::multipart::{Form, Part};
 use serde_json::{Value, json};
 
-use crate::support::{Installation, NAME, Visitor};
+use crate::support::{Installation, NAME, Visitor, warehouse_purchase};
 
 /// Sends `body` to `path` and returns what Corg answered with `status`.
 async fn post(person: &Visitor, path: &str, body: &Value, status: u16) -> Value {
     let response = person.post(path).json(body).send().await.unwrap();
     assert_eq!(response.status(), status);
     response.json().await.unwrap()
-}
-
-/// A Warehouse Purchase of these `(item number, name, quantity)` lines.
-fn warehouse_purchase(membership: i64, purchased_on: &str, lines: &[(&str, &str, i64)]) -> Value {
-    json!({
-        "purchased_on": purchased_on,
-        "warehouse": "Seattle",
-        "membership_id": membership,
-        "lines": lines.iter().map(|(item_number, name, quantity)| json!({
-            "item_number": item_number, "name": name, "quantity": quantity, "price_cents": 1000,
-        })).collect::<Vec<_>>(),
-        "tax_cents": 0,
-        "total_cents": 1000 * lines.len(),
-    })
 }
 
 /// A return of these `(item number, quantity)` lines, refunded at $5.00 each.
@@ -145,12 +131,12 @@ async fn a_return_that_cannot_be_one_is_refused() {
         (
             "/lines/0/quantity",
             json!(0),
-            "Enter a quantity of at least 1 for item 1234567.",
+            "Enter a quantity of at least 1 for item number 1234567.",
         ),
         (
             "/lines/0/refund_cents",
             json!(-1),
-            "The refund for item 1234567 cannot be less than zero.",
+            "The refund for item number 1234567 cannot be less than zero.",
         ),
         (
             "/refund_total_cents",
@@ -169,7 +155,7 @@ async fn a_return_that_cannot_be_one_is_refused() {
     let mut unnamed = good.clone();
     unnamed["lines"][0]["name"] = json!("");
     let refused = post(&owner, "/api/returns", &unnamed, 422).await;
-    assert_eq!(refused["error"], "Enter a name for item 1234567.");
+    assert_eq!(refused["error"], "Enter a name for item number 1234567.");
 
     assert_eq!(owner.get_json("/api/returns").await, json!([]));
     let response = owner.get("/api/returns/1").send().await.unwrap();
@@ -837,7 +823,7 @@ async fn correcting_a_purchase_cannot_make_kept_negative() {
     assert_eq!(status, 422);
     assert_eq!(
         body["error"],
-        "2 of item 1234567 are on confirmed return lines, so its quantity cannot be less than 2. Undo the matches first."
+        "2 of the purchase line for item number 1234567 are on confirmed return lines, so its quantity cannot be less than 2. Undo the matches first."
     );
     // Nor can the line be removed, or replaced by a new one.
     for lines in [
@@ -848,7 +834,7 @@ async fn correcting_a_purchase_cannot_make_kept_negative() {
         assert_eq!(status, 422);
         assert_eq!(
             body["error"],
-            "Item 1234567 has confirmed return lines, so its purchase line cannot be removed. Undo the matches first."
+            "The purchase line for item number 1234567 has confirmed return lines, so it cannot be removed. Undo the matches first."
         );
     }
     // Nothing of a refused correction is kept.
@@ -1059,4 +1045,225 @@ async fn a_purchase_that_needs_review_cannot_be_matched_until_it_is_approved() {
     let eggs = kept(&owner).await;
     assert!(eggs.iter().all(|(_, quantity)| *quantity == 1), "{eggs:?}");
     assert_eq!(eggs.len(), 2);
+}
+
+#[tokio::test]
+async fn a_return_line_is_matched_only_to_a_purchase_line_of_the_same_product() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let lines = [
+        ("1234567", "Olive Oil 2 L", 2),
+        ("7654321", "Paper Towels", 2),
+    ];
+    let purchase = bought(&owner, membership, "2026-01-15", &lines).await;
+    let a_return = returned(&owner, membership, "2026-02-01", &[("1234567", 1)]).await;
+
+    let message = refused(&owner, &a_return, 0, &purchase["lines"][1]).await;
+
+    assert_eq!(
+        message,
+        "That purchase line is for Paper Towels, item number 7654321, but the return line is for Olive Oil 2 L, item number 1234567. A return line is matched to a purchase line of the same product."
+    );
+    assert_eq!(
+        kept(&owner).await,
+        names(&[("Olive Oil 2 L", 2), ("Paper Towels", 2)])
+    );
+    assert_eq!(unmatched(&owner).await.len(), 1);
+}
+
+#[tokio::test]
+async fn the_item_number_of_a_purchase_line_with_confirmed_return_lines_cannot_be_corrected() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let lines = [("1234567", "Olive Oil 2 L", 2)];
+    let purchase = bought(&owner, membership, "2026-01-15", &lines).await;
+    let a_return = returned(&owner, membership, "2026-02-01", &[("1234567", 1)]).await;
+    confirmed(&owner, &a_return, 0, &purchase["lines"][0]).await;
+    let path = format!("/api/purchases/{}", purchase["id"]);
+    let mut correction =
+        warehouse_purchase(membership, "2026-01-15", &[("7654321", "Paper Towels", 2)]);
+    correction["lines"][0]["id"] = purchase["lines"][0]["id"].clone();
+
+    let response = owner.put(&path).json(&correction).send().await.unwrap();
+
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(
+        body["error"],
+        "The purchase line for item number 1234567 has confirmed return lines, so its item number cannot be corrected. Undo the matches first."
+    );
+    assert_eq!(owner.get_json(&path).await, purchase);
+
+    // Once the match is undone, the line can become another product.
+    undo(&owner, &a_return, 0).await;
+    let response = owner.put(&path).json(&correction).send().await.unwrap();
+    assert_eq!(response.status(), 200);
+}
+
+/// Asks to correct a return and returns the status and what Corg answered.
+async fn correct(person: &Visitor, a_return: &Value, correction: &Value) -> (u16, Value) {
+    let path = format!("/api/returns/{}", a_return["id"]);
+    let response = person.put(&path).json(correction).send().await.unwrap();
+    let status = response.status().as_u16();
+    (status, response.json().await.unwrap())
+}
+
+#[tokio::test]
+async fn a_return_and_its_lines_can_be_corrected() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let gold_star = owner.add_membership("Gold Star").await;
+    let executive = owner.add_membership("Executive").await;
+    bought(
+        &owner,
+        gold_star,
+        "2026-01-15",
+        &[
+            ("1234567", "Olive Oil 2 L", 2),
+            ("7654321", "Paper Towels", 1),
+            ("5550001", "Batteries", 1),
+        ],
+    )
+    .await;
+    let lines = [("1234567", 1), ("7654321", 1)];
+    let recorded = returned(&owner, gold_star, "2026-02-01", &lines).await;
+
+    // Anyone in the household corrects it: the date, the membership, a
+    // line, a line that should not be there and one that was left out.
+    let member = installation.member("Sam").await;
+    let correction = json!({
+        "returned_on": "2026-02-03",
+        "membership_id": executive,
+        "lines": [
+            { "id": recorded["lines"][0]["id"], "item_number": "1234567", "quantity": 2, "refund_cents": 3398 },
+            { "item_number": "5550001", "quantity": 1, "refund_cents": 1499 },
+        ],
+        "refund_total_cents": 4897,
+    });
+    let (status, corrected) = correct(&member, &recorded, &correction).await;
+
+    assert_eq!(status, 200);
+    assert_eq!(corrected["id"], recorded["id"]);
+    assert_eq!(corrected["returned_on"], "2026-02-03");
+    assert_eq!(corrected["membership"]["name"], "Executive");
+    assert_eq!(corrected["refund_total_cents"], 4897);
+    assert_eq!(corrected["added_by"], NAME);
+    let lines = corrected["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["id"], recorded["lines"][0]["id"]);
+    assert_eq!(lines[0]["quantity"], 2);
+    assert_eq!(lines[0]["refund_cents"], 3398);
+    assert_eq!(lines[1]["product"]["name"], "Batteries");
+    assert_eq!(lines[1]["refund_cents"], 1499);
+    let path = format!("/api/returns/{}", recorded["id"]);
+    assert_eq!(owner.get_json(&path).await, corrected);
+}
+
+#[tokio::test]
+async fn a_correction_that_cannot_be_a_return_is_refused_and_changes_nothing() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    bought(
+        &owner,
+        membership,
+        "2026-01-15",
+        &[("1234567", "Olive Oil 2 L", 2)],
+    )
+    .await;
+    let recorded = returned(&owner, membership, "2026-02-01", &[("1234567", 1)]).await;
+    let other = returned(&owner, membership, "2026-02-02", &[("1234567", 1)]).await;
+    let path = format!("/api/returns/{}", recorded["id"]);
+
+    let mut no_lines = a_return(membership, "2026-02-01", &[]);
+    no_lines["lines"] = json!([]);
+    let (status, body) = correct(&owner, &recorded, &no_lines).await;
+    assert_eq!(status, 422);
+    assert_eq!(body["error"], "Enter at least one return line.");
+
+    // A line of another return cannot be taken into this one.
+    let mut taken = a_return(membership, "2026-02-01", &[("1234567", 1)]);
+    taken["lines"][0]["id"] = other["lines"][0]["id"].clone();
+    let (status, body) = correct(&owner, &recorded, &taken).await;
+    assert_eq!(status, 422);
+    assert_eq!(
+        body["error"],
+        "A return line does not belong to this return."
+    );
+
+    // Nor can a new return be recorded with a line that exists.
+    let response = owner
+        .post("/api/returns")
+        .json(&taken)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
+
+    assert_eq!(owner.get_json(&path).await["lines"], recorded["lines"]);
+    let missing = json!({ "id": 0 });
+    let good = a_return(membership, "2026-02-01", &[("1234567", 1)]);
+    assert_eq!(correct(&owner, &missing, &good).await.0, 404);
+    let visitor = installation.visitor();
+    let response = visitor.put(&path).json(&good).send().await.unwrap();
+    assert_eq!(response.status(), 401);
+}
+
+#[tokio::test]
+async fn a_corrected_return_keeps_only_confirmed_matches_that_the_match_rules_allow() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let lines = [
+        ("1234567", "Olive Oil 2 L", 2),
+        ("7654321", "Paper Towels", 5),
+    ];
+    let purchase = bought(&owner, membership, "2026-01-15", &lines).await;
+    let recorded = returned(&owner, membership, "2026-02-01", &[("1234567", 1)]).await;
+    confirmed(&owner, &recorded, 0, &purchase["lines"][0]).await;
+    let correction = |item_number: &str, quantity: i64| {
+        let mut correction = a_return(membership, "2026-02-01", &[(item_number, quantity)]);
+        correction["lines"][0]["id"] = recorded["lines"][0]["id"].clone();
+        correction
+    };
+
+    // Three bottles cannot have come from a purchase line of two.
+    let (status, body) = correct(&owner, &recorded, &correction("1234567", 3)).await;
+    assert_eq!(status, 422);
+    assert_eq!(
+        body["error"],
+        "The return line for item number 1234567 has a confirmed match that this correction would break. The return line is for 3, but only 2 can still be returned on that purchase line: 2 bought and 0 already returned. Undo the match first."
+    );
+    // Nor can the olive oil it was matched to have been paper towels.
+    let (status, body) = correct(&owner, &recorded, &correction("7654321", 1)).await;
+    assert_eq!(status, 422);
+    assert_eq!(
+        body["error"],
+        "The return line for item number 7654321 has a confirmed match that this correction would break. That purchase line is for Olive Oil 2 L, item number 1234567, but the return line is for Paper Towels, item number 7654321. A return line is matched to a purchase line of the same product. Undo the match first."
+    );
+    assert_eq!(
+        kept(&owner).await,
+        names(&[("Olive Oil 2 L", 1), ("Paper Towels", 5)])
+    );
+
+    // A correction the rules allow keeps the match, and Kept follows it.
+    let (status, corrected) = correct(&owner, &recorded, &correction("1234567", 2)).await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        corrected["lines"][0]["purchase_line"]["id"],
+        purchase["lines"][0]["id"]
+    );
+    assert_eq!(kept(&owner).await, names(&[("Paper Towels", 5)]));
+
+    // Leaving a matched line out removes its match with it.
+    let replaced = a_return(membership, "2026-02-01", &[("7654321", 1)]);
+    let (status, corrected) = correct(&owner, &recorded, &replaced).await;
+    assert_eq!(status, 200);
+    assert_eq!(corrected["lines"][0]["purchase_line"], Value::Null);
+    assert_eq!(
+        kept(&owner).await,
+        names(&[("Olive Oil 2 L", 2), ("Paper Towels", 5)])
+    );
 }

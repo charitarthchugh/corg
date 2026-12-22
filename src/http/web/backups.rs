@@ -71,7 +71,10 @@ async fn restore_backup(
         }
         // Another backup can be chosen on the same page.
         Err(
-            error @ (Error::UnsupportedBackup { .. } | Error::DamagedBackup(_) | Error::Invalid(_)),
+            error @ (Error::UnsupportedBackup { .. }
+            | Error::DamagedBackup(_)
+            | Error::BackupTooLarge { .. }
+            | Error::Invalid(_)),
         ) => {
             let (status, message) = http::describe(&error);
             let error = Some(message);

@@ -26,7 +26,10 @@
   const orderNumber = (link) => /^orderNumber_(\w+)$/.exec(link.id)?.[1];
   const orderLink = (number) => orderLinks().find((link) => orderNumber(link) === number);
 
-  /** The purchases the page lists, or why there are none. */
+  /**
+   * The purchases the page lists, or why there are none. The kind of each
+   * is named as Corg names it: 'warehouse' or 'online'.
+   */
   function list() {
     if (!onCostco) {
       return { ok: false, message: 'This is not a page on costco.com, so there are no purchases to save.' };
@@ -37,7 +40,7 @@
       if (!number) continue;
       const card = words(document.getElementById(`viewRecieptBtn_${number}`));
       const label = ['Warehouse Purchase', found(DATE, card), found(AMOUNT, card)].filter(Boolean).join(', ');
-      purchases.push({ key: `receipt:${number}`, kind: 'receipt', number, label });
+      purchases.push({ key: `warehouse:${number}`, kind: 'warehouse', number, label });
     }
     for (const link of orderLinks()) {
       const number = orderNumber(link);
@@ -45,7 +48,7 @@
       const date = found(DATE, words(document.getElementById(`orderDate_${number}`)));
       const total = found(AMOUNT, words(document.getElementById(`totalPrice_${number}`)));
       const label = [`Online Order ${number}`, date, total].filter(Boolean).join(', ');
-      purchases.push({ key: `order:${number}`, kind: 'order', number, label });
+      purchases.push({ key: `online:${number}`, kind: 'online', number, label });
     }
     const once = purchases.filter((purchase, index) => purchases.findIndex((other) => other.key === purchase.key) === index);
     if (once.length === 0) {
@@ -63,7 +66,7 @@
     if (!onCostco) {
       return { listed: false, shown: false };
     }
-    if (kind === 'receipt') {
+    if (kind === 'warehouse') {
       return { listed: Boolean(receiptButton(number)), shown: Boolean(receipt()?.querySelector('table tr')) };
     }
     const displayed = words(document.querySelector('[automation-id="orderNumber"]')).split(' ');
@@ -76,13 +79,13 @@
   /** Opens a listed purchase as a person does. */
   function open({ kind, number }) {
     if (!onCostco) return;
-    (kind === 'receipt' ? receiptButton(number) : orderLink(number))?.click();
+    (kind === 'warehouse' ? receiptButton(number) : orderLink(number))?.click();
   }
 
   /** Goes back to the list: closes the receipt, or leaves the order's page. */
   function close({ kind, number }) {
     if (!onCostco) return;
-    if (kind === 'receipt') {
+    if (kind === 'warehouse') {
       const dialog = receipt()?.closest('[role="dialog"]');
       dialog?.querySelector('[automation-id="closePopup"], button[aria-label="Close"]')?.click();
     } else if (!orderLink(number)) {

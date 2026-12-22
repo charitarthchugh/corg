@@ -237,15 +237,15 @@ async fn a_discount_larger_than_what_it_applies_to_is_refused_with_the_reason() 
     let wrong = [
         (
             change("/lines/0/discount_cents", json!(3399)),
-            "The discount on item 1234567 cannot be more than its price of $33.98.",
+            "The discount on item number 1234567 cannot be more than its price of $33.98.",
         ),
         (
             change("/lines/1/discount_cents", json!(2000)),
-            "The discount on item 7654321 cannot be more than its price of $19.99.",
+            "The discount on item number 7654321 cannot be more than its price of $19.99.",
         ),
         (
             change("/lines/2/discount_cents", json!(-1)),
-            "The discount on item 5550001 cannot be less than zero.",
+            "The discount on item number 5550001 cannot be less than zero.",
         ),
         (
             change("/order_discount_cents", json!(4898)),
@@ -402,7 +402,7 @@ async fn a_discount_larger_than_what_it_applies_to_is_refused_on_an_online_order
     let wrong = [
         (
             too_large_on_a_line,
-            "The discount on item 9000000 cannot be more than its price of $10.00.",
+            "The discount on item number 9000000 cannot be more than its price of $10.00.",
         ),
         (
             too_large_order_wide,
@@ -424,4 +424,104 @@ async fn a_discount_larger_than_what_it_applies_to_is_refused_on_an_online_order
 
     let purchases = owner.get_json("/api/purchases").await;
     assert!(purchases.as_array().unwrap().is_empty());
+}
+
+/// Sets the progress of a line of an Online Order and returns the order.
+async fn set_progress(person: &Visitor, order: &Value, line: usize, progress: Value) -> Value {
+    let path = format!(
+        "/api/purchases/{}/lines/{}/progress",
+        order["id"], order["lines"][line]["id"]
+    );
+    let response = person.put(&path).json(&progress).send().await.unwrap();
+    assert_eq!(response.status(), 200);
+    response.json().await.unwrap()
+}
+
+/// An Online Order of a $60.00 vacuum bag set and four $10.00 towels, with
+/// an order-wide discount.
+fn bags_and_towels(membership: i64, order_discount_cents: i64) -> Value {
+    json!({
+        "order_number": "1122334455",
+        "purchased_on": "2026-03-02",
+        "membership_id": membership,
+        "lines": [
+            { "item_number": "4000123", "name": "Vacuum Bags", "quantity": 1, "price_cents": 6000 },
+            { "item_number": "4000456", "name": "Bath Towel", "quantity": 4, "price_cents": 4000 },
+        ],
+        "order_discount_cents": order_discount_cents,
+        "shipping_cents": 0,
+        "fees_cents": 0,
+        "tax_cents": 0,
+        "total_cents": 10000 - order_discount_cents,
+    })
+}
+
+#[tokio::test]
+async fn a_cancelled_line_is_not_charged_and_takes_no_share_of_an_order_wide_discount() {
+    let (_installation, owner, membership) = household().await;
+    let order = record_online_order(&owner, &bags_and_towels(membership, 1000)).await;
+    assert_eq!(of_lines(&order, "order_discount_share_cents"), [600, 400]);
+    assert_eq!(of_lines(&order, "price_paid_cents"), [5400, 3600]);
+
+    let order = set_progress(&owner, &order, 1, json!({ "cancelled": 4 })).await;
+
+    // Only the vacuum bags were charged, so they take the whole discount:
+    // 60.00 less 10.00 is the 50.00 that was paid.
+    assert_eq!(of_lines(&order, "price_cents"), [6000, 4000]);
+    assert_eq!(of_lines(&order, "order_discount_share_cents"), [1000, 0]);
+    assert_eq!(of_lines(&order, "price_paid_cents"), [5000, 0]);
+}
+
+#[tokio::test]
+async fn a_partly_cancelled_line_shares_a_discount_by_its_quantity_that_is_not_cancelled() {
+    let (_installation, owner, membership) = household().await;
+    let order = record_online_order(&owner, &bags_and_towels(membership, 900)).await;
+    assert_eq!(of_lines(&order, "order_discount_share_cents"), [540, 360]);
+
+    let progress = json!({ "delivered": 3, "cancelled": 1 });
+    let order = set_progress(&owner, &order, 1, progress).await;
+
+    // Three of the four towels were charged: 30.00 of the 40.00. The
+    // discount of 9.00 is shared 60.00 to 30.00.
+    assert_eq!(of_lines(&order, "order_discount_share_cents"), [600, 300]);
+    assert_eq!(of_lines(&order, "price_paid_cents"), [5400, 2700]);
+}
+
+#[tokio::test]
+async fn a_discount_never_takes_more_off_than_was_charged_once_lines_are_cancelled() {
+    let (_installation, owner, membership) = household().await;
+    let order = record_online_order(&owner, &bags_and_towels(membership, 7000)).await;
+
+    let order = set_progress(&owner, &order, 0, json!({ "cancelled": 1 })).await;
+
+    // Only the towels were charged, 40.00, which is less than the discount.
+    assert_eq!(of_lines(&order, "order_discount_share_cents"), [0, 4000]);
+    assert_eq!(of_lines(&order, "price_paid_cents"), [0, 0]);
+}
+
+#[tokio::test]
+async fn the_product_shows_the_price_paid_of_each_of_its_purchase_lines() {
+    let (_installation, owner, membership) = household().await;
+    // After its own discount the olive oil costs 18.00 beside towels of
+    // 10.00, and of the 3.00 off the purchase it takes 1.93.
+    let mut purchase = purchase_of(membership, &[(2000, 200), (1000, 0)], 300);
+    purchase["total_cents"] = json!(2500);
+    let discounted = record(&owner, &purchase).await;
+    let mut purchase = purchase_of(membership, &[(2000, 0)], 0);
+    purchase["purchased_on"] = json!("2026-02-20");
+    record(&owner, &purchase).await;
+
+    let product = &discounted["lines"][0]["product"];
+    let history = owner
+        .get_json(&format!("/api/products/{}", product["id"]))
+        .await;
+
+    let lines = history["purchase_lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 2);
+    // Newest first: the later purchase had no discount.
+    assert_eq!(lines[0]["price_cents"], 2000);
+    assert_eq!(lines[0]["price_paid_cents"], 2000);
+    assert_eq!(lines[1]["price_cents"], 2000);
+    assert_eq!(lines[1]["price_paid_cents"], 1607);
+    assert_eq!(of_lines(&discounted, "price_paid_cents"), [1607, 893]);
 }

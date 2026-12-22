@@ -26,6 +26,8 @@ const COLUMNS: [&str; 8] = [
 #[async_trait::async_trait]
 impl MigrationTrait for AttachDocumentsToReturns {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // One of the exceptions that ADR 0003 lists: SQLite cannot make an
+        // existing column optional, nor add a foreign key to a table.
         if manager.get_database_backend() == DatabaseBackend::Sqlite {
             return rebuild_for_sqlite(manager).await;
         }

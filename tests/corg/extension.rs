@@ -1,19 +1,13 @@
 //! Connecting the browser extension to an installation, and saving the
 //! Costco page a person is viewing with it.
 
-use std::fs;
-
 use reqwest::{
     Client, Response,
     multipart::{Form, Part},
 };
 use serde_json::{Value, json};
 
-use crate::support::{Installation, Visitor};
-
-fn sample(name: &str) -> Vec<u8> {
-    fs::read(format!("tests/samples/costco/{name}")).unwrap()
-}
+use crate::support::{Installation, Visitor, sample};
 
 /// Connects an extension for a person, the way the Browser extension page
 /// does, and returns the connection with its code.

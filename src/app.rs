@@ -3,6 +3,7 @@ pub mod documents;
 pub mod extension;
 pub mod imports;
 pub mod kept;
+mod locks;
 pub mod memberships;
 pub mod online_orders;
 pub mod price_adjustments;
@@ -37,6 +38,7 @@ use crate::{
     import,
     photo_models::{self, PhotoModels},
     photo_reader::{PaddleReader, PhotoReadError, PhotoReader},
+    size,
 };
 
 pub const MIN_PASSWORD_LENGTH: usize = 8;
@@ -59,6 +61,8 @@ pub struct Corg {
     /// The photo reader, once a photo has been read. Opening it takes a
     /// moment, so it is opened once and kept.
     photo_reader: Arc<Mutex<Option<Arc<dyn PhotoReader>>>>,
+    /// The largest backup that is restored here, in bytes.
+    max_restore_bytes: u64,
 }
 
 /// Opens a photo reader on the folder that holds the photo-reading models.
@@ -113,7 +117,10 @@ pub enum Error {
     Invalid(String),
     #[error("There is no such {0}.")]
     NotFound(&'static str),
-    #[error("That file is too large. A document can be at most {} MB.", documents::MAX_DOCUMENT_BYTES / (1024 * 1024))]
+    #[error(
+        "That file is too large. A document can be at most {} MB.",
+        documents::MAX_DOCUMENT_MEGABYTES
+    )]
     DocumentTooLarge,
     #[error(
         "That file is not a PDF, a JPEG or a PNG, whatever its name says. Only those can be documents."
@@ -138,13 +145,20 @@ pub enum Error {
         "That file is not a Corg backup, or it is damaged or incomplete: {0}. Nothing was restored."
     )]
     DamagedBackup(&'static str),
+    /// A backup, or the documents packed in it, is more than this
+    /// installation takes in to restore.
+    #[error(
+        "That backup, or what is in it, is larger than {}, the most this installation restores. Nothing was restored. To restore a larger backup, start Corg with a higher CORG_MAX_RESTORE_MB.",
+        size::readable(*.max_bytes)
+    )]
+    BackupTooLarge { max_bytes: u64 },
     #[error(transparent)]
     Database(#[from] DbErr),
     #[error("could not use the document folder: {0}")]
     DocumentFolder(#[from] std::io::Error),
     #[error("could not hash a password: {0}")]
     PasswordHash(#[from] password_hash::Error),
-    #[error("a password hashing task failed: {0}")]
+    #[error("a task that runs beside the requests failed: {0}")]
     Task(#[from] tokio::task::JoinError),
 }
 
@@ -195,7 +209,15 @@ impl Corg {
             documents: documents.into(),
             open_photo_reader: Arc::new(|models| Ok(Arc::new(PaddleReader::from_folder(models)?))),
             photo_reader: Arc::default(),
+            max_restore_bytes: backups::MAX_RESTORE_BYTES,
         }
+    }
+
+    /// Restores a backup of at most this many bytes, in place of
+    /// [`backups::MAX_RESTORE_BYTES`].
+    pub fn restoring_at_most(mut self, bytes: u64) -> Self {
+        self.max_restore_bytes = bytes;
+        self
     }
 
     /// Reads photos with what `open` gives in place of the PaddleOCR models,

@@ -6,7 +6,7 @@ use reqwest::{
 };
 use serde_json::{Value, json};
 
-use crate::support::{Installation, NAME, Visitor};
+use crate::support::{Installation, NAME, Visitor, sample};
 
 /// A PNG of one white pixel.
 const PNG: [u8; 69] = [
@@ -19,10 +19,6 @@ const PNG: [u8; 69] = [
 
 /// The documented size limit of a document.
 const LIMIT: usize = 20 * 1024 * 1024;
-
-fn sample(name: &str) -> Vec<u8> {
-    fs::read(format!("tests/samples/costco/{name}")).unwrap()
-}
 
 /// Records a Warehouse Purchase and returns its id.
 async fn record_purchase(person: &Visitor) -> i64 {

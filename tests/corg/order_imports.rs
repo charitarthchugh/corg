@@ -1,37 +1,13 @@
 //! Importing an Online Order from its details page or a PDF of it, and
 //! importing it again to update its progress.
 
-use std::fs;
-
-use reqwest::{
-    Response,
-    multipart::{Form, Part},
-};
 use serde_json::{Value, json};
 
-use crate::support::{Installation, Visitor};
-
-fn sample(name: &str) -> Vec<u8> {
-    fs::read(format!("tests/samples/costco/{name}")).unwrap()
-}
+use crate::support::{Installation, Visitor, sample, upload};
 
 /// What a sample is expected to be read as, written beside it by hand.
 fn expected(name: &str) -> Value {
     serde_json::from_slice(&sample(&format!("{name}.json"))).unwrap()
-}
-
-/// Uploads a document to import, the way a browser's form does.
-async fn upload(person: &Visitor, membership: i64, name: &str, contents: Vec<u8>) -> Response {
-    let file = Part::bytes(contents).file_name(name.to_owned());
-    let form = Form::new()
-        .text("membership_id", membership.to_string())
-        .part("file", file);
-    person
-        .post("/api/imports")
-        .multipart(form)
-        .send()
-        .await
-        .unwrap()
 }
 
 /// Imports a document that Corg has not seen and returns the purchase.
@@ -654,4 +630,59 @@ async fn importing_an_order_needs_a_signed_in_person() {
 
     assert_eq!(refused.status(), 401);
     assert_eq!(owner.get_json("/api/purchases").await, json!([]));
+}
+
+#[tokio::test]
+async fn an_imported_order_that_needs_review_can_be_corrected_and_then_approved() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    // The sample adds up to 105.62. This page prints 2.00 more.
+    let document = edited(
+        "online_order_in_progress.html",
+        &[("<div>$105.62</div>", "<div>$107.62</div>")],
+    );
+    let purchase = import(&owner, membership, "order.html", document).await;
+    assert_eq!(purchase["needs_review"], true);
+    let lines: Vec<Value> = purchase["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|line| {
+            json!({
+                "id": line["id"],
+                "item_number": line["product"]["item_number"],
+                "quantity": line["quantity"],
+                "price_cents": line["price_cents"],
+            })
+        })
+        .collect();
+
+    // The printed total was read wrongly: the person puts in the right one.
+    let correction = json!({
+        "order_number": purchase["order_number"],
+        "purchased_on": purchase["purchased_on"],
+        "membership_id": membership,
+        "lines": lines,
+        "order_discount_cents": purchase["order_discount_cents"],
+        "shipping_cents": purchase["shipping_cents"],
+        "fees_cents": purchase["fees_cents"],
+        "tax_cents": purchase["tax_cents"],
+        "total_cents": 10562,
+    });
+    let path = format!("/api/online-orders/{}", purchase["id"]);
+    let response = owner.put(&path).json(&correction).send().await.unwrap();
+
+    assert_eq!(response.status(), 200);
+    let corrected: Value = response.json().await.unwrap();
+    assert_eq!(corrected["total_cents"], 10562);
+    assert_eq!(progress_of(&corrected), progress_of(&purchase));
+    // Correcting alone does not approve it.
+    assert_eq!(corrected["needs_review"], true);
+    let approve = format!("/api/purchases/{}/approve", purchase["id"]);
+    let approved = owner.post(&approve).send().await.unwrap();
+    assert_eq!(approved.status(), 200);
+    let approved: Value = approved.json().await.unwrap();
+    assert_eq!(approved["needs_review"], false);
+    assert_eq!(approved["total_cents"], 10562);
 }

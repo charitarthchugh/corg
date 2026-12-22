@@ -20,6 +20,7 @@ use crate::{
     app::{
         Error,
         documents::{DocumentFile, MAX_DOCUMENT_BYTES},
+        purchases::not_a_membership,
     },
     db::document::MediaType,
 };
@@ -83,10 +84,7 @@ pub async fn upload_with_fields(
 pub fn membership_field(fields: &HashMap<String, String>) -> Result<Option<i32>, Error> {
     match fields.get("membership_id").map(|id| id.trim()) {
         None | Some("") => Ok(None),
-        Some(id) => id
-            .parse()
-            .map(Some)
-            .map_err(|_| Error::Invalid("Choose one of the household's memberships.".to_owned())),
+        Some(id) => id.parse().map(Some).map_err(|_| not_a_membership()),
     }
 }
 

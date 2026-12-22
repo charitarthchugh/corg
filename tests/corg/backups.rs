@@ -795,3 +795,76 @@ async fn every_kind_of_record_is_in_a_backup() {
         assert_eq!(&fields, columns, "the fields of a {table} in a backup");
     }
 }
+
+/// A real backup of one purchase with one document, as its files.
+async fn small_backup() -> Vec<(String, Vec<u8>)> {
+    let old = Installation::with_owner().await;
+    let owner = old.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let purchase = bought(&owner, membership, "2026-01-10", 2).await;
+    let path = format!("/api/purchases/{}", purchase["id"]);
+    attached(&owner, &path, "receipt.pdf", PDF).await;
+    files_in(&backup_of(&owner).await)
+}
+
+/// The files of a backup with its one document replaced by `contents`,
+/// and its record saying the size that `contents` has.
+fn with_document_of(mut files: Vec<(String, Vec<u8>)>, contents: Vec<u8>) -> Vec<u8> {
+    let mut records: Value = serde_json::from_slice(&files[0].1).unwrap();
+    records["records"]["document"][0]["size_bytes"] = json!(contents.len());
+    files[0].1 = serde_json::to_vec(&records).unwrap();
+    assert!(files[1].0.starts_with("documents/"));
+    files[1].1 = contents;
+    backup_with(&files)
+}
+
+#[tokio::test]
+async fn a_backup_larger_than_the_installation_restores_is_refused_and_changes_nothing() {
+    let files = small_backup().await;
+    let new = Installation::restoring_at_most(64 * 1024).await;
+    let too_large = "That backup, or what is in it, is larger than 64 KB, the most this installation restores. Nothing was restored. To restore a larger backup, start Corg with a higher CORG_MAX_RESTORE_MB.";
+
+    // An upload of more than that is not taken in at all.
+    let noise: Vec<u8> = (0..100 * 1024).map(|_| rand::random()).collect();
+    let refused = restore(&new.visitor(), noise).await;
+    assert_eq!(refusal(refused, 413).await, too_large);
+    assert_unchanged(&new).await;
+
+    // Nor is a small archive that unpacks into documents of more.
+    let unpacks_large = with_document_of(files.clone(), vec![b' '; 100 * 1024]);
+    assert!(unpacks_large.len() < 64 * 1024);
+    let refused = restore(&new.visitor(), unpacks_large).await;
+    assert_eq!(refusal(refused, 413).await, too_large);
+    assert_unchanged(&new).await;
+
+    // Nor one whose records unpack into more.
+    let mut padded = files.clone();
+    padded[0].1.extend(vec![b' '; 100 * 1024]);
+    let refused = restore(&new.visitor(), backup_with(&padded)).await;
+    assert_eq!(
+        refusal(refused, 422).await,
+        "That file is not a Corg backup, or it is damaged or incomplete: its records are larger than the records of a backup can be. Nothing was restored."
+    );
+    assert_unchanged(&new).await;
+
+    // The backup as it was made fits, and is restored.
+    let restored = restore(&new.visitor(), backup_with(&files)).await;
+    assert_eq!(restored.status(), 201);
+    assert_eq!(stored_files(&new), 1);
+}
+
+#[tokio::test]
+async fn a_backup_with_a_document_larger_than_a_document_can_be_is_refused() {
+    let files = small_backup().await;
+    let new = Installation::new().await;
+
+    // A document is at most 20 MB. This one unpacks into 21 MB.
+    let oversized = with_document_of(files, vec![b' '; 21 * 1024 * 1024]);
+    let refused = restore(&new.visitor(), oversized).await;
+
+    assert_eq!(
+        refusal(refused, 422).await,
+        "That file is not a Corg backup, or it is damaged or incomplete: a document is larger than a document can be. Nothing was restored."
+    );
+    assert_unchanged(&new).await;
+}

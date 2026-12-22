@@ -19,8 +19,9 @@ use super::{
 use crate::{
     app::{
         Corg, Error,
-        documents::MAX_DOCUMENT_BYTES,
-        returns::{ChosenPurchaseLine, ReturnDetails, ReturnLineDetails},
+        documents::MAX_DOCUMENT_MEGABYTES,
+        purchases::{QUANTITY_WHEN_LEFT_OUT, not_a_membership},
+        returns::{ChosenPurchaseLine, Return, ReturnDetails, ReturnLineDetails},
     },
     http::{AppState, documents},
     money,
@@ -31,7 +32,8 @@ pub fn router() -> Router<AppState> {
         .route("/returns", get(returns_page).post(record_return))
         .route("/returns/new", get(new_return_page))
         .route("/returns/unmatched", get(unmatched_page))
-        .route("/returns/{id}", get(return_page))
+        .route("/returns/{id}", get(return_page).post(correct_return))
+        .route("/returns/{id}/edit", get(correct_return_page))
         .route("/returns/{id}/lines/{line_id}/match", post(confirm_match))
         .route("/returns/{id}/lines/{line_id}/undo-match", post(undo_match))
         .route(
@@ -132,11 +134,14 @@ struct Choice {
 struct ReturnFormPage {
     signed_in_as: String,
     error: Option<String>,
+    heading: &'static str,
+    button: &'static str,
+    action: String,
     memberships: Vec<MembershipChoice>,
     entered: Entered,
 }
 
-/// What the return form holds: what a person typed.
+/// What the return form holds: what a person typed, or what is recorded.
 #[derive(Default)]
 struct Entered {
     returned_on: String,
@@ -147,6 +152,8 @@ struct Entered {
 
 #[derive(Default)]
 struct EnteredLine {
+    /// The return line that is being corrected. Empty for a new line.
+    id: String,
     item_number: String,
     product_name: String,
     quantity: String,
@@ -175,6 +182,7 @@ impl Entered {
                     item_number: value,
                     ..Default::default()
                 }),
+                ("line_id", Some(line)) => line.id = value,
                 ("product_name", Some(line)) => line.product_name = value,
                 ("quantity", Some(line)) => line.quantity = value,
                 ("refund", Some(line)) => line.refund = value,
@@ -184,32 +192,59 @@ impl Entered {
         entered
     }
 
+    fn from_return(a_return: &Return) -> Self {
+        Self {
+            returned_on: a_return.returned_on.clone(),
+            membership_id: a_return.membership.id.to_string(),
+            lines: a_return
+                .lines
+                .iter()
+                .map(|line| EnteredLine {
+                    id: line.id.to_string(),
+                    item_number: line.product.item_number.clone(),
+                    product_name: line.product.name.clone(),
+                    quantity: line.quantity.to_string(),
+                    refund: money::dollars(line.refund_cents),
+                })
+                .collect(),
+            refund_total: money::dollars(a_return.refund_total_cents),
+        }
+    }
+
     fn with_empty_lines(mut self) -> Self {
         self.lines
             .extend((0..EMPTY_LINES).map(|_| EnteredLine::default()));
         self
     }
 
-    /// Reads what was typed. Empty lines are left out.
+    /// Reads what was typed. Empty lines are left out, which also removes
+    /// a recorded line that a person emptied.
     fn details(&self) -> Result<ReturnDetails, Error> {
         let invalid = |message: String| Error::Invalid(message);
         let mut lines = Vec::new();
         for line in self.lines.iter().filter(|line| !line.is_empty()) {
             let item_number = line.item_number.trim();
+            let id = match line.id.as_str() {
+                "" => None,
+                id => Some(id.parse().map_err(|_| {
+                    invalid("A return line does not belong to this return.".to_owned())
+                })?),
+            };
             let quantity = match line.quantity.trim() {
-                "" => 1,
+                "" => QUANTITY_WHEN_LEFT_OUT,
                 quantity => quantity.parse().map_err(|_| {
                     invalid(format!(
-                        "Enter the quantity of item {item_number} as a whole number."
+                        "Enter the quantity of item number {item_number} as a whole number."
                     ))
                 })?,
             };
             let refund_cents = money::cents(&line.refund).ok_or_else(|| {
                 invalid(format!(
-                    "Enter the refund for item {item_number} in dollars and cents, like 12.99."
+                    "Enter the refund for item number {item_number} in dollars and cents, like 12.99."
                 ))
             })?;
             lines.push(ReturnLineDetails {
+                id,
                 item_number: item_number.to_owned(),
                 name: line.product_name.clone(),
                 quantity,
@@ -218,10 +253,7 @@ impl Entered {
         }
         Ok(ReturnDetails {
             returned_on: self.returned_on.clone(),
-            membership_id: self
-                .membership_id
-                .parse()
-                .map_err(|_| invalid("Choose one of the household's memberships.".to_owned()))?,
+            membership_id: self.membership_id.parse().map_err(|_| not_a_membership())?,
             lines,
             refund_total_cents: money::cents(&self.refund_total).ok_or_else(|| {
                 invalid("Enter the refund total in dollars and cents, like 56.02.".to_owned())
@@ -230,9 +262,16 @@ impl Entered {
     }
 }
 
+/// Which return a form is for.
+enum FormFor {
+    NewReturn,
+    Correction(i32),
+}
+
 async fn return_form(
     corg: &Corg,
     signed_in_as: String,
+    form_for: &FormFor,
     entered: Entered,
     error: Option<String>,
 ) -> Result<Response, WebError> {
@@ -249,9 +288,20 @@ async fn return_form(
         Some(_) => StatusCode::UNPROCESSABLE_ENTITY,
         None => StatusCode::OK,
     };
+    let (heading, button, action) = match form_for {
+        FormFor::NewReturn => ("Record a return", "Record return", "/returns".to_owned()),
+        FormFor::Correction(id) => (
+            "Correct a return",
+            "Save corrections",
+            format!("/returns/{id}"),
+        ),
+    };
     let template = ReturnFormPage {
         signed_in_as,
         error,
+        heading,
+        button,
+        action,
         memberships,
         entered,
     };
@@ -317,30 +367,68 @@ async fn new_return_page(
     SignedIn(session): SignedIn,
 ) -> Result<Response, WebError> {
     let entered = Entered::default().with_empty_lines();
-    return_form(&corg, session.person.name, entered, None).await
+    return_form(
+        &corg,
+        session.person.name,
+        &FormFor::NewReturn,
+        entered,
+        None,
+    )
+    .await
 }
 
-/// Records a return from the sent form, and shows the form again when it
-/// asks for more lines or cannot be recorded.
+async fn correct_return_page(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+) -> Result<Response, WebError> {
+    let a_return = corg.a_return(id).await?;
+    let entered = Entered::from_return(&a_return).with_empty_lines();
+    let name = session.person.name;
+    return_form(&corg, name, &FormFor::Correction(id), entered, None).await
+}
+
+async fn correct_return(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+    Form(fields): Form<Fields>,
+) -> Result<Response, WebError> {
+    save_return(&corg, session, FormFor::Correction(id), fields).await
+}
+
 async fn record_return(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
     Form(fields): Form<Fields>,
 ) -> Result<Response, WebError> {
+    save_return(&corg, session, FormFor::NewReturn, fields).await
+}
+
+/// Records or corrects a return from a sent form, and shows the form again
+/// when it asks for more lines or cannot be saved.
+async fn save_return(
+    corg: &Corg,
+    session: super::Session,
+    form_for: FormFor,
+    fields: Fields,
+) -> Result<Response, WebError> {
     let more_lines = fields.iter().any(|(name, _)| name == "more");
     let entered = Entered::from_fields(fields);
     let signed_in_as = session.person.name.clone();
     if more_lines {
-        return return_form(&corg, signed_in_as, entered.with_empty_lines(), None).await;
+        let entered = entered.with_empty_lines();
+        return return_form(corg, signed_in_as, &form_for, entered, None).await;
     }
-    let recorded = match entered.details() {
-        Ok(details) => corg.record_return(&session.person, details).await,
-        Err(error) => Err(error),
+    let saved = match (entered.details(), &form_for) {
+        (Ok(details), FormFor::NewReturn) => corg.record_return(&session.person, details).await,
+        (Ok(details), FormFor::Correction(id)) => corg.correct_return(*id, details).await,
+        (Err(error), _) => Err(error),
     };
-    match recorded {
-        Ok(recorded) => Ok(Redirect::to(&format!("/returns/{}", recorded.id)).into_response()),
+    match saved {
+        Ok(saved) => Ok(Redirect::to(&format!("/returns/{}", saved.id)).into_response()),
         Err(Error::Invalid(message)) => {
-            return_form(&corg, signed_in_as, entered, Some(message)).await
+            return_form(corg, signed_in_as, &form_for, entered, Some(message)).await
         }
         Err(error) => Err(error.into()),
     }
@@ -423,7 +511,7 @@ async fn show_return(
         lines,
         refund_total: money::dollars(a_return.refund_total_cents),
         documents,
-        max_document_megabytes: MAX_DOCUMENT_BYTES / (1024 * 1024),
+        max_document_megabytes: MAX_DOCUMENT_MEGABYTES,
     };
     Ok(page(status, template))
 }

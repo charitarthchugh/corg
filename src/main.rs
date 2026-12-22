@@ -79,7 +79,8 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
         Arc::new(HttpSource::new()?),
     )?;
     let documents = config.data_dir.join("documents");
-    let corg = Corg::new(db, Arc::new(SystemClock), photo_models, &documents);
+    let corg = Corg::new(db, Arc::new(SystemClock), photo_models, &documents)
+        .restoring_at_most(config.max_restore_megabytes.saturating_mul(1024 * 1024));
     // What has been in Trash for 30 days is permanently removed, also when
     // the 30 days ended while Corg was not running.
     corg.remove_expired_from_trash().await?;
