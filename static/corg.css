@@ -831,6 +831,11 @@ progress {
   color: var(--dim);
 }
 
+/* The choices of an entry are shown by the browser, not as part of the page. */
+datalist {
+  display: none;
+}
+
 /* A form row: the label on one side and its entry on the other. */
 .rows > label {
   justify-content: space-between;

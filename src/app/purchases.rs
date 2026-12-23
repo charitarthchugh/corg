@@ -21,6 +21,7 @@ use crate::db::{
     purchase_line,
 };
 use crate::money;
+use crate::warehouses::{self, Warehouse};
 
 /// What a person enters about a Warehouse Purchase, to record or correct it.
 #[derive(Deserialize)]
@@ -174,6 +175,17 @@ pub struct PurchaseOfLine {
 }
 
 /// The warehouse of a Warehouse Purchase. An Online Order has none.
+/// The warehouses offered for a Warehouse Purchase. A person can also type
+/// one that is in neither list, such as a warehouse that opened since.
+#[derive(Serialize)]
+pub struct WarehouseChoices {
+    /// The warehouses of the household's Warehouse Purchases, as recorded,
+    /// the most recently bought in first.
+    pub used: Vec<String>,
+    /// Every Costco US warehouse.
+    pub costco: &'static [Warehouse],
+}
+
 pub(super) fn warehouse_of(purchase: &purchase::Model) -> Option<String> {
     (purchase.kind == Kind::Warehouse).then(|| purchase.warehouse.clone())
 }
@@ -348,6 +360,29 @@ impl Corg {
         price_adjustments::check_within_price_paid(&purchase)?;
         transaction.commit().await?;
         Ok(purchase)
+    }
+
+    /// The warehouses a Warehouse Purchase can be recorded in.
+    pub async fn warehouse_choices(&self) -> Result<WarehouseChoices, Error> {
+        // What is in Trash is not among the purchases.
+        let purchases = purchase::Entity::find()
+            .filter(purchase::Column::DeletedAt.is_null())
+            .filter(purchase::Column::Kind.eq(Kind::Warehouse))
+            .order_by_desc(purchase::Column::PurchasedOn)
+            .order_by_desc(purchase::Column::Id)
+            .all(&self.db)
+            .await?;
+        let mut used: Vec<String> = Vec::new();
+        for purchase in purchases {
+            // A photo does not always show the warehouse.
+            if !purchase.warehouse.is_empty() && !used.contains(&purchase.warehouse) {
+                used.push(purchase.warehouse);
+            }
+        }
+        Ok(WarehouseChoices {
+            used,
+            costco: warehouses::all(),
+        })
     }
 
     /// Every purchase in the household, newest first.

@@ -28,4 +28,5 @@ mod suggested_matches;
 mod support;
 mod trash;
 mod trash_web;
+mod warehouses;
 mod web;

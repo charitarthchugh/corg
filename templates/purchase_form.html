@@ -32,7 +32,12 @@
     </label>
     {% if !online %}
     <label>Warehouse
-      <input name="warehouse" value="{{ entered.warehouse }}" required>
+      <input name="warehouse" value="{{ entered.warehouse }}" list="warehouses" autocomplete="off" spellcheck="false" placeholder="City, state or number" required>
+      <datalist id="warehouses">
+        {% for warehouse in warehouses %}
+        <option value="{{ warehouse }}"></option>
+        {% endfor %}
+      </datalist>
     </label>
     {% endif %}
     <label>Membership

@@ -10,7 +10,9 @@ use crate::{
     app::{
         Corg,
         products::ProductChanges,
-        purchases::{ProductHistory, Purchase, PurchaseSummary, WarehousePurchaseDetails},
+        purchases::{
+            ProductHistory, Purchase, PurchaseSummary, WarehouseChoices, WarehousePurchaseDetails,
+        },
     },
     http::AppState,
 };
@@ -20,6 +22,14 @@ pub fn router() -> Router<AppState> {
         .route("/purchases", get(purchases).post(record_purchase))
         .route("/purchases/{id}", get(purchase).put(correct_purchase))
         .route("/products/{id}", get(product).patch(change_product))
+        .route("/warehouses", get(warehouses))
+}
+
+async fn warehouses(
+    State(corg): State<Corg>,
+    _: SignedIn,
+) -> Result<Json<WarehouseChoices>, ApiError> {
+    Ok(Json(corg.warehouse_choices().await?))
 }
 
 async fn purchases(

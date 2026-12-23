@@ -279,6 +279,8 @@ struct PurchaseFormPage {
     button: &'static str,
     action: String,
     memberships: Vec<MembershipChoice>,
+    /// The warehouses to choose from. An Online Order has none.
+    warehouses: Vec<String>,
     entered: Entered,
 }
 
@@ -529,6 +531,16 @@ async fn purchase_form(
             name: membership.name,
         })
         .collect();
+    let warehouses = if form_for.is_online() {
+        Vec::new()
+    } else {
+        let choices = corg.warehouse_choices().await?;
+        let costco = choices.costco.iter().map(|warehouse| &warehouse.label);
+        let others = costco
+            .filter(|label| !choices.used.contains(label))
+            .cloned();
+        choices.used.iter().cloned().chain(others).collect()
+    };
     let (heading, button, action) = match form_for {
         FormFor::NewPurchase => (
             "Record a Warehouse Purchase",
@@ -576,6 +588,7 @@ async fn purchase_form(
         button,
         action,
         memberships,
+        warehouses,
         entered,
     };
     Ok(page(status, template))
