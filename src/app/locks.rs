@@ -1,5 +1,6 @@
-//! Row locks. Whoever changes what can be returned on a purchase, or what a
-//! return says, first makes its transaction the only one doing so.
+//! Row locks. Whoever changes what can be returned on a purchase, what a
+//! return says, or who is on a membership, first makes its transaction the
+//! only one doing so.
 //!
 //! The lock is an update that changes nothing, which both databases
 //! understand. It must be the transaction's first statement: later, SQLite
@@ -12,7 +13,7 @@ use sea_orm::{
 };
 
 use super::Error;
-use crate::db::{purchase, purchase_line, returns};
+use crate::db::{membership, purchase, purchase_line, returns};
 
 /// Makes this transaction the only one that matches return lines to a
 /// purchase, corrects it, adjusts its prices, deletes or restores it, until
@@ -56,6 +57,21 @@ pub(super) async fn lock_return(db: &impl ConnectionTrait, id: i32) -> Result<bo
             Expr::col(returns::Column::RefundTotalCents),
         )
         .filter(returns::Column::Id.eq(id))
+        .exec(db)
+        .await?;
+    Ok(locked.rows_affected > 0)
+}
+
+/// Makes this transaction the only one that puts a Cardholder on a
+/// membership or takes one off, until it ends. False if there is no such
+/// membership.
+pub(super) async fn lock_membership(db: &impl ConnectionTrait, id: i32) -> Result<bool, Error> {
+    let locked = membership::Entity::update_many()
+        .col_expr(
+            membership::Column::Name,
+            Expr::col(membership::Column::Name),
+        )
+        .filter(membership::Column::Id.eq(id))
         .exec(db)
         .await?;
     Ok(locked.rows_affected > 0)

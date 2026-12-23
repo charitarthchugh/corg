@@ -48,6 +48,7 @@ fn describe(error: &Error) -> (StatusCode, String) {
         Error::AlreadySetUp
         | Error::NameTaken
         | Error::CannotRemoveYourself
+        | Error::MembershipFull
         | Error::OrderAlreadyRecorded { .. }
         | Error::ConfirmedMatches { .. }
         | Error::OrderInTrash { .. }

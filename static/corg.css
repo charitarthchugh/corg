@@ -872,7 +872,8 @@ progress {
   min-width: 0;
 }
 
-.rows > form > label > input {
+.rows > form > label > input,
+.rows > form > label > select {
   flex: 0 1 300px;
   min-width: 0;
 }
@@ -941,7 +942,8 @@ legend {
 
   .rows > label:not(.tick) > input,
   .rows > label > select,
-  .rows > form > label > input {
+  .rows > form > label > input,
+  .rows > form > label > select {
     flex: none;
     width: 100%;
   }

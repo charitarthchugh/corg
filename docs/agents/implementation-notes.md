@@ -12,6 +12,7 @@ What the people who built each area learned that the code does not say in one pl
 
 - A transaction that changes what can be returned on a purchase (its lines, what was received, a match, moving it to or from Trash) starts with `lock_purchase` or `lock_purchases_of_lines`, and one that changes a return starts with `lock_return` (`src/app/locks.rs`). The lock is the first statement: later, SQLite can deadlock and Postgres no longer serialises.
 - Where one transaction takes both, the existing code locks the return first, then the purchases (`correct_return`, `restore_return`).
+- A transaction that puts a Cardholder on a membership or takes one off starts with `lock_membership`. That is what keeps a membership at two Cardholders when several requests arrive at once: the database only keeps a person from being on a membership twice.
 - Code that lowers what was received on a purchase line also checks `returned_quantities`, so that confirmed return lines never take more than was received.
 
 ## Kept and matches
@@ -34,7 +35,7 @@ What the people who built each area learned that the code does not say in one pl
 ## Backups
 
 - A backup is a ZIP of `backup.json` and `documents/<stored_as>` (`src/app/backups.rs`). It holds every table except `session`, so also what is in Trash (`deleted_at`, `match_before_trash`) and the extension connections, and it holds every document file. The photo-reading models are left out.
-- A new table goes into `Records`, `Records::read`, `Records::insert` (after the tables it refers to) and `TABLES_WITH_OWN_IDS`, and gets a row in `fill` in `tests/corg/backups.rs`. `every_kind_of_record_is_in_a_backup` fails until then. A table left out on purpose goes in `NOT_IN_A_BACKUP` there.
+- A new table goes into `Records`, `Records::read`, `Records::insert` (after the tables it refers to) and, when the database hands out its ids, `TABLES_WITH_OWN_IDS`, and gets a row in `fill` in `tests/corg/backups.rs`. `every_kind_of_record_is_in_a_backup` fails until then. A table left out on purpose goes in `NOT_IN_A_BACKUP` there. A table added after backups existed also gets `#[serde(default)]` in `Records`, as `cardholder` has, so that older backups still restore.
 - A new or changed column reaches a backup through its `Model`, but a backup made before the change no longer reads. Give the field `#[serde(default)]`, or raise `FORMAT_VERSION` and read the old version too.
 
 ## Import

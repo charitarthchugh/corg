@@ -1,3 +1,4 @@
+pub mod cardholder;
 pub mod category;
 pub mod document;
 pub mod extension_connection;

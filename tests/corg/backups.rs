@@ -157,7 +157,7 @@ async fn matched(person: &Visitor, a_return: &Value, line: usize, purchase: &Val
 
 /// Fills a household with something of every kind of record: people, a
 /// connected browser extension,
-/// memberships, categories, a Warehouse Purchase, an Online Order under
+/// memberships, a Cardholder, categories, a Warehouse Purchase, an Online Order under
 /// way, a discount, a Price Adjustment, returns with a confirmed match and
 /// an Unmatched line, imported receipts of which one Needs Review,
 /// documents, and a purchase in Trash that had a confirmed match.
@@ -170,6 +170,9 @@ async fn fill(installation: &Installation) -> Visitor {
     post(&owner, "/api/extension-connections", &firefox, 201).await;
     let gold = owner.add_membership("Gold Star").await;
     let executive = owner.add_membership("Executive").await;
+    let sam = owner.get_json("/api/people").await[1]["id"].clone();
+    let on_gold = format!("/api/memberships/{gold}/cardholders/{sam}");
+    assert_eq!(owner.put(&on_gold).send().await.unwrap().status(), 200);
     let food = post(&owner, "/api/categories", &json!({ "name": "Food" }), 201).await;
 
     // Three bottles bought, one of them returned and matched; one more
@@ -805,6 +808,24 @@ async fn small_backup() -> Vec<(String, Vec<u8>)> {
     let path = format!("/api/purchases/{}", purchase["id"]);
     attached(&owner, &path, "receipt.pdf", PDF).await;
     files_in(&backup_of(&owner).await)
+}
+
+#[tokio::test]
+async fn a_backup_made_before_memberships_had_cardholders_is_restored() {
+    let mut files = small_backup().await;
+    let mut records: Value = serde_json::from_slice(&files[0].1).unwrap();
+    let tables = records["records"].as_object_mut().unwrap();
+    assert_eq!(tables.remove("cardholder"), Some(json!([])));
+    files[0].1 = serde_json::to_vec(&records).unwrap();
+    let new = Installation::new().await;
+
+    let restored = restore(&new.visitor(), backup_with(&files)).await;
+
+    assert_eq!(restored.status(), 201);
+    assert_eq!(
+        new.owner().await.get_json("/api/memberships").await,
+        json!([{ "id": 1, "name": "Gold Star", "cardholders": [] }])
+    );
 }
 
 /// The files of a backup with its one document replaced by `contents`,

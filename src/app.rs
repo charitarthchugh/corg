@@ -32,7 +32,7 @@ use sha2::{Digest, Sha256};
 use crate::{
     clock::Clock,
     db::{
-        extension_connection, installation,
+        cardholder, extension_connection, installation,
         person::{self, Role},
         session,
     },
@@ -97,6 +97,8 @@ pub enum Error {
     NoSuchPerson,
     #[error("You cannot remove yourself: the installation would have no Owner.")]
     CannotRemoveYourself,
+    #[error("A membership has at most two cardholders. Take one off first.")]
+    MembershipFull,
     /// An order number belongs to one Online Order: the purchase that has it.
     #[error("Online Order {order_number} is already recorded.")]
     OrderAlreadyRecorded {
@@ -329,7 +331,7 @@ impl Corg {
     }
 
     /// Takes away a person's access. Their sessions and their extension
-    /// connections end with it.
+    /// connections end with it, and they are taken off their memberships.
     pub async fn remove_person(&self, actor: &person::Model, id: i32) -> Result<(), Error> {
         owner_only(actor)?;
         if id == actor.id {
@@ -342,6 +344,10 @@ impl Corg {
             .await?;
         extension_connection::Entity::delete_many()
             .filter(extension_connection::Column::PersonId.eq(id))
+            .exec(&transaction)
+            .await?;
+        cardholder::Entity::delete_many()
+            .filter(cardholder::Column::PersonId.eq(id))
             .exec(&transaction)
             .await?;
         let removed = person::Entity::delete_by_id(id).exec(&transaction).await?;

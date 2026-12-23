@@ -27,8 +27,9 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, result::ZipError, write::Sim
 use super::{Corg, Error, documents::MAX_DOCUMENT_BYTES, owner_only};
 use crate::{
     db::{
-        category, document, extension_connection, installation, match_before_trash, membership,
-        person, price_adjustment, product, purchase, purchase_line, return_line, returns,
+        cardholder, category, document, extension_connection, installation, match_before_trash,
+        membership, person, price_adjustment, product, purchase, purchase_line, return_line,
+        returns,
     },
     photo_models,
 };
@@ -98,6 +99,9 @@ struct Records {
     person: Vec<person::Model>,
     extension_connection: Vec<extension_connection::Model>,
     membership: Vec<membership::Model>,
+    /// Absent from a backup made before memberships had Cardholders.
+    #[serde(default)]
+    cardholder: Vec<cardholder::Model>,
     category: Vec<category::Model>,
     product: Vec<product::Model>,
     purchase: Vec<purchase::Model>,
@@ -110,7 +114,8 @@ struct Records {
     match_before_trash: Vec<match_before_trash::Model>,
 }
 
-/// The tables whose ids the database hands out.
+/// The tables whose ids the database hands out. A Cardholder has none of
+/// its own.
 const TABLES_WITH_OWN_IDS: [&str; 12] = [
     "person",
     "extension_connection",
@@ -134,6 +139,7 @@ impl Records {
             person: person::Entity::find().all(db).await?,
             extension_connection: extension_connection::Entity::find().all(db).await?,
             membership: membership::Entity::find().all(db).await?,
+            cardholder: cardholder::Entity::find().all(db).await?,
             category: category::Entity::find().all(db).await?,
             product: product::Entity::find().all(db).await?,
             purchase: purchase::Entity::find().all(db).await?,
@@ -152,6 +158,7 @@ impl Records {
         insert_all(db, self.person).await?;
         insert_all(db, self.extension_connection).await?;
         insert_all(db, self.membership).await?;
+        insert_all(db, self.cardholder).await?;
         insert_all(db, self.category).await?;
         insert_all(db, self.product).await?;
         insert_all(db, self.purchase).await?;
