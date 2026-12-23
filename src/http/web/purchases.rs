@@ -12,7 +12,7 @@ use crate::{
     app::{
         Corg, Error,
         documents::{Document, MAX_DOCUMENT_MEGABYTES},
-        memberships::MembershipDetails,
+        memberships::{Cardholder, Membership, MembershipDetails},
         online_orders::{OnlineOrderDetails, Progress},
         price_adjustments::PriceAdjustmentDetails,
         purchases::{
@@ -20,7 +20,7 @@ use crate::{
             not_a_membership,
         },
     },
-    db::{document::MediaType, membership, purchase::Kind},
+    db::{document::MediaType, purchase::Kind},
     http::AppState,
     money, size,
 };
@@ -29,6 +29,11 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/memberships", get(memberships_page).post(add_membership))
         .route("/memberships/{id}", post(rename_membership))
+        .route("/memberships/{id}/cardholders", post(add_cardholder))
+        .route(
+            "/memberships/{id}/cardholders/{person_id}/remove",
+            post(remove_cardholder),
+        )
         .route("/purchases", get(purchases_page).post(record_purchase))
         .route("/purchases/new", get(new_purchase_page))
         .route("/purchases/{id}", get(purchase_page).post(correct_purchase))
@@ -65,7 +70,19 @@ pub(super) const EMPTY_LINES: usize = 5;
 struct MembershipsPage {
     shell: Shell,
     error: Option<String>,
-    memberships: Vec<membership::Model>,
+    memberships: Vec<MembershipRow>,
+}
+
+struct MembershipRow {
+    membership: Membership,
+    /// The people who can be put on it as a Cardholder.
+    can_be_put_on: Vec<Cardholder>,
+}
+
+/// The person chosen in the form that adds a Cardholder.
+#[derive(serde::Deserialize)]
+struct ChosenPerson {
+    person_id: i32,
 }
 
 #[derive(Template)]
@@ -641,33 +658,45 @@ async fn save_purchase(
     }
 }
 
+/// The memberships page, with what went wrong when a change did not work.
+async fn memberships(
+    corg: &Corg,
+    session: super::Session,
+    status: StatusCode,
+    error: Option<String>,
+) -> Result<Response, WebError> {
+    let household = corg.people_for_memberships().await?;
+    let memberships = corg.memberships_with_cardholders().await?;
+    let memberships = memberships.into_iter().map(|membership| MembershipRow {
+        can_be_put_on: membership.can_be_put_on(&household),
+        membership,
+    });
+    let template = MembershipsPage {
+        shell: Shell::of(&session.person),
+        error,
+        memberships: memberships.collect(),
+    };
+    Ok(page(status, template))
+}
+
 async fn memberships_page(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
 ) -> Result<Response, WebError> {
-    let template = MembershipsPage {
-        shell: Shell::of(&session.person),
-        error: None,
-        memberships: corg.memberships().await?,
-    };
-    Ok(page(StatusCode::OK, template))
+    memberships(&corg, session, StatusCode::OK, None).await
 }
 
 /// Goes back to the memberships, or shows them with what was wrong.
-async fn after_membership_change(
+async fn after_membership_change<T>(
     corg: &Corg,
     session: super::Session,
-    changed: Result<membership::Model, Error>,
+    changed: Result<T, Error>,
 ) -> Result<Response, WebError> {
     match changed {
         Ok(_) => Ok(Redirect::to("/memberships").into_response()),
-        Err(Error::Invalid(message)) => {
-            let template = MembershipsPage {
-                shell: Shell::of(&session.person),
-                error: Some(message),
-                memberships: corg.memberships().await?,
-            };
-            Ok(page(StatusCode::UNPROCESSABLE_ENTITY, template))
+        Err(error @ (Error::Invalid(_) | Error::MembershipFull)) => {
+            let (status, message) = crate::http::describe(&error);
+            memberships(corg, session, status, Some(message)).await
         }
         Err(error) => Err(error.into()),
     }
@@ -690,6 +719,25 @@ async fn rename_membership(
 ) -> Result<Response, WebError> {
     let renamed = corg.rename_membership(id, details).await;
     after_membership_change(&corg, session, renamed).await
+}
+
+async fn add_cardholder(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+    Form(chosen): Form<ChosenPerson>,
+) -> Result<Response, WebError> {
+    let added = corg.add_cardholder(id, chosen.person_id).await;
+    after_membership_change(&corg, session, added).await
+}
+
+async fn remove_cardholder(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path((id, person_id)): Path<(i32, i32)>,
+) -> Result<Response, WebError> {
+    let removed = corg.remove_cardholder(id, person_id).await;
+    after_membership_change(&corg, session, removed).await
 }
 
 async fn purchases_page(

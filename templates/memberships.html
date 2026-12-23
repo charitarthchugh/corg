@@ -3,7 +3,7 @@
 {% block nav_memberships %} aria-current="page"{% endblock %}
 {% block heading %}Memberships{% endblock %}
 {% block content %}
-<p class="dim">The Costco memberships the household buys on. They are separate from the people who sign in to Corg.</p>
+<p class="dim">The Costco memberships the household buys on. The people in the household whose names are on a membership are its cardholders: two at most.</p>
 {% include "error.html" %}
 {% if memberships.is_empty() %}
 <div class="status-page">
@@ -13,16 +13,41 @@
   
 </div>
 {% else %}
-<div class="rows">
-  {% for membership in memberships %}
-  <form method="post" action="/memberships/{{ membership.id }}">
-    <label>Name
-      <input name="name" value="{{ membership.name }}" required>
-    </label>
-    <button>Rename</button>
-  </form>
-  {% endfor %}
-</div>
+{% for row in memberships %}
+<section class="group">
+  <div class="group-header"><h2>{{ row.membership.name }}</h2></div>
+  <div class="rows">
+    <form method="post" action="/memberships/{{ row.membership.id }}">
+      <label>Name
+        <input name="name" value="{{ row.membership.name }}" required>
+      </label>
+      <button>Rename</button>
+    </form>
+    {% for cardholder in row.membership.cardholders %}
+    <div class="cardholder">
+      <span class="row-text">{{ cardholder.name }} <small>Cardholder</small></span>
+      <form method="post" action="/memberships/{{ row.membership.id }}/cardholders/{{ cardholder.id }}/remove">
+        <button class="flat">Take Off {{ cardholder.name }}</button>
+      </form>
+    </div>
+    {% endfor %}
+    {% if row.membership.is_full() %}
+    <p>A membership has at most two cardholders.</p>
+    {% else if !row.can_be_put_on.is_empty() %}
+    <form method="post" action="/memberships/{{ row.membership.id }}/cardholders">
+      <label>Cardholder
+        <select name="person_id" required>
+          {% for person in row.can_be_put_on %}
+          <option value="{{ person.id }}">{{ person.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button>Add Cardholder</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endfor %}
 {% endif %}
 <section class="group">
   <div class="group-header"><h2>Add a Membership</h2></div>

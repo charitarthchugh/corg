@@ -28,6 +28,14 @@ pub enum Role {
 pub enum Relation {
     #[sea_orm(has_many = "super::session::Entity")]
     Session,
+    #[sea_orm(has_many = "super::cardholder::Entity")]
+    Cardholder,
+}
+
+impl Related<super::cardholder::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::Cardholder.def()
+    }
 }
 
 impl Related<super::session::Entity> for Entity {

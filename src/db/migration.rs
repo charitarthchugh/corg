@@ -1,3 +1,4 @@
+mod cardholders;
 mod discounts;
 mod extension_connections;
 mod import_returns;
@@ -33,6 +34,7 @@ impl MigratorTrait for Migrator {
             Box::new(import_returns::ImportReturns),
             Box::new(trash::MoveToTrash),
             Box::new(extension_connections::ConnectExtensions),
+            Box::new(cardholders::PutPeopleOnMemberships),
         ]
     }
 }
