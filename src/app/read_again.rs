@@ -9,7 +9,10 @@ use tokio::fs;
 
 use super::{
     Corg, Error,
-    imports::{check_refunds, order_lines, receipt_lines, why_review_order, why_review_receipt},
+    imports::{
+        check_refunds, order_lines, receipt_lines, record_return_lines, why_review_order,
+        why_review_receipt,
+    },
     locks::{lock_purchase, lock_purchases_of_lines, lock_return},
     online_orders::Progress,
     price_adjustments,
@@ -349,20 +352,7 @@ impl Corg {
         a_return.needs_review = Set(review_note.is_some());
         a_return.review_note = Set(review_note);
         a_return.update(db).await?;
-        for (position, line) in receipt.lines.iter().enumerate() {
-            let product = product_numbered(db, &line.item_number, &line.name).await?;
-            return_line::ActiveModel {
-                return_id: Set(id),
-                product_id: Set(product.id),
-                position: Set(position as i32),
-                quantity: Set(line.quantity),
-                refund_cents: Set(line.price_cents - line.discount_cents),
-                ..Default::default()
-            }
-            .insert(db)
-            .await?;
-        }
-        Ok(())
+        record_return_lines(db, id, receipt).await
     }
 
     /// Reads the file of the document that a purchase or return was read

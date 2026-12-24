@@ -240,6 +240,30 @@ pub(super) fn order_lines(
     Ok(lines.collect())
 }
 
+/// Records the lines of a receipt as the return lines of a return, in
+/// the order of the receipt and all Unmatched. The refund of a line is
+/// its price less its discount.
+pub(super) async fn record_return_lines(
+    db: &impl ConnectionTrait,
+    return_id: i32,
+    receipt: &WarehouseReceipt,
+) -> Result<(), Error> {
+    for (position, line) in receipt.lines.iter().enumerate() {
+        let product = product_numbered(db, &line.item_number, &line.name).await?;
+        return_line::ActiveModel {
+            return_id: Set(return_id),
+            product_id: Set(product.id),
+            position: Set(position as i32),
+            quantity: Set(line.quantity),
+            refund_cents: Set(line.price_cents - line.discount_cents),
+            ..Default::default()
+        }
+        .insert(db)
+        .await?;
+    }
+    Ok(())
+}
+
 /// Refuses the receipt of a return that gives back less than nothing for
 /// a line.
 pub(super) fn check_refunds(receipt: &WarehouseReceipt) -> Result<(), Unreadable> {
@@ -550,19 +574,7 @@ impl Corg {
                 return before.ok_or(error.into());
             }
         };
-        for (position, line) in receipt.lines.iter().enumerate() {
-            let product = product_numbered(&transaction, &line.item_number, &line.name).await?;
-            return_line::ActiveModel {
-                return_id: Set(a_return.id),
-                product_id: Set(product.id),
-                position: Set(position as i32),
-                quantity: Set(line.quantity),
-                refund_cents: Set(line.price_cents - line.discount_cents),
-                ..Default::default()
-            }
-            .insert(&transaction)
-            .await?;
-        }
+        record_return_lines(&transaction, a_return.id, &receipt).await?;
         let (media_type, original) = original.kept();
         let document = self
             .store_document_read_from(

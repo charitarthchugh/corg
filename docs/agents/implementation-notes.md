@@ -58,7 +58,7 @@ What the people who built each area learned that the code does not say in one pl
 
 ## Reading again
 
-- `read_purchase_again` and `read_return_again` (`src/app/read_again.rs`) use the rules of a first import from `src/app/imports.rs`: `receipt_lines`, `order_lines`, `check_refunds`, `why_review_receipt` and `why_review_order`. A rule that changes for imports changes there, for both.
+- `read_purchase_again` and `read_return_again` (`src/app/read_again.rs`) use the rules of a first import from `src/app/imports.rs`: `receipt_lines`, `order_lines`, `record_return_lines`, `check_refunds`, `why_review_receipt` and `why_review_order`. A rule that changes for imports changes there, for both.
 - They read the file before the transaction starts, because a photo takes seconds. The transaction then locks, loads the record again and refuses if `read_from_document_id` changed meanwhile.
 - The lines are deleted and inserted, so their ids change. Whatever refers to a purchase line or a return line by id is cleared first: confirmed matches, `match_before_trash` (`forget_matches_to_lines` in `src/app/trash.rs`) and Price Adjustments. A new table that refers to a line needs the same there. The warning before a purchase is read again counts what goes: the confirmed matches, the Price Adjustments and, with `matches_of_returns_in_trash`, the matches that returns in Trash remember to it. The warning before a return is read again does not count the matches that purchases in Trash remember to it.
 - Every refusal comes before the warning, so a person is never asked to accept a reading that cannot happen. Without `accept` nothing is written: the transaction is dropped.
