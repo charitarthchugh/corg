@@ -28,9 +28,9 @@ Under Kept, everyone sees the goods the household received and has not returned:
 
 On a purchase's page, anyone can record a Price Adjustment against a purchase line: money Costco gave back on goods the household keeps, with its date and amount. It is not a return, so it never changes what is Kept. Price Paid stays what the line cost, and the line's Price Adjustments are shown beside it. Adjustments that would total more than the line's Price Paid are refused, and so is correcting a purchase so that a line costs less than its adjustments. A Price Adjustment can be corrected or removed.
 
-Anyone in the household can attach documents to a purchase or a return as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake.
+Anyone in the household can attach documents to a purchase or a return as evidence: PDFs, photos and screenshots. A document must be a PDF, a JPEG or a PNG of at most 20 MB, and Corg judges that by the contents of the file, not its name. Everyone signed in can view a document in the browser, download it exactly as it was attached, and remove one attached by mistake. Corg never deletes the file of a document: the file of a removed document moves to the holding folder. See [Where the data is](#where-the-data-is).
 
-Anyone in the household can delete a purchase or a return from its page. It moves to Trash, where nothing on it counts as Kept or returned: deleting a return puts its goods back in Kept. Deleting a purchase that return lines have a confirmed match to makes those lines Unmatched, and Corg warns and asks first. Trash lists what is in it and when each will be permanently removed, which is 30 days after it was deleted. Until then it can be restored with its documents. The confirmed matches come back with it if they are still valid, and Corg says which return lines stay Unmatched because theirs are not. After the 30 days Corg permanently removes the purchase or return and deletes its documents, also when it was not running at that moment: it catches up when it starts. Importing a receipt or an Online Order, or recording an Online Order by hand, whose purchase is in Trash records nothing and offers to restore that purchase. The same goes for the receipt of a return whose return is in Trash.
+Anyone in the household can delete a purchase or a return from its page. It moves to Trash, where nothing on it counts as Kept or returned: deleting a return puts its goods back in Kept. Deleting a purchase that return lines have a confirmed match to makes those lines Unmatched, and Corg warns and asks first. Trash lists what is in it and when each will be permanently removed, which is 30 days after it was deleted. Until then it can be restored with its documents. The confirmed matches come back with it if they are still valid, and Corg says which return lines stay Unmatched because theirs are not. After the 30 days Corg permanently removes the purchase or return and moves the files of its documents to the holding folder, also when it was not running at that moment: it catches up when it starts. Importing a receipt or an Online Order, or recording an Online Order by hand, whose purchase is in Trash records nothing and offers to restore that purchase. The same goes for the receipt of a return whose return is in Trash.
 
 The Owner can create a backup of all records and documents under Settings, and restore it into a new installation. See [Back up and restore](#back-up-and-restore).
 
@@ -187,7 +187,9 @@ If a reverse proxy is in front of Corg, let it pass a request as large as your b
 
 ## Where the data is
 
-The documents are kept in the `documents` folder of the data folder, one file each under a name Corg chooses. That includes the files purchases were imported from.
+The documents are kept in the `documents` folder of the data folder, one file each under a name Corg chooses. That includes the files purchases were imported from. Corg says that an import or an attached document worked only after the file is whole on the disk.
+
+Corg never deletes the file of a document. When a document is removed, or its purchase or return is permanently removed from Trash, the file moves to the holding folder: the `removed-documents` folder of the data folder. The file keeps the name Corg chose, with an ending for its kind, such as `.pdf`. Nothing empties the holding folder, and Corg has no page for it yet. To destroy a file, for privacy or for space, delete it from the holding folder by hand. The holding folder is not in a backup.
 
 A newer Corg changes the database of an older one when it starts: it runs a migration. Before that, Corg copies a SQLite database to the `database-copies` folder of the data folder, and keeps the last three copies. If it cannot make the copy, it does not start and changes nothing. To go back to a copy, stop Corg, put the copy in place of the database, and start the version of Corg that you used before.
 
@@ -242,7 +244,7 @@ Corg reads its settings from environment variables.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `CORG_DATABASE_URL` | `sqlite://corg.db?mode=rwc` | The database. `mode=rwc` lets SQLite create the file. For Postgres, use `postgres://user:password@host/database`. |
-| `CORG_DATA_DIR` | `data` | The folder for data that is not in the database: the documents, the photo-reading models and the copies of a SQLite database. |
+| `CORG_DATA_DIR` | `data` | The folder for data that is not in the database: the documents, the holding folder, the photo-reading models and the copies of a SQLite database. |
 | `CORG_LISTEN` | `127.0.0.1:3000` | The address and port to listen on. |
 | `CORG_SECURE_COOKIES` | `false` | Set to `true` when people reach Corg over HTTPS. Signing in then stops working over plain HTTP. |
 | `CORG_MAX_RESTORE_MB` | `4096` | The largest backup that is restored, in megabytes. Raise it if your backup is larger. |

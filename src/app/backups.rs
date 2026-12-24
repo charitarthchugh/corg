@@ -382,7 +382,9 @@ fn io_error(error: ZipError) -> io::Error {
 }
 
 /// The files of documents that a restore has put in the document folder.
-/// They are removed again unless the restore gets to [`Unpacked::keep`].
+/// They are removed again unless the restore gets to [`Unpacked::keep`]:
+/// until then they are copies of what is in the backup, and no record of
+/// this installation has them as its documents.
 struct Unpacked {
     files: Vec<PathBuf>,
 }
@@ -496,6 +498,11 @@ fn unpack(archive: File, documents: &Path, max_bytes: u64) -> Result<(Contents, 
         if written != size {
             return Err(damaged("the file of a document is not whole"));
         }
+        file.sync_all()?;
+    }
+    if !unpacked.files.is_empty() {
+        // The names are on disk once the folder is.
+        File::open(documents)?.sync_all()?;
     }
     Ok((contents, unpacked))
 }

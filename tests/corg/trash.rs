@@ -89,6 +89,16 @@ fn stored_files(installation: &Installation) -> usize {
     }
 }
 
+/// The contents of each file in the holding folder.
+fn held_files(installation: &Installation) -> Vec<Vec<u8>> {
+    match fs::read_dir(installation.data.path().join("removed-documents")) {
+        Ok(files) => files
+            .map(|file| fs::read(file.unwrap().path()).unwrap())
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
 /// Uploads the sample receipt to import and returns the status and the answer.
 async fn import_receipt(person: &Visitor, membership: i64) -> (u16, Value) {
     let receipt = fs::read("tests/samples/costco/warehouse_receipt.pdf").unwrap();
@@ -459,6 +469,37 @@ async fn after_30_days_in_trash_a_record_is_permanently_removed_with_its_documen
     let purchases = owner.get_json("/api/purchases").await;
     assert_eq!(purchases.as_array().unwrap().len(), 1);
     assert_eq!(kept(&owner).await, 1);
+}
+
+#[tokio::test]
+async fn the_files_of_what_is_permanently_removed_move_to_the_holding_folder() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let (_, imported) = import_receipt(&owner, membership).await;
+    let purchase_path = format!("/api/purchases/{}", imported["purchase"]["id"]);
+    attached(&owner, &purchase_path).await;
+    bought(&owner, membership, "2026-01-15", 2).await;
+    let a_return = returned(&owner, membership, "2026-02-01", 1).await;
+    let return_path = format!("/api/returns/{}", a_return["id"]);
+    attached(&owner, &return_path).await;
+    delete(&owner, &purchase_path, 200).await;
+    delete(&owner, &return_path, 200).await;
+    assert_eq!(stored_files(&installation), 3);
+    assert_eq!(held_files(&installation), Vec::<Vec<u8>>::new());
+
+    installation.pass(TimeDelta::days(30));
+    let owner = installation.owner().await;
+
+    assert_eq!(
+        owner.get_json("/api/trash").await,
+        json!({ "purchases": [], "returns": [] })
+    );
+    assert_eq!(stored_files(&installation), 0);
+    let mut held = held_files(&installation);
+    held.sort_by_key(Vec::len);
+    let receipt = fs::read("tests/samples/costco/warehouse_receipt.pdf").unwrap();
+    assert!(held == [PDF.to_vec(), PDF.to_vec(), receipt]);
 }
 
 #[tokio::test]

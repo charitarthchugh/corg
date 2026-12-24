@@ -90,6 +90,16 @@ fn stored_files(installation: &Installation) -> usize {
     }
 }
 
+/// The contents of each file in the holding folder.
+fn held_files(installation: &Installation) -> Vec<Vec<u8>> {
+    match fs::read_dir(installation.data.path().join("removed-documents")) {
+        Ok(files) => files
+            .map(|file| fs::read(file.unwrap().path()).unwrap())
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
 #[tokio::test]
 async fn a_pdf_attached_to_a_purchase_can_be_viewed_unchanged() {
     let installation = Installation::with_owner().await;
@@ -373,4 +383,50 @@ async fn a_document_is_sent_so_that_it_cannot_run_scripts_in_corgs_pages() {
         assert_eq!(sent.headers()["content-type"], "application/pdf");
         assert_eq!(sent.headers()["x-content-type-options"], "nosniff");
     }
+}
+
+#[tokio::test]
+async fn the_file_of_a_removed_document_moves_to_the_holding_folder() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let purchase = record_purchase(&owner).await;
+    let pdf = sample("warehouse_receipt.pdf");
+    let kept = attached(&owner, purchase, "right.png", PNG.to_vec()).await;
+    let mistake = attached(&owner, purchase, "wrong.pdf", pdf.clone()).await;
+    assert_eq!(held_files(&installation), Vec::<Vec<u8>>::new());
+
+    let removed = owner
+        .delete(&format!("/api/documents/{}", mistake["id"]))
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(removed.status(), 204);
+    assert_eq!(documents(&owner, purchase).await, json!([kept]));
+    assert_eq!(stored_files(&installation), 1);
+    assert!(held_files(&installation) == [pdf]);
+}
+
+#[tokio::test]
+async fn a_document_whose_file_cannot_be_written_is_not_recorded() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let purchase = record_purchase(&owner).await;
+    // A file where the document folder belongs.
+    let in_the_way = installation.data.path().join("documents");
+    fs::write(&in_the_way, b"").unwrap();
+
+    let refused = attach(&owner, purchase, "r.png", PNG.to_vec()).await;
+
+    assert_eq!(refused.status(), 500);
+    assert_eq!(documents(&owner, purchase).await, json!([]));
+    fs::remove_file(in_the_way).unwrap();
+    // Once the file can be written, only the whole file is in the folder.
+    let document = attached(&owner, purchase, "r.png", PNG.to_vec()).await;
+    assert_eq!(documents(&owner, purchase).await, json!([document]));
+    let folder = installation.data.path().join("documents");
+    let files: Vec<_> = fs::read_dir(folder).unwrap().map(Result::unwrap).collect();
+    assert_eq!(files.len(), 1);
+    assert_eq!(fs::read(files[0].path()).unwrap(), PNG);
+    assert_eq!(files[0].file_name().len(), 32);
 }

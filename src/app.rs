@@ -49,6 +49,9 @@ pub const MAX_HOUSEHOLD_NAME_LENGTH: usize = 100;
 /// The folder of the documents, in the data folder.
 const DOCUMENTS: &str = "documents";
 
+/// The holding folder, in the data folder.
+const REMOVED_DOCUMENTS: &str = "removed-documents";
+
 /// How long a person stays signed in.
 pub const SESSION_LENGTH: TimeDelta = TimeDelta::days(30);
 
@@ -60,6 +63,9 @@ pub struct Corg {
     clock: Arc<dyn Clock>,
     /// The folder that holds the files of the documents.
     documents: Arc<Path>,
+    /// The holding folder: where the file of a document goes when the
+    /// document is removed. Nothing empties it (ADR 0007).
+    removed_documents: Arc<Path>,
     photo_models: PhotoModels,
     open_photo_reader: Arc<OpenPhotoReader>,
     /// The photo reader, once a photo has been read. Opening it takes a
@@ -212,6 +218,7 @@ impl Corg {
             clock,
             photo_models,
             documents: data_dir.join(DOCUMENTS).into(),
+            removed_documents: data_dir.join(REMOVED_DOCUMENTS).into(),
             open_photo_reader: Arc::new(|models| Ok(Arc::new(PaddleReader::from_folder(models)?))),
             photo_reader: Arc::default(),
             max_restore_bytes: backups::MAX_RESTORE_BYTES,

@@ -554,14 +554,14 @@ impl Corg {
         let recorded = match load_return(&transaction, a_return.id).await {
             Ok(a_return) => transaction.commit().await.map(|()| a_return),
             Err(error) => {
-                self.discard_document_file(&document).await;
+                self.set_aside_document_file(&document).await;
                 return Err(error);
             }
         };
         match recorded {
             Ok(a_return) => Ok(Import::first(Imported::Return(Box::new(a_return)))),
             Err(error) => {
-                self.discard_document_file(&document).await;
+                self.set_aside_document_file(&document).await;
                 Err(error.into())
             }
         }
@@ -613,14 +613,14 @@ impl Corg {
         let recorded = match load_purchase(&transaction, purchase.id).await {
             Ok(purchase) => transaction.commit().await.map(|()| purchase),
             Err(error) => {
-                self.discard_document_file(&document).await;
+                self.set_aside_document_file(&document).await;
                 return Err(error);
             }
         };
         match recorded {
             Ok(purchase) => Ok(Ok(purchase)),
             Err(error) => {
-                self.discard_document_file(&document).await;
+                self.set_aside_document_file(&document).await;
                 Err(error.into())
             }
         }
@@ -755,7 +755,7 @@ impl Corg {
         let updated = match load_purchase(&transaction, recorded.id).await {
             Ok(purchase) => transaction.commit().await.map(|()| purchase),
             Err(error) => {
-                self.discard_document_file(&document).await;
+                self.set_aside_document_file(&document).await;
                 return Err(error);
             }
         };
@@ -767,7 +767,7 @@ impl Corg {
                 left_alone,
             }),
             Err(error) => {
-                self.discard_document_file(&document).await;
+                self.set_aside_document_file(&document).await;
                 Err(error.into())
             }
         }

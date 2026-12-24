@@ -1,9 +1,8 @@
-use std::{collections::HashMap, io::ErrorKind};
+use std::collections::HashMap;
 
 use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 use sea_orm::{ActiveValue::Set, ConnectionTrait, QueryOrder, TransactionTrait, prelude::*};
 use serde::Serialize;
-use tokio::fs;
 
 use super::{
     Corg, Error,
@@ -365,7 +364,7 @@ impl Corg {
             .exec(&transaction)
             .await?;
         transaction.commit().await?;
-        self.remove_document_files(documents).await;
+        self.set_aside_document_files(&documents).await;
         Ok(())
     }
 
@@ -406,23 +405,8 @@ impl Corg {
             .await?;
         returns::Entity::delete_by_id(id).exec(&transaction).await?;
         transaction.commit().await?;
-        self.remove_document_files(documents).await;
+        self.set_aside_document_files(&documents).await;
         Ok(())
-    }
-
-    /// Removes the files of documents whose records are gone.
-    async fn remove_document_files(&self, documents: Vec<document::Model>) {
-        for document in documents {
-            match fs::remove_file(self.documents.join(&document.stored_as)).await {
-                Err(error) if error.kind() != ErrorKind::NotFound => {
-                    tracing::error!(
-                        "could not remove the file {} of a document that was permanently removed: {error}",
-                        document.stored_as
-                    );
-                }
-                _ => {}
-            }
-        }
     }
 }
 

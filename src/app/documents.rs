@@ -1,4 +1,9 @@
-use std::{collections::HashMap, io::ErrorKind};
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::{self, ErrorKind, Write},
+    path::{Path, PathBuf},
+};
 
 use sea_orm::{ActiveValue::Set, ConnectionTrait, QueryOrder, prelude::*};
 use serde::Serialize;
@@ -44,6 +49,16 @@ pub struct DocumentFile {
 }
 
 impl MediaType {
+    /// How the name of a file of this kind ends.
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Jpeg => "jpg",
+            Self::Png => "png",
+            Self::Html => "html",
+        }
+    }
+
     /// What a file is, judged by how its contents begin. Its name plays no part.
     fn of(contents: &[u8]) -> Option<Self> {
         if contents.starts_with(b"%PDF-") {
@@ -181,15 +196,15 @@ impl Corg {
         }
         let media_type = MediaType::of(&contents).ok_or(Error::UnsupportedDocument)?;
         let document = self
-            .store(&self.db, added_by, evidence_of, name, media_type, contents)
+            .store_document(&self.db, added_by, evidence_of, name, media_type, contents)
             .await?;
         Ok(described(document, Some(added_by.name.clone())))
     }
 
     /// Keeps a file as a document of a purchase or return: the file in the document
-    /// folder and its record in `db`. If `db` is a transaction that is
-    /// then abandoned, the caller removes the file with
-    /// [`Self::discard_document_file`].
+    /// folder, flushed to disk, and then its record in `db`. If `db` is
+    /// a transaction that is then abandoned, the caller moves the file to
+    /// the holding folder with [`Self::set_aside_document_file`].
     pub(super) async fn store_document(
         &self,
         db: &impl ConnectionTrait,
@@ -199,30 +214,24 @@ impl Corg {
         media_type: MediaType,
         contents: Vec<u8>,
     ) -> Result<document::Model, Error> {
-        self.store(db, added_by, evidence_of, name, media_type, contents)
-            .await
-    }
-
-    async fn store(
-        &self,
-        db: &impl ConnectionTrait,
-        added_by: &person::Model,
-        evidence_of: EvidenceOf,
-        name: &str,
-        media_type: MediaType,
-        contents: Vec<u8>,
-    ) -> Result<document::Model, Error> {
         let stored_as = hex::encode(rand::random::<[u8; 16]>());
-        let path = self.documents.join(&stored_as);
-        fs::create_dir_all(&*self.documents).await?;
-        fs::write(&path, &contents).await?;
+        let size_bytes = contents.len() as i64;
+        let folder = self.documents.clone();
+        let file = stored_as.clone();
+        let written =
+            tokio::task::spawn_blocking(move || write_whole(&folder, &file, &contents)).await?;
+        if let Err(error) = written {
+            // The file can be there whole while its name is not yet on disk.
+            self.set_aside(&stored_as, media_type).await;
+            return Err(error.into());
+        }
         let document = document::ActiveModel {
             purchase_id: Set(evidence_of.purchase_id()),
             return_id: Set(evidence_of.return_id()),
             name: Set(tidy_name(name)),
             media_type: Set(media_type),
-            size_bytes: Set(contents.len() as i64),
-            stored_as: Set(stored_as),
+            size_bytes: Set(size_bytes),
+            stored_as: Set(stored_as.clone()),
             added_by_person_id: Set(Some(added_by.id)),
             added_at: Set(self.clock.now()),
             ..Default::default()
@@ -232,16 +241,49 @@ impl Corg {
         match document {
             Ok(document) => Ok(document),
             Err(error) => {
-                // Without its record, nothing would ever remove the file.
-                let _ = fs::remove_file(&path).await;
+                self.set_aside(&stored_as, media_type).await;
                 Err(error.into())
             }
         }
     }
 
-    /// Removes the file of a document whose record was never kept.
-    pub(super) async fn discard_document_file(&self, document: &document::Model) {
-        let _ = fs::remove_file(self.documents.join(&document.stored_as)).await;
+    /// Moves to the holding folder the file of a document whose record was
+    /// never kept.
+    pub(super) async fn set_aside_document_file(&self, document: &document::Model) {
+        self.set_aside(&document.stored_as, document.media_type)
+            .await;
+    }
+
+    /// Moves the files of documents whose records are gone to the holding
+    /// folder. Corg never deletes the file of a document (ADR 0007).
+    pub(super) async fn set_aside_document_files(&self, documents: &[document::Model]) {
+        for document in documents {
+            self.set_aside_document_file(document).await;
+        }
+    }
+
+    /// Moves a file from the document folder to the holding folder. The
+    /// records no longer need the file, so a failure is logged and the file
+    /// stays where it is: Corg reports it when it starts.
+    async fn set_aside(&self, stored_as: &str, media_type: MediaType) {
+        let from = self.documents.join(stored_as);
+        let holding = self.removed_documents.clone();
+        let to = holding.join(format!("{stored_as}.{}", media_type.extension()));
+        let documents = self.documents.clone();
+        let moved = tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(&holding)?;
+            std::fs::rename(&from, &to)?;
+            File::open(&holding)?.sync_all()?;
+            File::open(&documents)?.sync_all()
+        })
+        .await
+        .unwrap_or_else(|error| Err(io::Error::other(error)));
+        match moved {
+            Err(error) if error.kind() != ErrorKind::NotFound => tracing::error!(
+                "could not move the file {stored_as} of a removed document to the holding folder: {error}"
+            ),
+            _ => {}
+        }
     }
 
     async fn documents_of(&self, evidence_of: EvidenceOf) -> Result<Vec<Document>, Error> {
@@ -285,17 +327,15 @@ impl Corg {
         })
     }
 
-    /// Removes a document and its file, and returns what it was.
+    /// Removes a document from its purchase or return, moves its file to
+    /// the holding folder, and returns what it was.
     pub async fn remove_document(&self, id: i32) -> Result<Document, Error> {
         let document = self.find_document(id).await?;
         let removed = document::Entity::delete_by_id(id).exec(&self.db).await?;
         if removed.rows_affected == 0 {
             return Err(Error::NotFound("document"));
         }
-        match fs::remove_file(self.documents.join(&document.stored_as)).await {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
-            _ => {}
-        }
+        self.set_aside_document_file(&document).await;
         Ok(described(document, None))
     }
 
@@ -316,6 +356,25 @@ impl Corg {
             Err(error) => Err(error),
         }
     }
+}
+
+/// Writes a file so that it is in `folder` under `name` whole and flushed
+/// to disk, or not under that name at all: after a crash too.
+fn write_whole(folder: &Path, name: &str, contents: &[u8]) -> io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    let part: PathBuf = folder.join(format!("{name}.part"));
+    let written = File::create(&part).and_then(|mut file| {
+        file.write_all(contents)?;
+        file.sync_all()
+    });
+    let renamed = written.and_then(|()| std::fs::rename(&part, folder.join(name)));
+    if let Err(error) = renamed {
+        // Only a part of a file that nobody was told about.
+        let _ = std::fs::remove_file(&part);
+        return Err(error);
+    }
+    // The name is on disk once the folder is.
+    File::open(folder)?.sync_all()
 }
 
 fn described(document: document::Model, added_by: Option<String>) -> Document {

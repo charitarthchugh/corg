@@ -670,3 +670,28 @@ async fn an_import_is_made_on_the_chosen_membership_or_the_only_one() {
     let message = refusal(response).await;
     assert_eq!(message, "Select the membership of the purchase.");
 }
+
+#[tokio::test]
+async fn an_import_whose_document_cannot_be_written_records_nothing() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    // A file where the document folder belongs.
+    let in_the_way = installation.data.path().join("documents");
+    fs::write(&in_the_way, b"").unwrap();
+    let receipt = "warehouse_receipt.pdf";
+
+    let failed = upload(&owner, membership, receipt, sample(receipt)).await;
+
+    assert_eq!(failed.status(), 500);
+    assert_eq!(owner.get_json("/api/purchases").await, json!([]));
+    // Corg does not take the receipt for one it has: the person imports again.
+    fs::remove_file(in_the_way).unwrap();
+    let purchase = import(&owner, membership, receipt).await;
+    let documents = owner
+        .get_json(&format!("/api/purchases/{}/documents", purchase["id"]))
+        .await;
+    assert_eq!(documents.as_array().unwrap().len(), 1);
+    let folder = installation.data.path().join("documents");
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
+}

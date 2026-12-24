@@ -29,10 +29,15 @@ What the people who built each area learned that the code does not say in one pl
 
 - `deleted_at` set means in Trash. Every query that lists or counts purchases or returns filters `DeletedAt.is_null()`, and `load_purchase` and `load_return` do not find what is in Trash.
 - Moving a purchase or return to Trash takes its confirmed matches out of `return_line` and remembers them in `match_before_trash`. Restoring confirms again those that the rules of `confirm_match` still allow.
-- Permanent removal clears what the database's cascades do not: the remembered matches, the lines' Price Adjustments (`price_adjustments::remove_with_lines`) and the document files. Deleting a row cascades to its `document` rows but leaves their files in the documents folder.
+- Permanent removal clears what the database's cascades do not: the remembered matches and the lines' Price Adjustments (`price_adjustments::remove_with_lines`). Deleting a row cascades to its `document` rows but leaves their files in the documents folder, so it then moves the files to the holding folder (`set_aside_document_files`).
 - Removal is lazy. `remove_expired_from_trash` runs when Corg starts, hourly, and before Trash is listed, a restore, an import and recording an Online Order. New code that would trip over an expired record calls it first.
 - An import that recognises a repeat also recognises one whose record is in Trash, and answers `in_trash` with an offer to restore (`imported_before` in `src/app/imports.rs`).
 - A test that lets 30 days pass signs in again: a session lasts 30 days too.
+
+## Documents
+
+- Corg never deletes the file of a document (ADR 0007). Whatever drops a `document` row moves its file to the holding folder, `removed-documents` in the data folder, with `set_aside_document_file` (`src/app/documents.rs`). Nothing reads or empties that folder.
+- Every file of a document is written by `store_document`: to `<stored_as>.part`, flushed, renamed, and the folder flushed, before the record is inserted. A transaction that is abandoned after it sets the file aside.
 
 ## Backups
 
