@@ -472,6 +472,26 @@ async fn remember_match(db: &impl ConnectionTrait, line: return_line::Model) -> 
     unmatch(db, line).await
 }
 
+/// How many matches returns in Trash remember to purchase lines. Once
+/// the lines are removed, restoring such a return no longer brings these
+/// matches back.
+pub(super) async fn matches_of_returns_in_trash(
+    db: &impl ConnectionTrait,
+    lines: Vec<i32>,
+) -> Result<usize, Error> {
+    let remembered = match_before_trash::Entity::find()
+        .filter(match_before_trash::Column::PurchaseLineId.is_in(lines))
+        .all(db)
+        .await?;
+    let mut of_returns_in_trash = 0;
+    for was in remembered {
+        if return_of_line_is_in_trash(db, was.return_line_id).await? {
+            of_returns_in_trash += 1;
+        }
+    }
+    Ok(of_returns_in_trash)
+}
+
 /// Takes purchase lines that are being removed out of the matches that
 /// were remembered to them. A return in Trash still remembers its match,
 /// to say on restoring that the purchase line is gone. Nothing else needs

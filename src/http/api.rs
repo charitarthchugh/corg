@@ -242,12 +242,16 @@ pub(super) fn refusal(error: &Error) -> (StatusCode, Value) {
     }
     if let Error::ReadAgainNotAccepted {
         confirmed_matches,
+        matches_of_returns_in_trash,
         price_adjustments,
         ..
     } = error
     {
         // What will go, and how to accept that.
         body["confirmed_matches"] = json!(confirmed_matches);
+        if let Some(matches_of_returns_in_trash) = matches_of_returns_in_trash {
+            body["matches_of_returns_in_trash"] = json!(matches_of_returns_in_trash);
+        }
         if let Some(price_adjustments) = price_adjustments {
             body["price_adjustments"] = json!(price_adjustments);
         }

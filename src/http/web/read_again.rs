@@ -32,6 +32,8 @@ struct ReadAgainPage {
     /// The page of the purchase or return.
     path: String,
     confirmed_matches: usize,
+    /// Only counted for a purchase.
+    matches_of_returns_in_trash: Option<usize>,
     /// Only a purchase has Price Adjustments.
     price_adjustments: Option<usize>,
 }
@@ -64,6 +66,7 @@ fn after_reading_again<T>(
             error @ Error::ReadAgainNotAccepted {
                 what,
                 confirmed_matches,
+                matches_of_returns_in_trash,
                 price_adjustments,
             },
         ) => {
@@ -77,6 +80,7 @@ fn after_reading_again<T>(
                 },
                 path,
                 confirmed_matches,
+                matches_of_returns_in_trash,
                 price_adjustments,
             };
             Ok(Answer::Open(page(status, template)))

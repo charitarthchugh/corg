@@ -15,7 +15,7 @@ use super::{
     price_adjustments,
     purchases::{Purchase, PurchaseLineDetails, load_purchase, new_line, product_numbered},
     returns::{Return, load_return, unmatch},
-    trash::{forget_matches_to_lines, lines_of_purchase},
+    trash::{forget_matches_to_lines, lines_of_purchase, matches_of_returns_in_trash},
 };
 use crate::{
     db::{
@@ -31,14 +31,21 @@ use crate::{
 pub(super) fn warning(
     what: &str,
     confirmed_matches: usize,
+    matches_of_returns_in_trash: Option<usize>,
     price_adjustments: Option<usize>,
 ) -> String {
+    let matches_of_returns_in_trash = match matches_of_returns_in_trash {
+        Some(lost) => format!(
+            " Matches of returns in Trash that do not come back when you restore the return: {lost}."
+        ),
+        None => String::new(),
+    };
     let price_adjustments = match price_adjustments {
         Some(removed) => format!(" Price Adjustments that are removed: {removed}."),
         None => String::new(),
     };
     format!(
-        "If Corg reads this {what} again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: {confirmed_matches}.{price_adjustments} You cannot undo this."
+        "If Corg reads this {what} again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: {confirmed_matches}.{matches_of_returns_in_trash}{price_adjustments} You cannot undo this."
     )
 }
 
@@ -219,9 +226,11 @@ impl Corg {
             .all(&transaction)
             .await?;
         if !accept {
+            let remembered = matches_of_returns_in_trash(&transaction, replaced).await?;
             return Err(Error::ReadAgainNotAccepted {
                 what: "purchase",
                 confirmed_matches: matched.len(),
+                matches_of_returns_in_trash: Some(remembered),
                 price_adjustments: Some(adjustments.len()),
             });
         }
@@ -299,6 +308,7 @@ impl Corg {
             return Err(Error::ReadAgainNotAccepted {
                 what: "return",
                 confirmed_matches: matched_to.len(),
+                matches_of_returns_in_trash: None,
                 price_adjustments: None,
             });
         }

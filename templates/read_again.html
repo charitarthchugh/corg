@@ -10,6 +10,9 @@
   <ul class="changed">
     <li>The corrections that people made to the {{ what }}</li>
     <li>Confirmed matches, which become Unmatched: {{ confirmed_matches }}</li>
+    {% if let Some(matches_of_returns_in_trash) = matches_of_returns_in_trash %}
+    <li>Matches of returns in Trash, which do not come back when you restore the return: {{ matches_of_returns_in_trash }}</li>
+    {% endif %}
     {% if let Some(price_adjustments) = price_adjustments %}
     <li>Price Adjustments: {{ price_adjustments }}</li>
     {% endif %}

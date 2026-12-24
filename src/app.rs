@@ -147,12 +147,19 @@ pub enum Error {
     DocumentReadFrom(&'static str),
     /// Reading a purchase or return again replaces it, and the person has
     /// not yet accepted what will go.
-    #[error("{}", read_again::warning(.what, *.confirmed_matches, *.price_adjustments))]
+    #[error(
+        "{}",
+        read_again::warning(.what, *.confirmed_matches, *.matches_of_returns_in_trash, *.price_adjustments)
+    )]
     ReadAgainNotAccepted {
         /// "purchase" or "return".
         what: &'static str,
         /// The confirmed matches that become Unmatched.
         confirmed_matches: usize,
+        /// The matches that returns in Trash remember to the purchase,
+        /// which restoring such a return no longer brings back. Counted
+        /// for a purchase only.
+        matches_of_returns_in_trash: Option<usize>,
         /// The Price Adjustments that are removed. A return has none.
         price_adjustments: Option<usize>,
     },

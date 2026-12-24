@@ -87,8 +87,9 @@ async fn a_member_reads_a_corrected_purchase_again_after_accepting_what_will_go(
     assert_eq!(
         warning,
         json!({
-            "error": "If Corg reads this purchase again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: 0. Price Adjustments that are removed: 0. You cannot undo this.",
+            "error": "If Corg reads this purchase again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: 0. Matches of returns in Trash that do not come back when you restore the return: 0. Price Adjustments that are removed: 0. You cannot undo this.",
             "confirmed_matches": 0,
+            "matches_of_returns_in_trash": 0,
             "price_adjustments": 0,
             "read_again_anyway": "?accept=true",
         })
@@ -160,7 +161,7 @@ async fn reading_a_purchase_again_makes_its_matches_unmatched_and_removes_its_pr
 
     assert_eq!(
         warning["error"],
-        "If Corg reads this purchase again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: 2. Price Adjustments that are removed: 2. You cannot undo this."
+        "If Corg reads this purchase again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: 2. Matches of returns in Trash that do not come back when you restore the return: 0. Price Adjustments that are removed: 2. You cannot undo this."
     );
     assert_eq!(warning["confirmed_matches"], 2);
     assert_eq!(warning["price_adjustments"], 2);
@@ -187,6 +188,58 @@ async fn reading_a_purchase_again_makes_its_matches_unmatched_and_removes_its_pr
         a_return_suggesting(&a_return, &again)
     );
     confirm_match(&owner, &unmatched, 0, &again["lines"][2]).await;
+}
+
+#[tokio::test]
+async fn the_warning_counts_the_matches_that_restoring_a_return_from_trash_would_bring_back() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let (purchase, a_return) = bought_and_returned(&owner, membership).await;
+    let path = format!("/api/purchases/{}", purchase["id"]);
+    // In Trash, the return remembers both of its matches to the purchase.
+    let return_path = format!("/api/returns/{}", a_return["id"]);
+    let deleted = owner.delete(&return_path).send().await.unwrap();
+    assert_eq!(deleted.status(), 200);
+
+    let warning = body(ask(&owner, &path).await, 409).await;
+
+    assert_eq!(
+        warning,
+        json!({
+            "error": "If Corg reads this purchase again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: 0. Matches of returns in Trash that do not come back when you restore the return: 2. Price Adjustments that are removed: 0. You cannot undo this.",
+            "confirmed_matches": 0,
+            "matches_of_returns_in_trash": 2,
+            "price_adjustments": 0,
+            "read_again_anyway": "?accept=true",
+        })
+    );
+    let page = format!("/purchases/{}", purchase["id"]);
+    let read_again = format!("{page}/read-again");
+    let page = Page::open(&owner, &page).await;
+    let page = page.submit(&owner, &read_again, &[]).await;
+    assert_eq!(page.status, 409);
+    assert_eq!(
+        page.texts("main li"),
+        [
+            "The corrections that people made to the purchase",
+            "Confirmed matches, which become Unmatched: 0",
+            "Matches of returns in Trash, which do not come back when you restore the return: 2",
+            "Price Adjustments: 0",
+        ]
+    );
+
+    body(accept(&owner, &path).await, 200).await;
+
+    // What the person was told has happened: the return comes back
+    // without its matches.
+    let restore = format!("/api/trash/returns/{}/restore", a_return["id"]);
+    let restored = body(owner.post(&restore).send().await.unwrap(), 200).await;
+    let not_restored = restored["matches_not_restored"].as_array().unwrap();
+    assert_eq!(not_restored.len(), 2);
+    for line in restored["return"]["lines"].as_array().unwrap() {
+        assert_eq!(line["purchase_line"], Value::Null);
+    }
 }
 
 /// A return as it is when every line has a Suggested Match on a purchase
@@ -651,6 +704,7 @@ async fn the_page_of_an_imported_purchase_offers_to_read_it_again_and_warns_firs
         [
             "The corrections that people made to the purchase",
             "Confirmed matches, which become Unmatched: 2",
+            "Matches of returns in Trash, which do not come back when you restore the return: 0",
             "Price Adjustments: 0",
         ]
     );
