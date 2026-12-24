@@ -204,6 +204,7 @@ pub(super) fn lines(above: &[String], is_return: bool) -> (Vec<ReceiptLine>, i64
                 quantity: quantity.take().unwrap_or(1),
                 price_cents,
                 discount_cents: 0,
+                is_service: false,
             }),
             Some(Row::Discount { item_number, cents }) => {
                 let named = lines

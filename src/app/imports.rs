@@ -322,6 +322,20 @@ impl Corg {
         }
     }
 
+    /// Marks as a service the product of each line that its receipt shows
+    /// to be one, so that the line never counts as Kept.
+    async fn mark_services(&self, receipt: &WarehouseReceipt) -> Result<(), Error> {
+        for line in receipt.lines.iter().filter(|line| line.is_service) {
+            let product = product_numbered(&self.db, &line.item_number, &line.name).await?;
+            if !product.is_service {
+                let mut product: product::ActiveModel = product.into();
+                product.is_service = Set(true);
+                product.update(&self.db).await?;
+            }
+        }
+        Ok(())
+    }
+
     async fn import_receipt(
         &self,
         added_by: &person::Model,
@@ -335,6 +349,7 @@ impl Corg {
         {
             return Ok(purchase);
         }
+        self.mark_services(&receipt).await?;
 
         let mut lines: Vec<PurchaseLineDetails> = receipt
             .lines

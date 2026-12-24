@@ -520,3 +520,69 @@ async fn reading_a_photo_downloads_nothing_and_sends_nothing_to_the_model_source
 
     assert_eq!(installation.model_source.requests(), asked_for);
 }
+
+/// What the photo reader finds on the receipt of a fuel station. The layout
+/// and the reader's mistakes ("11" for the number sign, a space after the
+/// dollar sign) are those of a real receipt. The numbers are made up.
+const ON_A_FUEL_RECEIPT: &[(&str, [f32; 4])] = &[
+    ("VVTO.ESALE", [342.0, 105.0, 690.0, 149.0]),
+    ("Costco 11999", [268.0, 210.0, 540.0, 248.0]),
+    ("1 Example Way", [293.0, 257.0, 596.0, 297.0]),
+    ("Synthville, HJ 00000", [239.0, 306.0, 618.0, 349.0]),
+    ("Hember#", [132.0, 512.0, 319.0, 552.0]),
+    ("Invoice#", [133.0, 564.0, 344.0, 605.0]),
+    ("12345", [591.0, 567.0, 724.0, 607.0]),
+    ("Date:", [128.0, 617.0, 259.0, 659.0]),
+    ("11/07/26", [519.0, 620.0, 728.0, 659.0]),
+    ("Time:", [128.0, 667.0, 260.0, 712.0]),
+    ("09:13", [596.0, 671.0, 728.0, 713.0]),
+    ("Auth#", [126.0, 723.0, 264.0, 765.0]),
+    ("00000D", [565.0, 723.0, 728.0, 765.0]),
+    ("Pump", [111.0, 1004.0, 230.0, 1055.0]),
+    ("Gallons", [276.0, 1006.0, 469.0, 1049.0]),
+    ("Price", [571.0, 1002.0, 710.0, 1050.0]),
+    ("5", [109.0, 1060.0, 147.0, 1104.0]),
+    ("12.000", [305.0, 1063.0, 473.0, 1107.0]),
+    ("$ 3.499", [570.0, 1060.0, 765.0, 1111.0]),
+    ("Product", [110.0, 1178.0, 304.0, 1221.0]),
+    ("Amount", [546.0, 1177.0, 710.0, 1221.0]),
+    ("Regular", [107.0, 1235.0, 306.0, 1288.0]),
+    ("$ 41.99", [544.0, 1229.0, 740.0, 1286.0]),
+    ("Total Sale", [110.0, 1353.0, 385.0, 1397.0]),
+    ("$41.99", [545.0, 1348.0, 742.0, 1404.0]),
+];
+
+#[tokio::test]
+async fn a_photo_of_a_fuel_receipt_creates_a_purchase_of_one_service() {
+    let installation = Installation::with_owner().await;
+    installation.set_up_photo_reading().await;
+    let owner = installation.owner().await;
+    let lines = ON_A_FUEL_RECEIPT.iter();
+    let lines: Vec<TextLine> = lines.map(|(text, edges)| text_line(text, *edges)).collect();
+
+    let imported = import(&installation, &owner, lines.clone()).await;
+
+    let purchase = &imported["purchase"];
+    assert_eq!(purchase["kind"], "warehouse");
+    assert_eq!(purchase["purchased_on"], "2026-11-07");
+    assert_eq!(purchase["warehouse"], "Costco #999");
+    assert_eq!(purchase["tax_cents"], 0);
+    assert_eq!(purchase["total_cents"], 4199);
+    let fuel = &purchase["lines"];
+    assert_eq!(fuel.as_array().unwrap().len(), 1, "{fuel}");
+    assert_eq!(fuel[0]["product"]["item_number"], "FUEL-REGULAR");
+    assert_eq!(fuel[0]["product"]["name"], "Regular Fuel");
+    assert_eq!(fuel[0]["product"]["is_service"], true);
+    assert_eq!(fuel[0]["quantity"], 1);
+    assert_eq!(fuel[0]["price_cents"], 4199);
+    // It was read from a photo, but it has a number to know it again by.
+    let note = purchase["review_note"].as_str().unwrap_or_default();
+    assert!(!note.contains("barcode"), "{note}");
+
+    // The same receipt is not recorded twice.
+    let membership = purchase["membership"]["id"].as_i64().unwrap();
+    installation.photo_reader.finds(lines);
+    let again = upload(&owner, membership, "receipt.jpg", photo()).await;
+    let again: Value = again.json().await.unwrap();
+    assert_eq!(again["outcome"], "already_imported", "{again}");
+}

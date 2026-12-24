@@ -53,6 +53,9 @@ pub struct ReceiptLine {
     pub price_cents: i64,
     /// The discounts printed for this line's item, in all.
     pub discount_cents: i64,
+    /// Whether the receipt itself shows that the line is a service, as the
+    /// receipt of a fuel station does.
+    pub is_service: bool,
 }
 
 /// An Online Order as its details page shows it. Amounts are whole cents.

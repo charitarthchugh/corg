@@ -9,10 +9,10 @@
 use chrono::NaiveDate;
 
 use super::{
-    ReceiptOf, Unreadable, WarehouseReceipt,
-    warehouse_receipt::{amount, is_receipt_number, is_refunded, lines, words},
+    ReceiptLine, ReceiptOf, Unreadable, WarehouseReceipt,
+    warehouse_receipt::{amount, is_number, is_receipt_number, is_refunded, lines, words},
 };
-use crate::photo_reader::TextLine;
+use crate::{photo_reader::TextLine, warehouses};
 
 /// A piece of text and where it is on the photo.
 struct Placed<'a> {
@@ -145,9 +145,120 @@ fn date(text: &str) -> Option<NaiveDate> {
     })
 }
 
+/// Whether a row starts with a label, in capitals or not.
+fn starts_with(row: &str, label: &str) -> bool {
+    row.get(..label.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(label))
+}
+
+/// The cents of the amount that ends a row: "Regular $ 27.27". The reader
+/// often finds a space after the dollar sign.
+fn dollars(row: &str) -> Option<i64> {
+    let after_sign = row.rsplit_once('$').map(|(_, amount)| amount);
+    let last = after_sign.or_else(|| row.rsplit(' ').next())?;
+    amount(&last.replace(' ', ""))
+}
+
+/// The first date in a text that is printed with two digits for the year,
+/// as 11/07/26.
+fn short_date(text: &str) -> Option<NaiveDate> {
+    text.as_bytes().windows(8).find_map(|window| {
+        if window[2] != b'/' || window[5] != b'/' {
+            return None;
+        }
+        let number = |range: std::ops::Range<usize>| -> Option<u32> {
+            let digits = std::str::from_utf8(&window[range]).ok()?;
+            is_number(digits).then(|| digits.parse().ok())?
+        };
+        NaiveDate::from_ymd_opt(2000 + number(6..8)? as i32, number(0..2)?, number(3..5)?)
+    })
+}
+
+/// The warehouse that heads the receipt of a fuel station: "Costco #739".
+/// The reader often takes the number sign for "11" or for a letter, and no
+/// warehouse number has more than four digits. The warehouse gets the name
+/// that Corg offers for it, if Corg knows the number.
+fn fuel_warehouse(rows: &[String]) -> Option<String> {
+    let after_name = rows
+        .iter()
+        .find(|row| starts_with(row, "Costco "))?
+        .get("Costco ".len()..)?
+        .replace(' ', "");
+    let digits = match after_name.strip_prefix('#') {
+        Some(digits) => digits,
+        None if after_name.len() > 4 && after_name.starts_with("11") => &after_name[2..],
+        None => after_name.trim_start_matches(|c: char| c.is_ascii_alphabetic()),
+    };
+    let number: u32 = is_number(digits).then(|| digits.parse().ok())??;
+    let known = warehouses::all()
+        .iter()
+        .find(|warehouse| warehouse.number == number);
+    Some(match known {
+        Some(warehouse) => warehouse.label.clone(),
+        None => format!("Costco #{number}"),
+    })
+}
+
+/// Reads the receipt of a fuel station, if the rows are those of one. It
+/// has no item numbers and no subtotal. It prints the pump, the gallons and
+/// the price of a gallon, then the grade of fuel with its amount, then
+/// "Total Sale". The fuel is one purchase line that is a service. Corg does
+/// not record the gallons.
+fn fuel(rows: &[String]) -> Option<Result<WarehouseReceipt, Unreadable>> {
+    let total_row = rows.iter().position(|row| starts_with(row, "Total Sale"))?;
+    let has = |row: &str, word: &str| row.to_ascii_lowercase().contains(word);
+    rows.iter().find(|row| has(row, "gallons"))?;
+    Some((|| {
+        let total_cents = dollars(&rows[total_row]).ok_or(Unreadable::Incomplete("total"))?;
+        // The grade is on the row under "Product Amount".
+        let headed = rows[..total_row]
+            .iter()
+            .position(|row| has(row, "product") && has(row, "amount"))
+            .and_then(|head| rows[..total_row].get(head + 1));
+        let line = headed.and_then(|row| {
+            let price_cents = dollars(row)?;
+            let (grade, _) = row.split_once('$').or_else(|| row.rsplit_once(' '))?;
+            let grade = grade.trim();
+            (!grade.is_empty()).then(|| ReceiptLine {
+                item_number: format!("FUEL-{}", grade.to_uppercase().replace(' ', "-")),
+                name: format!("{grade} Fuel"),
+                quantity: 1,
+                price_cents,
+                discount_cents: 0,
+                is_service: true,
+            })
+        });
+        let line = line.ok_or(Unreadable::Incomplete("fuel line"))?;
+        let dated = rows
+            .iter()
+            .find_map(|row| date(row).or_else(|| short_date(row)))
+            .ok_or(Unreadable::Incomplete("date"))?;
+        // An invoice number is short, and other days and other stations use
+        // it too.
+        let invoice = rows
+            .iter()
+            .filter(|row| starts_with(row, "Invoice"))
+            .find_map(|row| row.rsplit(' ').next().filter(|last| is_number(last)));
+        Ok(WarehouseReceipt {
+            receipt_of: ReceiptOf::Purchase,
+            receipt_number: invoice.map(|invoice| format!("fuel-{dated}-{invoice}")),
+            warehouse: fuel_warehouse(rows).unwrap_or_default(),
+            dated,
+            lines: vec![line],
+            unapplied_discount_cents: 0,
+            subtotal_cents: None,
+            tax_cents: 0,
+            total_cents,
+        })
+    })())
+}
+
 /// Reads the receipt out of the text found on a photo of it.
 pub fn from_text_lines(found: &[TextLine]) -> Result<WarehouseReceipt, Unreadable> {
     let rows = rows(found);
+    if let Some(fuel) = fuel(&rows) {
+        return fuel;
+    }
     let subtotal_row = rows
         .iter()
         .position(|row| printed(row, "SUBTOTAL").is_some());

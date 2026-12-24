@@ -96,5 +96,5 @@ The Medium models did no better on anything Corg needs, here or on the second ph
 - No real return receipt, from a warehouse or online. The one here is a guess.
 - No real page for an order that is Ordered, Shipped or Cancelled, and none for an order list showing such orders. The one here is a guess.
 - No US receipt photo, and none that is badly faded or creased. The one photo is Canadian, so it has HST and a `YYYY/MM/DD` date.
-- No services (fuel, car wash, membership fee), no fees on an online order, and no Price Adjustment.
+- No sample file for a service (fuel, car wash, membership fee), for fees on an online order, or for a Price Adjustment. The paper receipt of a fuel station is read (`src/import/photo.rs`), and its test in `tests/corg/photo_imports.rs` holds the layout and the reader's mistakes of one real US receipt, with made-up numbers. The photo is not kept here. A fuel receipt on costco.com, saved as a page or a PDF, is not read.
 - The rebuilt receipt's item numbers and names are real Costco ones. Everything else uses item numbers from 9000000.
