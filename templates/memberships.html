@@ -35,8 +35,9 @@
     <p>A membership has at most two cardholders</p>
     {% else if !row.can_be_put_on.is_empty() %}
     <form method="post" action="/memberships/{{ row.membership.id }}/cardholders">
-      <label>Cardholder
+      <label>Add a cardholder
         <select name="person_id" required>
+          <option value="" selected disabled>Select a person</option>
           {% for person in row.can_be_put_on %}
           <option value="{{ person.id }}">{{ person.name }}</option>
           {% endfor %}
@@ -44,6 +45,11 @@
       </label>
       <button>Add Cardholder</button>
     </form>
+    {% else %}
+    <div class="add-cardholder">
+      <span class="row-text">Add a cardholder <small>Each person in People is a cardholder of this membership. Add the new person in People first.</small></span>
+      <a class="btn" href="/people">Open People</a>
+    </div>
     {% endif %}
   </div>
 </section>

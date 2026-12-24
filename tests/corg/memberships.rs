@@ -305,7 +305,7 @@ async fn the_memberships_page_puts_cardholders_on_and_takes_them_off() {
     let gold = owner.add_membership("Gold Star").await;
     owner.add_membership("Executive").await;
     let on_gold = format!("/memberships/{gold}/cardholders");
-    let choices = format!("form[action='{on_gold}'] option");
+    let choices = format!("form[action='{on_gold}'] option:not([disabled])");
     let both = format!("{NAME} Cardholder");
 
     // A Member sees everyone in the household to choose from.
