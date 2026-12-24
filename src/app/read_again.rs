@@ -35,8 +35,15 @@ pub(super) fn warning(
     what: &str,
     confirmed_matches: usize,
     matches_of_returns_in_trash: Option<usize>,
+    matches_of_purchases_in_trash: Option<usize>,
     price_adjustments: Option<usize>,
 ) -> String {
+    let matches_of_purchases_in_trash = match matches_of_purchases_in_trash {
+        Some(lost) => format!(
+            " Matches of purchases in Trash that do not come back when you restore the purchase: {lost}."
+        ),
+        None => String::new(),
+    };
     let matches_of_returns_in_trash = match matches_of_returns_in_trash {
         Some(lost) => format!(
             " Matches of returns in Trash that do not come back when you restore the return: {lost}."
@@ -48,7 +55,7 @@ pub(super) fn warning(
         None => String::new(),
     };
     format!(
-        "If Corg reads this {what} again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: {confirmed_matches}.{matches_of_returns_in_trash}{price_adjustments} You cannot undo this."
+        "If Corg reads this {what} again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: {confirmed_matches}.{matches_of_returns_in_trash}{matches_of_purchases_in_trash}{price_adjustments} You cannot undo this."
     )
 }
 
@@ -257,6 +264,7 @@ impl Corg {
                 what: "purchase",
                 confirmed_matches: matched.len(),
                 matches_of_returns_in_trash: Some(remembered),
+                matches_of_purchases_in_trash: None,
                 price_adjustments: Some(adjustments.len()),
             });
         }
@@ -330,16 +338,23 @@ impl Corg {
         {
             check_number_is_free(&transaction, receipt_number).await?;
         }
+        let replaced: Vec<i32> = replaced.into_iter().map(|line| line.id).collect();
+        // The return is not in Trash, so whatever still remembers a match
+        // to one of its lines is a purchase in Trash.
+        let remembered = match_before_trash::Entity::find()
+            .filter(match_before_trash::Column::ReturnLineId.is_in(replaced.clone()))
+            .count(&transaction)
+            .await?;
         if !accept {
             return Err(Error::ReadAgainNotAccepted {
                 what: "return",
                 confirmed_matches: matched_to.len(),
                 matches_of_returns_in_trash: None,
+                matches_of_purchases_in_trash: Some(remembered as usize),
                 price_adjustments: None,
             });
         }
 
-        let replaced = replaced.into_iter().map(|line| line.id);
         match_before_trash::Entity::delete_many()
             .filter(match_before_trash::Column::ReturnLineId.is_in(replaced))
             .exec(&transaction)

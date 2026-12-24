@@ -149,7 +149,13 @@ pub enum Error {
     /// not yet accepted what will go.
     #[error(
         "{}",
-        read_again::warning(.what, *.confirmed_matches, *.matches_of_returns_in_trash, *.price_adjustments)
+        read_again::warning(
+            .what,
+            *.confirmed_matches,
+            *.matches_of_returns_in_trash,
+            *.matches_of_purchases_in_trash,
+            *.price_adjustments
+        )
     )]
     ReadAgainNotAccepted {
         /// "purchase" or "return".
@@ -160,6 +166,10 @@ pub enum Error {
         /// which restoring such a return no longer brings back. Counted
         /// for a purchase only.
         matches_of_returns_in_trash: Option<usize>,
+        /// The matches that purchases in Trash remember to the return,
+        /// which restoring such a purchase no longer brings back. Counted
+        /// for a return only.
+        matches_of_purchases_in_trash: Option<usize>,
         /// The Price Adjustments that are removed. A return has none.
         price_adjustments: Option<usize>,
     },

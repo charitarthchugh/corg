@@ -242,6 +242,56 @@ async fn the_warning_counts_the_matches_that_restoring_a_return_from_trash_would
     }
 }
 
+#[tokio::test]
+async fn the_warning_counts_the_matches_that_restoring_a_purchase_from_trash_would_bring_back() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let (purchase, a_return) = bought_and_returned(&owner, membership).await;
+    let path = format!("/api/returns/{}", a_return["id"]);
+    // In Trash, the purchase remembers both matches of the return to it.
+    let purchase_path = format!("/api/purchases/{}?unmatch=true", purchase["id"]);
+    let deleted = owner.delete(&purchase_path).send().await.unwrap();
+    assert_eq!(deleted.status(), 200);
+
+    let warning = body(ask(&owner, &path).await, 409).await;
+
+    assert_eq!(
+        warning,
+        json!({
+            "error": "If Corg reads this return again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: 0. Matches of purchases in Trash that do not come back when you restore the purchase: 2. You cannot undo this.",
+            "confirmed_matches": 0,
+            "matches_of_purchases_in_trash": 2,
+            "read_again_anyway": "?accept=true",
+        })
+    );
+    let page = format!("/returns/{}", a_return["id"]);
+    let read_again = format!("{page}/read-again");
+    let page = Page::open(&owner, &page).await;
+    let page = page.submit(&owner, &read_again, &[]).await;
+    assert_eq!(page.status, 409);
+    assert_eq!(
+        page.texts("main li"),
+        [
+            "The corrections that people made to the return",
+            "Confirmed matches, which become Unmatched: 0",
+            "Matches of purchases in Trash, which do not come back when you restore the purchase: 2",
+        ]
+    );
+
+    body(accept(&owner, &path).await, 200).await;
+
+    // What the person was told has happened: the purchase comes back
+    // without the matches.
+    let restore = format!("/api/trash/purchases/{}/restore", purchase["id"]);
+    let restored = body(owner.post(&restore).send().await.unwrap(), 200).await;
+    assert_eq!(restored["purchase"]["id"], purchase["id"]);
+    let again = owner.get_json(&path).await;
+    for line in again["lines"].as_array().unwrap() {
+        assert_eq!(line["purchase_line"], Value::Null);
+    }
+}
+
 /// A return as it is when every line has a Suggested Match on a purchase
 /// whose lines were replaced: the same, but for the ids of those lines.
 fn a_return_suggesting(a_return: &Value, purchase: &Value) -> Value {
@@ -291,8 +341,9 @@ async fn reading_a_return_again_replaces_it_and_makes_its_own_return_lines_unmat
     assert_eq!(
         warning,
         json!({
-            "error": "If Corg reads this return again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: 2. You cannot undo this.",
+            "error": "If Corg reads this return again from its document, the new reading replaces it. Corrections that people made to it are lost. Confirmed matches that become Unmatched: 2. Matches of purchases in Trash that do not come back when you restore the purchase: 0. You cannot undo this.",
             "confirmed_matches": 2,
+            "matches_of_purchases_in_trash": 0,
             "read_again_anyway": "?accept=true",
         })
     );
@@ -736,6 +787,7 @@ async fn the_page_of_an_imported_purchase_offers_to_read_it_again_and_warns_firs
         [
             "The corrections that people made to the return",
             "Confirmed matches, which become Unmatched: 0",
+            "Matches of purchases in Trash, which do not come back when you restore the purchase: 0",
         ]
     );
     let again = warning
