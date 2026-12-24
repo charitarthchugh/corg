@@ -421,6 +421,18 @@ async fn an_imported_return_remembers_its_document_and_keeps_it() {
         owner.get_json(&path).await["read_from_document_id"],
         documents[0]["id"]
     );
+    // A return entered by hand was read from no document, and says
+    // nothing of one, as a purchase entered by hand does.
+    let by_hand = json!({
+        "returned_on": "2026-02-01",
+        "membership_id": membership,
+        "lines": [{ "item_number": "1", "name": "Oil", "quantity": 1, "refund_cents": 100 }],
+        "refund_total_cents": 100,
+    });
+    let by_hand = owner.post("/api/returns").json(&by_hand).send().await;
+    let by_hand: Value = by_hand.unwrap().json().await.unwrap();
+    assert_eq!(by_hand["refund_total_cents"], 100);
+    assert_eq!(by_hand.get("read_from_document_id"), None);
     let remove = owner.delete(&format!("/api/documents/{}", documents[0]["id"]));
     let refused = remove.send().await.unwrap();
     assert_eq!(refused.status(), 409);

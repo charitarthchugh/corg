@@ -65,6 +65,7 @@ pub struct Return {
     /// from. A return entered by hand has none.
     pub receipt_number: Option<String>,
     /// The document the return was read from, if it was imported.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub read_from_document_id: Option<i32>,
     /// Whether a person must check the return before it counts.
     pub needs_review: bool,
