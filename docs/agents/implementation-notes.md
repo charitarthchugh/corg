@@ -42,7 +42,7 @@ What the people who built each area learned that the code does not say in one pl
 
 ## Backups
 
-- A backup is a ZIP of `backup.json` and `documents/<stored_as>` (`src/app/backups.rs`). It holds every table except `session`, so also what is in Trash (`deleted_at`, `match_before_trash`) and the extension connections, and it holds every document file. The photo-reading models, the holding folder and the copies of the database are left out.
+- A backup is a ZIP of `backup.json` and `documents/<stored_as>` (`src/app/backups.rs`). It holds every table except `session`, so also what is in Trash (`deleted_at`, `match_before_trash`) and the connections of the extension and of AI clients, and it holds every document file. The photo-reading models, the holding folder and the copies of the database are left out.
 - A new table goes into `Records`, `Records::read`, `Records::insert` (after the tables it refers to) and, when the database hands out its ids, `TABLES_WITH_OWN_IDS`, and gets a row in `fill` in `tests/corg/backups.rs`. `every_kind_of_record_is_in_a_backup` fails until then. A table left out on purpose goes in `NOT_IN_A_BACKUP` there. A table added after backups existed also gets `#[serde(default)]` in `Records`, as `cardholder` has, so that older backups still restore.
 - A new or changed column reaches a backup through its `Model`, but a backup made before the change no longer reads. Give the field `#[serde(default)]`, or raise `FORMAT_VERSION` and read the old version too.
 
@@ -68,10 +68,21 @@ What the people who built each area learned that the code does not say in one pl
 
 ## Extension
 
-- A connection code is accepted by `GET /api/extension` and `POST /api/imports` and nothing else (the `Saving` extractor in `src/http/api/extension.rs`).
+- A connection has a kind, `extension` or `ai_client`, and both kinds are rows of `extension_connection`. `Corg::connected_person` takes the kind and does not find a code of the other kind (`src/app/connections.rs`).
+- A connection code of the extension is accepted by `GET /api/extension` and `POST /api/imports` and nothing else (the `Connected` and `Saving` extractors in `src/http/api/connections.rs`). Every other API route takes `SignedIn`, which reads the session cookie only.
 - Corg sends no CORS headers. The extension reaches it through an optional host permission for the installation's address, asked for when connecting.
 - The extension has no background worker, which the smoke test asserts, and `corg.js` is the only file that sends anything.
 - The smoke test stands in for the browser and for costco.com. The permission prompt, capturing a live tab, and how costco.com reacts to the clicks of saving several purchases have not been tried in a real browser.
+
+## MCP server
+
+- `/mcp` is `rmcp`'s `StreamableHttpService` behind the `connected` middleware (`src/http/mcp.rs`, ADR 0008). The middleware checks the connection code of an AI client on every request and puts the person in the request's extensions as `ConnectedAs`. A tool that records who did something reads it with `connected_as`.
+- A tool is a method of `Tools` in `src/http/mcp/tools.rs`. It calls the method of `Corg` that its API route calls and passes the result to `answer`, which gives the JSON of the route or, for a refusal, the body of `api::refusal` in a tool result marked as an error. `import_document` shares `api::imports::imported` for the same reason.
+- A new tool also goes in `READERS` or `WRITERS` in `tests/corg/mcp.rs`: `each_tool_says_what_it_does_and_the_tools_that_only_read_are_marked` fails until then. It also fails when an argument has no description.
+- The description of an argument is the doc comment of its field, on the input types in `src/app/` too. `scripts/check-glossary.pl` reads strings, so it checks the descriptions of the tools and not these doc comments: hold them against `GLOSSARY.md` by hand, and write no rustdoc link in them.
+- There is no tool for what only the Owner does, for permanent removal, for reading again or for removing a document. Do not add an argument to a tool that reaches one of these: `no_tool_reaches_what_is_left_out_not_even_for_the_owner` and `nothing_with_a_connection_code_permanently_removes_from_trash_or_empties_it` are the tests of that.
+- The arguments of a tool are read by serde, which ignores a field it does not know. Several input types are flattened into the arguments, and serde cannot refuse unknown fields beside a flattened one.
+- The tests speak revision 2026-07-28 of MCP by hand (`AiClient::send`): the version and the method are in the headers and in `_meta`. `an_older_ai_client_opens_with_a_handshake` covers the earlier revisions.
 
 ## Tests
 

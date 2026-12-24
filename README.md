@@ -40,6 +40,8 @@ Under Import, anyone in the household can upload the receipt of a Warehouse Purc
 
 With the browser extension, anyone in the household can save the receipt or order they are viewing on costco.com with one click, instead of saving the page and uploading it. See [The browser extension](#the-browser-extension).
 
+Corg is also an MCP server, so anyone in the household can let an AI client work with its purchases and returns. See [AI clients](#ai-clients).
+
 ## Suggested Matches
 
 For an Unmatched return line, Corg proposes the purchase line its goods most likely came from. The return's page starts on it, and the list of Unmatched return lines shows it. A suggestion is only a proposal: the return line stays Unmatched, and what is Kept does not change, until a person confirms it or chooses another purchase line.
@@ -163,6 +165,70 @@ While it runs:
 
 It still reads only what the page displays and still never calls Costco's private API. It needs no further permission. The list is read as the page shows it, so to save purchases from another period, choose the period on the Costco page and press Read the list again. Opening purchases this way has only been tried on the sample pages, not on costco.com itself.
 
+## AI clients
+
+Corg is an MCP server at `/mcp`, on the same address and port as the pages. An AI client that speaks MCP over HTTP can read and record the household's purchases and returns there, through tools. Each tool does what the API does for a Member, with the same rules, and answers with the same JSON.
+
+### Connect one
+
+1. In Corg, open AI Clients, give the connection a name, such as the name of the AI client, and make it. Corg shows a connection code once.
+2. In the AI client, add an MCP server over HTTP (Streamable HTTP). Its address is the address of your installation followed by `/mcp`, such as `http://localhost:3000/mcp`.
+3. Have the client send the connection code as a Bearer credential, in the `Authorization` header.
+
+Many clients read a configuration such as this one, which is the `.mcp.json` of Claude Code:
+
+```json
+{
+  "mcpServers": {
+    "corg": {
+      "type": "http",
+      "url": "http://localhost:3000/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_CONNECTION_CODE"
+      }
+    }
+  }
+}
+```
+
+In Claude Code, the same from the command line:
+
+```sh
+claude mcp add --transport http corg http://localhost:3000/mcp \
+  --header "Authorization: Bearer YOUR_CONNECTION_CODE"
+```
+
+The AI client works as the person who made the connection: a purchase or return it records shows that person as who added it. A connection code is not your password, and Corg keeps only a hash of it. It opens `/mcp` and nothing else: not the pages and not the API. A code made for the browser extension does not work for an AI client, and a code made for an AI client does not work for the extension. Anyone who has the code can use the tools, so keep it as you keep a password, and reach Corg over HTTPS when the AI client is not on the same machine.
+
+To revoke access, open AI Clients in Corg and revoke the connection. The AI client is refused from its next request. Removing a person revokes their connections too. A connection is in a backup, so a connected AI client stays connected after a restore.
+
+### What the tools do
+
+- Show the dashboard, what is Kept, and the Costco warehouses.
+- List the memberships with their Cardholders, add and rename a membership, and put a Cardholder on one or take one off.
+- List and show purchases, record and correct a Warehouse Purchase or an Online Order, and set the progress of a line of an Online Order.
+- Show a product and change its name, category or service mark. List, add and rename categories.
+- List and show returns, record and correct one, list the Unmatched return lines with their Suggested Matches, and confirm or undo a match.
+- Record, correct and remove a Price Adjustment.
+- List the documents of a purchase or return, and attach a PDF, a JPEG or a PNG to one.
+- Import a saved page, a PDF or a photo, as under Import.
+- List what Needs Review, and approve a purchase or a return.
+- Delete a purchase or a return, which moves it to Trash. List Trash, and restore a purchase or a return from it.
+
+Each tool has a description and a schema of its arguments, which the AI client reads. Amounts are whole cents. A file goes to a tool as base64. The tools that only read are marked as read-only, so a client can ask you before it uses one of the others.
+
+### What the tools cannot do
+
+- Nothing that only the Owner does: people, settings, backup and restore, the photo-reading models.
+- Permanently remove a purchase or a return, or empty Trash. Nothing that signs in with a connection code can, the browser extension included. What is in Trash is permanently removed only by Corg, 30 days after it was deleted.
+- Remove a document, or read the content of one.
+- Read a purchase or return again from its document.
+- Make, see or revoke connections.
+
+There is no tool for any of these, and no argument of another tool reaches them. An AI client can still record something wrong, correct a purchase to the wrong values or approve what it should not. Deleting goes to Trash, and a backup holds the rest: see [Back up and restore](#back-up-and-restore).
+
+Corg speaks revision 2026-07-28 of MCP and also answers clients of the earlier revisions, which open with a handshake. It keeps no session and never sends a client anything it did not ask for. Corg refuses a request to `/mcp` that a page of another site sent. See [ADR 0008](docs/adr/0008-serve-mcp-with-the-official-rust-sdk.md).
+
 ## Photo-reading models
 
 Corg reads photos of paper receipts on your own server. The models for this do not come with Corg. After creating the Owner's sign-in, setup offers to download them and shows the size first, about 31 MB. You can skip this and finish setup: the Owner can start the download later under Settings, which also show whether the models are installed. Only the Owner can start it.
@@ -175,7 +241,7 @@ The models are kept in the `photo-models` folder of the data folder, so they sur
 
 Under Settings, the Owner can create and download a backup: one ZIP file with all the household's records and documents, as they are at the moment it is created. That includes what is in Trash, and the names and password hashes of the people. A backup contains your household's private data, so keep it somewhere only you can reach. Members cannot create one.
 
-To restore a backup, start a new, empty installation and choose "Restore a backup" on its setup page, in place of creating an Owner. Everything in the backup is put into the new installation, and everyone signs in with the name and password they had. A browser extension that was connected stays connected. Corg refuses to restore into an installation that is already set up, so a restore never overwrites data.
+To restore a backup, start a new, empty installation and choose "Restore a backup" on its setup page, in place of creating an Owner. Everything in the backup is put into the new installation, and everyone signs in with the name and password they had. A browser extension or an AI client that was connected stays connected. Corg refuses to restore into an installation that is already set up, so a restore never overwrites data.
 
 A backup does not depend on the database. One made on SQLite restores on Postgres and the other way round, which is also how to move an installation between them: create a backup, start a new installation with the other `CORG_DATABASE_URL` and an empty data folder, and restore the backup there.
 
@@ -259,7 +325,7 @@ The Docker image sets `CORG_DATABASE_URL` to `sqlite:///data/corg.db?mode=rwc`, 
 
 Changing `CORG_DATABASE_URL` or `CORG_DATA_DIR` does not move existing data. To move an installation to another database, see [Back up and restore](#back-up-and-restore). If you copy the files yourself instead, the database and the documents in the data folder belong together: copy both.
 
-If a reverse proxy is in front of Corg, let it pass requests of at least 21 MB, or large documents are refused before they reach Corg.
+If a reverse proxy is in front of Corg, let it pass requests of at least 21 MB, or large documents are refused before they reach Corg. An AI client sends a document as base64, which is a third longer: let requests to `/mcp` be at least 28 MB if AI clients attach or import large documents.
 
 ## Test it
 
