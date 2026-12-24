@@ -140,9 +140,10 @@ pub(super) struct DocumentRow {
     pub(super) kind: &'static str,
     pub(super) size: String,
     pub(super) is_photo: bool,
-    /// Whether the purchase or return was read from this document. Such
-    /// a document cannot be removed.
+    /// Whether the purchase or return was read from this document.
     pub(super) read_from: bool,
+    /// Whether the page offers to remove it.
+    pub(super) can_be_removed: bool,
 }
 
 /// The photo to check a purchase or return against while it Needs Review:
@@ -153,11 +154,12 @@ pub(super) fn review_photo(needs_review: bool, documents: &[DocumentRow]) -> Opt
 }
 
 /// Documents as the page of their purchase or return lists them.
-pub(super) fn document_rows(documents: Vec<Document>, read_from: Option<i32>) -> Vec<DocumentRow> {
+pub(super) fn document_rows(documents: Vec<Document>) -> Vec<DocumentRow> {
     documents
         .into_iter()
         .map(|document| DocumentRow {
-            read_from: read_from == Some(document.id),
+            can_be_removed: document.can_be_removed(),
+            read_from: document.read_from,
             id: document.id,
             name: document.name,
             kind: match document.media_type {
@@ -824,11 +826,8 @@ pub(super) async fn show_purchase(
     error: Option<String>,
 ) -> Result<Response, WebError> {
     let purchase = corg.purchase(id).await?;
-    let documents = document_rows(
-        corg.purchase_documents(id).await?,
-        purchase.read_from_document_id,
-    );
-    let can_read_again = purchase.read_from_document_id.is_some();
+    let documents = document_rows(corg.purchase_documents(id).await?);
+    let can_read_again = purchase.can_be_read_again();
     let lines = purchase
         .lines
         .into_iter()

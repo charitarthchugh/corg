@@ -41,6 +41,18 @@ pub struct Document {
     pub size_bytes: i64,
     /// Empty once the person who attached the document has lost access.
     pub added_by: Option<String>,
+    /// Whether its purchase or return was read from it.
+    #[serde(skip)]
+    pub read_from: bool,
+}
+
+impl Document {
+    /// Whether a person can remove the document. The one that its
+    /// purchase or return was read from stays for as long as that
+    /// purchase or return exists (ADR 0007).
+    pub fn can_be_removed(&self) -> bool {
+        !self.read_from
+    }
 }
 
 /// A document with the contents of its file, exactly as they were attached.
@@ -274,7 +286,8 @@ impl Corg {
         let document = self
             .store_document(&self.db, added_by, evidence_of, name, media_type, contents)
             .await?;
-        Ok(described(document, Some(added_by.name.clone())))
+        let read_from = evidence_of.read_from(&self.db).await?;
+        Ok(described(document, Some(added_by.name.clone()), read_from))
     }
 
     /// Keeps a file as a document of a purchase or return: the file in the document
@@ -461,26 +474,28 @@ impl Corg {
             .into_iter()
             .map(|person| (person.id, person.name))
             .collect();
+        let read_from = evidence_of.read_from(&self.db).await?;
         Ok(documents
             .into_iter()
             .map(|document| {
                 let added_by = document.added_by_person_id;
                 let added_by = added_by.and_then(|id| people.get(&id).cloned());
-                described(document, added_by)
+                described(document, added_by, read_from)
             })
             .collect())
     }
 
     /// A document and the contents of its file.
     pub async fn document_file(&self, id: i32) -> Result<DocumentFile, Error> {
-        let (document, _) = self.find_document(id).await?;
+        let (document, evidence_of) = self.find_document(id).await?;
+        let read_from = evidence_of.read_from(&self.db).await?;
         let contents = fs::read(self.documents.join(&document.stored_as)).await?;
         let added_by = match document.added_by_person_id {
             Some(person) => person::Entity::find_by_id(person).one(&self.db).await?,
             None => None,
         };
         Ok(DocumentFile {
-            document: described(document, added_by.map(|person| person.name)),
+            document: described(document, added_by.map(|person| person.name), read_from),
             contents,
         })
     }
@@ -492,15 +507,17 @@ impl Corg {
     /// long as that purchase or return exists (ADR 0007).
     pub async fn remove_document(&self, id: i32) -> Result<Document, Error> {
         let (document, evidence_of) = self.find_document(id).await?;
-        if evidence_of.read_from(&self.db).await? == Some(id) {
+        let read_from = evidence_of.read_from(&self.db).await?;
+        let removed = described(document.clone(), None, read_from);
+        if !removed.can_be_removed() {
             return Err(Error::DocumentReadFrom(evidence_of.name()));
         }
-        let removed = document::Entity::delete_by_id(id).exec(&self.db).await?;
-        if removed.rows_affected == 0 {
+        let deleted = document::Entity::delete_by_id(id).exec(&self.db).await?;
+        if deleted.rows_affected == 0 {
             return Err(Error::NotFound("document"));
         }
         self.set_aside_document_file(&document).await;
-        Ok(described(document, None))
+        Ok(removed)
     }
 
     /// A document of a purchase or return that is not in Trash, and what
@@ -554,8 +571,15 @@ fn write_whole(folder: &Path, name: &str, contents: &[u8]) -> io::Result<()> {
     File::open(folder)?.sync_all()
 }
 
-fn described(document: document::Model, added_by: Option<String>) -> Document {
+/// A document as people see it. `read_from` is the document that its
+/// purchase or return was read from, if that remembers one.
+fn described(
+    document: document::Model,
+    added_by: Option<String>,
+    read_from: Option<i32>,
+) -> Document {
     Document {
+        read_from: read_from == Some(document.id),
         id: document.id,
         purchase_id: document.purchase_id,
         return_id: document.return_id,

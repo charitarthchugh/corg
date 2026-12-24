@@ -458,10 +458,8 @@ pub(super) async fn show_return(
 ) -> Result<Response, WebError> {
     let a_return = corg.a_return(id).await?;
     let mut choices = corg.purchase_lines_to_choose_from(&a_return).await?;
-    let documents = document_rows(
-        corg.return_documents(id).await?,
-        a_return.read_from_document_id,
-    );
+    let documents = document_rows(corg.return_documents(id).await?);
+    let can_read_again = a_return.can_be_read_again();
     let lines = a_return
         .lines
         .into_iter()
@@ -519,7 +517,7 @@ pub(super) async fn show_return(
         lines,
         refund_total: money::dollars(a_return.refund_total_cents),
         documents,
-        can_read_again: a_return.read_from_document_id.is_some(),
+        can_read_again,
         max_document_megabytes: MAX_DOCUMENT_MEGABYTES,
     };
     Ok(page(status, template))

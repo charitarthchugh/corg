@@ -170,7 +170,7 @@
       <a href="/documents/{{ document.id }}/file">{{ document.name }}</a>
       <span>{{ document.kind }}, {{ document.size }}{% if document.read_from %}. Corg read this purchase from it.{% endif %}</span>
       <a class="btn flat" href="/documents/{{ document.id }}/download" download>Download</a>
-      {% if !document.read_from %}
+      {% if document.can_be_removed %}
       <form method="post" action="/documents/{{ document.id }}/remove" hx-confirm="Remove this document? You cannot restore it."><button class="flat destructive">Remove</button></form>
       {% endif %}
     </li>

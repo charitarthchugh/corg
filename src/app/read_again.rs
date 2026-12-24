@@ -52,6 +52,29 @@ pub(super) fn warning(
     )
 }
 
+/// The document that a purchase or return can be read again from: the one
+/// it remembers that it was read from. One entered by hand, or imported
+/// before Corg remembered this, has none and cannot be read again.
+fn document_to_read_again(read_from: Option<i32>, what: &'static str) -> Result<i32, Error> {
+    read_from.ok_or(Error::NoDocumentToReadAgain(what))
+}
+
+impl Purchase {
+    /// Whether Corg has the document it read the purchase from, and so
+    /// offers to read it again.
+    pub fn can_be_read_again(&self) -> bool {
+        document_to_read_again(self.read_from_document_id, "purchase").is_ok()
+    }
+}
+
+impl Return {
+    /// Whether Corg has the document it read the return from, and so
+    /// offers to read it again.
+    pub fn can_be_read_again(&self) -> bool {
+        document_to_read_again(self.read_from_document_id, "return").is_ok()
+    }
+}
+
 /// A purchase line of a new reading.
 struct ReadLine {
     details: PurchaseLineDetails,
@@ -362,9 +385,7 @@ impl Corg {
         document: Option<i32>,
         what: &'static str,
     ) -> Result<import::Read, Error> {
-        let Some(document) = document else {
-            return Err(Error::NoDocumentToReadAgain(what));
-        };
+        let document = document_to_read_again(document, what)?;
         let document = document::Entity::find_by_id(document).one(&self.db).await?;
         let contents = match document {
             Some(document) => match fs::read(self.documents.join(&document.stored_as)).await {
