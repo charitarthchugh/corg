@@ -46,6 +46,9 @@ pub const MIN_PASSWORD_LENGTH: usize = 8;
 
 pub const MAX_HOUSEHOLD_NAME_LENGTH: usize = 100;
 
+/// The folder of the documents, in the data folder.
+const DOCUMENTS: &str = "documents";
+
 /// How long a person stays signed in.
 pub const SESSION_LENGTH: TimeDelta = TimeDelta::days(30);
 
@@ -195,19 +198,20 @@ pub struct SignIn {
 }
 
 impl Corg {
-    /// `documents` is the folder to keep the files of the documents in. It
-    /// is created when the first document is attached.
+    /// `data_dir` is the folder for the installation's data that is not
+    /// in the database. The folder of the documents in it is created when
+    /// the first document is attached.
     pub fn new(
         db: DatabaseConnection,
         clock: Arc<dyn Clock>,
         photo_models: PhotoModels,
-        documents: &Path,
+        data_dir: &Path,
     ) -> Self {
         Self {
             db,
             clock,
             photo_models,
-            documents: documents.into(),
+            documents: data_dir.join(DOCUMENTS).into(),
             open_photo_reader: Arc::new(|models| Ok(Arc::new(PaddleReader::from_folder(models)?))),
             photo_reader: Arc::default(),
             max_restore_bytes: backups::MAX_RESTORE_BYTES,

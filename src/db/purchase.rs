@@ -31,6 +31,11 @@ pub struct Model {
     pub needs_review: bool,
     /// Why the purchase Needs Review, as found when it was imported.
     pub review_note: Option<String>,
+    /// The document the purchase was read from: for an Online Order that
+    /// later imports changed, the newest of those. Empty for a purchase
+    /// entered by hand, and for one imported before Corg remembered this.
+    #[serde(default)]
+    pub read_from_document_id: Option<i32>,
     /// When the purchase was deleted. Empty unless it is in Trash.
     pub deleted_at: Option<DateTimeUtc>,
 }

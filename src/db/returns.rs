@@ -21,6 +21,10 @@ pub struct Model {
     pub needs_review: bool,
     /// Why the return Needs Review, as found when it was imported.
     pub review_note: Option<String>,
+    /// The document the return was read from. Empty for a return entered
+    /// by hand, and for one imported before Corg remembered this.
+    #[serde(default)]
+    pub read_from_document_id: Option<i32>,
     /// When the return was deleted. Empty unless it is in Trash.
     pub deleted_at: Option<DateTimeUtc>,
 }

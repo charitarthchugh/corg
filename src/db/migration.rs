@@ -7,6 +7,7 @@ mod online_orders;
 mod price_adjustments;
 mod product_categories;
 mod purchase_documents;
+mod read_from_documents;
 mod return_documents;
 mod returns;
 mod trash;
@@ -35,6 +36,7 @@ impl MigratorTrait for Migrator {
             Box::new(trash::MoveToTrash),
             Box::new(extension_connections::ConnectExtensions),
             Box::new(cardholders::PutPeopleOnMemberships),
+            Box::new(read_from_documents::RememberDocumentsReadFrom),
         ]
     }
 }

@@ -189,6 +189,10 @@ If a reverse proxy is in front of Corg, let it pass a request as large as your b
 
 The documents are kept in the `documents` folder of the data folder, one file each under a name Corg chooses. That includes the files purchases were imported from.
 
+A newer Corg changes the database of an older one when it starts: it runs a migration. Before that, Corg copies a SQLite database to the `database-copies` folder of the data folder, and keeps the last three copies. If it cannot make the copy, it does not start and changes nothing. To go back to a copy, stop Corg, put the copy in place of the database, and start the version of Corg that you used before.
+
+Corg cannot copy a Postgres database. Before you upgrade Corg on Postgres, dump the database, for example with `pg_dump`. Corg logs that a migration will run before it runs it.
+
 In Docker, the data, documents included, is in the `corg-data` volume. It survives restarts and replacing the container.
 
 To reach Corg from other devices, put it behind a reverse proxy that provides HTTPS and set `CORG_SECURE_COOKIES=true`.
@@ -238,7 +242,7 @@ Corg reads its settings from environment variables.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `CORG_DATABASE_URL` | `sqlite://corg.db?mode=rwc` | The database. `mode=rwc` lets SQLite create the file. For Postgres, use `postgres://user:password@host/database`. |
-| `CORG_DATA_DIR` | `data` | The folder for data that is not in the database: the documents and the photo-reading models. |
+| `CORG_DATA_DIR` | `data` | The folder for data that is not in the database: the documents, the photo-reading models and the copies of a SQLite database. |
 | `CORG_LISTEN` | `127.0.0.1:3000` | The address and port to listen on. |
 | `CORG_SECURE_COOKIES` | `false` | Set to `true` when people reach Corg over HTTPS. Signing in then stops working over plain HTTP. |
 | `CORG_MAX_RESTORE_MB` | `4096` | The largest backup that is restored, in megabytes. Raise it if your backup is larger. |

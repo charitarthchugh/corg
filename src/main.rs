@@ -72,14 +72,13 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
 
-    let db = db::connect(&config.database_url).await?;
+    let db = db::connect(&config.database_url, &config.data_dir).await?;
     let photo_models = PhotoModels::open(
         &config.data_dir,
         ModelSet::pp_ocrv6_small(),
         Arc::new(HttpSource::new()?),
     )?;
-    let documents = config.data_dir.join("documents");
-    let corg = Corg::new(db, Arc::new(SystemClock), photo_models, &documents)
+    let corg = Corg::new(db, Arc::new(SystemClock), photo_models, &config.data_dir)
         .restoring_at_most(config.max_restore_megabytes.saturating_mul(1024 * 1024));
     // What has been in Trash for 30 days is permanently removed, also when
     // the 30 days ended while Corg was not running.

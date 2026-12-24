@@ -20,7 +20,7 @@ use reqwest::{
     multipart::{Form, Part},
 };
 use scraper::{Html, Selector};
-use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
+use sea_orm::{ConnectionTrait, Database, DatabaseBackend, DatabaseConnection, Statement};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -88,6 +88,21 @@ impl Installation {
         .await
     }
 
+    /// An installation on SQLite in the data folder of an older Corg, as
+    /// [`data_of_an_older_corg`] gives it. When Corg does not start, this
+    /// gives the folder back with what Corg said.
+    pub async fn start_in(data: TempDir) -> Result<Self, (TempDir, String)> {
+        let database = TestDatabase::sqlite_in(&data);
+        let db = match db::connect(&database.url, data.path()).await {
+            Ok(db) => db,
+            Err(error) => return Err((data, error.to_string())),
+        };
+        let clock = Arc::new(TestClock::new());
+        let model_source = Arc::new(TestModelSource::new());
+        let photo_reader = Arc::new(TestPhotoReader::default());
+        Ok(Self::serve(data, database, db, clock, model_source, photo_reader, None).await)
+    }
+
     async fn start(
         data: TempDir,
         database: TestDatabase,
@@ -96,12 +111,32 @@ impl Installation {
         photo_reader: Arc<TestPhotoReader>,
         max_restore_bytes: Option<u64>,
     ) -> Self {
-        let db = db::connect(&database.url).await.unwrap();
+        let db = db::connect(&database.url, data.path()).await.unwrap();
+        Self::serve(
+            data,
+            database,
+            db,
+            clock,
+            model_source,
+            photo_reader,
+            max_restore_bytes,
+        )
+        .await
+    }
+
+    async fn serve(
+        data: TempDir,
+        database: TestDatabase,
+        db: DatabaseConnection,
+        clock: Arc<TestClock>,
+        model_source: Arc<TestModelSource>,
+        photo_reader: Arc<TestPhotoReader>,
+        max_restore_bytes: Option<u64>,
+    ) -> Self {
         let photo_models =
             PhotoModels::open(data.path(), test_model_set(), model_source.clone()).unwrap();
-        let documents = data.path().join("documents");
         let reader = photo_reader.clone();
-        let mut corg = Corg::new(db, clock.clone(), photo_models, &documents).with_photo_reader(
+        let mut corg = Corg::new(db, clock.clone(), photo_models, data.path()).with_photo_reader(
             Arc::new(move |_| Ok(reader.clone() as Arc<dyn PhotoReader>)),
         );
         if let Some(bytes) = max_restore_bytes {
@@ -573,6 +608,25 @@ impl Visitor {
         let response = self.get(path).send().await.unwrap();
         response.error_for_status().unwrap().json().await.unwrap()
     }
+}
+
+/// The SQLite database of an installation as Corg left it before it kept
+/// copies of the database: [`NAME`] is its Owner, with [`PASSWORD`], and it
+/// has one imported Warehouse Purchase.
+const DATABASE_OF_AN_OLDER_CORG: &str =
+    "tests/samples/databases/before_documents_were_kept_safe.sqlite";
+
+/// A data folder with the database of an older Corg, which a newer Corg
+/// has migrations to run on. The file of its one document is not in it.
+pub fn data_of_an_older_corg() -> TempDir {
+    let data = TempDir::new().unwrap();
+    put_back_database_of_an_older_corg(&data);
+    data
+}
+
+/// Puts the database of an older Corg in place of the one in `data`.
+pub fn put_back_database_of_an_older_corg(data: &TempDir) {
+    std::fs::copy(DATABASE_OF_AN_OLDER_CORG, data.path().join("corg.db")).unwrap();
 }
 
 /// A sample document from Costco, by its file name.

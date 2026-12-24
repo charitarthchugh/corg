@@ -7,6 +7,8 @@ What the people who built each area learned that the code does not say in one pl
 - Migrations run in the order of the list in `Migrator::migrations` (`src/db/migration.rs`), not in the order of their names. The numbers in the names follow tickets and are out of step with the list (`..._000022_move_to_trash` runs before `..._000020_connect_extensions`). Add a new one at the end of the list.
 - SQLite cannot make an existing column optional or add a foreign key to an existing table. `src/db/migration/return_documents.rs` rebuilds the table on SQLite for that, and is listed in ADR 0003.
 - A new table or column also has to reach backups: see Backups.
+- `db::connect` (`src/db/mod.rs`) copies a SQLite database into `database-copies` in the data folder before it runs a migration, and keeps the last three copies. A new database is not copied. When the copy fails, it gives an error before any migration runs. On Postgres it only logs.
+- `tests/samples/databases/before_documents_were_kept_safe.sqlite` is the SQLite database of an installation from before `..._000024_remember_documents_read_from`. `Installation::start_in(data_of_an_older_corg())` starts on it, so every later migration runs on it in `tests/corg/migrations.rs`.
 
 ## Locks
 

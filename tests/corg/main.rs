@@ -7,6 +7,7 @@ mod imports;
 mod imports_web;
 mod kept;
 mod memberships;
+mod migrations;
 mod online_orders;
 mod order_imports;
 mod people;
