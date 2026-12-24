@@ -107,8 +107,8 @@ _Avoid_: Refund, partial return
 ### Evidence
 
 **Document**:
-A saved PDF, photo or screenshot that is evidence of a purchase or return. One purchase or return can have several, or none.
-_Avoid_: Attachment, file
+A file a person gave Corg, kept as it was given: the receipt, order page or photo that a purchase or return was read from, or evidence added later. One purchase or return can have several, or none.
+_Avoid_: Attachment, file, original
 
 **Receipt**:
 A document issued by Costco for a purchase or return. Never the purchase or return itself.
