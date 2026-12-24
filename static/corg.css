@@ -1287,6 +1287,11 @@ ul.left-alone {
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
 }
 
+/* Six tiles: three to a row, and fewer where three do not fit. */
+.tiles.thirds {
+  grid-template-columns: repeat(auto-fit, minmax(max(190px, 30%), 1fr));
+}
+
 .tile {
   align-content: start;
   gap: 3px;

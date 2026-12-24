@@ -127,7 +127,7 @@ impl ReturnDetails {
     /// Tidies what was entered and refuses what cannot be a return.
     fn checked(mut self) -> Result<(NaiveDate, Self), Error> {
         let returned_on = NaiveDate::parse_from_str(self.returned_on.trim(), "%Y-%m-%d")
-            .or_else(|_| invalid("Enter the date of the return, like 2026-01-15."))?;
+            .or_else(|_| invalid("Enter the date of the return, for example 2026-01-15."))?;
         if self.lines.is_empty() {
             return invalid("Enter at least one return line.");
         }
@@ -249,7 +249,7 @@ impl Corg {
         for (line, purchase_line_id, item_number) in still_matched {
             if let CanMatch::No(why_not) = can_match(&transaction, &line, purchase_line_id).await? {
                 return invalid(format!(
-                    "The return line for item number {item_number} has a confirmed match that this correction would break. {} Undo the match first.",
+                    "The return line for item number {item_number} has a confirmed match that this correction makes invalid. {} Undo the match first.",
                     why_not.when_confirming()
                 ));
             }
@@ -348,7 +348,7 @@ impl Corg {
             .is_some_and(|a_return| a_return.needs_review);
         if needs_review {
             return invalid(
-                "This return Needs Review, so its return lines do not count yet. Approve it before matching them.",
+                "This return Needs Review, so its return lines do not count yet. Approve it before you match them.",
             );
         }
         let purchase_line = match can_match(&transaction, &line, chosen.purchase_line_id).await? {
@@ -747,8 +747,8 @@ impl WhyNot {
     /// correcting a return whose match is confirmed.
     pub(super) fn when_confirming(&self) -> String {
         match self {
-            Self::Gone | Self::InTrash => "That purchase line no longer exists.".to_owned(),
-            Self::NeedsReview => "That purchase Needs Review, so nothing on it counts yet. Approve it before matching a return line to it.".to_owned(),
+            Self::Gone | Self::InTrash => "That purchase line does not exist now.".to_owned(),
+            Self::NeedsReview => "That purchase Needs Review, so nothing on it counts yet. Approve it before you match a return line to it.".to_owned(),
             Self::AnotherProduct {
                 of_purchase_line,
                 of_return_line,
@@ -758,7 +758,7 @@ impl WhyNot {
                     None => "another product".to_owned(),
                 };
                 format!(
-                    "That purchase line is for {}, item number {}, but the return line is for {of_return_line}. A return line is matched to a purchase line of the same product.",
+                    "That purchase line is for {}, item number {}, but the return line is for {of_return_line}. You can match a return line only to a purchase line of the same product.",
                     of_purchase_line.name, of_purchase_line.item_number
                 )
             }

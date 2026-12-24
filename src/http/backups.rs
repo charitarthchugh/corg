@@ -60,7 +60,7 @@ pub async fn upload(
             "Send the backup in a multipart/form-data form, in a field called \"{FIELD}\"."
         )));
     };
-    let cut_off = |_| Error::Invalid("The backup did not arrive whole. Try again.".to_owned());
+    let cut_off = |_| Error::Invalid("Corg did not receive the full backup. Try again.".to_owned());
     while let Some(mut field) = form.next_field().await.map_err(cut_off)? {
         if field.name() != Some(FIELD) {
             continue;
@@ -78,5 +78,5 @@ pub async fn upload(
         file.rewind().await?;
         return Ok(file.into_std().await);
     }
-    Err(Error::Invalid("Choose a backup to restore.".to_owned()))
+    Err(Error::Invalid("Select a backup to restore.".to_owned()))
 }

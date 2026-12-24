@@ -240,7 +240,7 @@ async fn an_upload_without_a_file_is_refused() {
 
     let empty = attach(&owner, purchase, "", Vec::new()).await;
     let message = refusal(empty, 422).await;
-    assert_eq!(message, "Choose a file to attach.");
+    assert_eq!(message, "Select a file to attach.");
 
     let not_a_form = owner
         .post(&format!("/api/purchases/{purchase}/documents"))

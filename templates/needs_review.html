@@ -7,8 +7,8 @@
 {% if purchases.is_empty() && returns.is_empty() %}
 <div class="status-page">
   <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>
-  <p class="status-title">Nothing Needs Review.</p>
-  <p class="status-description">An imported purchase or return waits here when its lines do not add up to the printed total, or when it was read from a photo.</p>
+  <p class="status-title">Nothing Needs Review</p>
+  <p class="status-description">An imported purchase or return shows here if the sum of its lines is not the printed total, or if Corg read it from a photo.</p>
   
 </div>
 {% endif %}
@@ -17,13 +17,13 @@
   <div class="group-header">
     <div>
       <h2>Purchases</h2>
-      <p>These imported purchases do not count until someone has checked them. Open one, correct it if it is wrong, and approve it.</p>
+      <p>These imported purchases do not count until a person approves them. Open a purchase and compare it with its document. Correct it if it is incorrect, then approve it.</p>
     </div>
   </div>
   <div class="table-card">
     <table>
       <thead>
-        <tr><th>Date</th><th>Warehouse or order</th><th class="money">Total</th><th>Why</th></tr>
+        <tr><th>Date</th><th>Warehouse or order</th><th class="money">Total</th><th>Reason</th></tr>
       </thead>
       <tbody>
         {% for purchase in purchases %}
@@ -44,13 +44,13 @@
   <div class="group-header">
     <div>
       <h2>Returns</h2>
-      <p>These imported returns do not count until someone has checked them. Open one, check it against its document, and approve it. Until then its return lines cannot be matched.</p>
+      <p>These imported returns do not count until a person approves them. Open a return and compare it with its document, then approve it. You cannot match its return lines before that.</p>
     </div>
   </div>
   <div class="table-card">
     <table>
       <thead>
-        <tr><th>Date</th><th>Membership</th><th class="money">Refund total</th><th>Why</th></tr>
+        <tr><th>Date</th><th>Membership</th><th class="money">Refund total</th><th>Reason</th></tr>
       </thead>
       <tbody>
         {% for a_return in returns %}

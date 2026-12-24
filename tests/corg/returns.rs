@@ -115,12 +115,12 @@ async fn a_return_that_cannot_be_one_is_refused() {
         (
             "/returned_on",
             json!("yesterday"),
-            "Enter the date of the return, like 2026-01-15.",
+            "Enter the date of the return, for example 2026-01-15.",
         ),
         (
             "/membership_id",
             json!(0),
-            "Choose one of the household's memberships.",
+            "Select one of the household's memberships.",
         ),
         ("/lines", json!([]), "Enter at least one return line."),
         (
@@ -834,7 +834,7 @@ async fn correcting_a_purchase_cannot_make_kept_negative() {
         assert_eq!(status, 422);
         assert_eq!(
             body["error"],
-            "The purchase line for item number 1234567 has confirmed return lines, so it cannot be removed. Undo the matches first."
+            "The purchase line for item number 1234567 has confirmed return lines, so you cannot remove it. Undo the matches first."
         );
     }
     // Nothing of a refused correction is kept.
@@ -1035,7 +1035,7 @@ async fn a_purchase_that_needs_review_cannot_be_matched_until_it_is_approved() {
     let message = refused(&owner, &a_return, 0, &purchase["lines"][0]).await;
     assert_eq!(
         message,
-        "That purchase Needs Review, so nothing on it counts yet. Approve it before matching a return line to it."
+        "That purchase Needs Review, so nothing on it counts yet. Approve it before you match a return line to it."
     );
     assert_eq!(unmatched(&owner).await.len(), 1);
 
@@ -1063,7 +1063,7 @@ async fn a_return_line_is_matched_only_to_a_purchase_line_of_the_same_product() 
 
     assert_eq!(
         message,
-        "That purchase line is for Paper Towels, item number 7654321, but the return line is for Olive Oil 2 L, item number 1234567. A return line is matched to a purchase line of the same product."
+        "That purchase line is for Paper Towels, item number 7654321, but the return line is for Olive Oil 2 L, item number 1234567. You can match a return line only to a purchase line of the same product."
     );
     assert_eq!(
         kept(&owner).await,
@@ -1092,7 +1092,7 @@ async fn the_item_number_of_a_purchase_line_with_confirmed_return_lines_cannot_b
     let body: Value = response.json().await.unwrap();
     assert_eq!(
         body["error"],
-        "The purchase line for item number 1234567 has confirmed return lines, so its item number cannot be corrected. Undo the matches first."
+        "The purchase line for item number 1234567 has confirmed return lines, so you cannot correct its item number. Undo the matches first."
     );
     assert_eq!(owner.get_json(&path).await, purchase);
 
@@ -1234,14 +1234,14 @@ async fn a_corrected_return_keeps_only_confirmed_matches_that_the_match_rules_al
     assert_eq!(status, 422);
     assert_eq!(
         body["error"],
-        "The return line for item number 1234567 has a confirmed match that this correction would break. The return line is for 3, but only 2 can still be returned on that purchase line: 2 bought and 0 already returned. Undo the match first."
+        "The return line for item number 1234567 has a confirmed match that this correction makes invalid. The return line is for 3, but only 2 can still be returned on that purchase line: 2 bought and 0 already returned. Undo the match first."
     );
     // Nor can the olive oil it was matched to have been paper towels.
     let (status, body) = correct(&owner, &recorded, &correction("7654321", 1)).await;
     assert_eq!(status, 422);
     assert_eq!(
         body["error"],
-        "The return line for item number 7654321 has a confirmed match that this correction would break. That purchase line is for Olive Oil 2 L, item number 1234567, but the return line is for Paper Towels, item number 7654321. A return line is matched to a purchase line of the same product. Undo the match first."
+        "The return line for item number 7654321 has a confirmed match that this correction makes invalid. That purchase line is for Olive Oil 2 L, item number 1234567, but the return line is for Paper Towels, item number 7654321. You can match a return line only to a purchase line of the same product. Undo the match first."
     );
     assert_eq!(
         kept(&owner).await,

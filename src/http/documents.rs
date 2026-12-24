@@ -76,7 +76,7 @@ pub async fn upload_with_fields(
     }
     match upload {
         Some(upload) => Ok((upload, fields)),
-        None => Err(Error::Invalid("Choose a file to attach.".to_owned())),
+        None => Err(Error::Invalid("Select a file to attach.".to_owned())),
     }
 }
 
@@ -92,7 +92,7 @@ fn unreadable(error: MultipartError) -> Error {
     if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
         Error::DocumentTooLarge
     } else {
-        Error::Invalid("The file did not arrive whole. Try again.".to_owned())
+        Error::Invalid("Corg did not receive the full file. Try again.".to_owned())
     }
 }
 

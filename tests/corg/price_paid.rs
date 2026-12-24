@@ -249,7 +249,7 @@ async fn a_discount_larger_than_what_it_applies_to_is_refused_with_the_reason() 
         ),
         (
             change("/order_discount_cents", json!(4898)),
-            "The order-wide discount cannot be more than $48.97, what the purchase lines cost after their own discounts.",
+            "The order-wide discount cannot be more than $48.97, the sum of the purchase lines after their own discounts.",
         ),
         (
             change("/order_discount_cents", json!(-1)),
@@ -406,7 +406,7 @@ async fn a_discount_larger_than_what_it_applies_to_is_refused_on_an_online_order
         ),
         (
             too_large_order_wide,
-            "The order-wide discount cannot be more than $8.00, what the purchase lines cost after their own discounts.",
+            "The order-wide discount cannot be more than $8.00, the sum of the purchase lines after their own discounts.",
         ),
     ];
 

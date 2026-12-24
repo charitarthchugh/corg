@@ -19,9 +19,9 @@ async fn a_new_installation_can_be_set_up_and_signed_in_to() {
         (page.status, page.path.as_str()),
         (200, "/setup/photo-reading")
     );
-    assert!(page.text().contains("The download is 4 KB."));
+    assert!(page.text().contains("The download size is 4 KB."));
 
-    let page = page.follow(&owner, "Skip for Now").await;
+    let page = page.follow(&owner, "Skip").await;
     assert_eq!((page.status, page.path.as_str()), (200, "/"));
     assert!(page.text().contains("Signed in as Robin"));
     assert!(installation.model_source.requests().is_empty());
@@ -35,7 +35,7 @@ async fn a_new_installation_can_be_set_up_and_signed_in_to() {
         .submit_only(&owner, &[("name", NAME), ("password", "wrong password")])
         .await;
     assert_eq!(page.status, 401);
-    assert!(page.text().contains("The name or password is wrong."));
+    assert!(page.text().contains("The name or password is incorrect."));
 
     let page = page
         .submit_only(&owner, &[("name", NAME), ("password", PASSWORD)])
@@ -89,7 +89,7 @@ async fn the_owner_can_manage_people_and_settings() {
         )
         .await;
     assert_eq!(taken.status, 409);
-    assert!(taken.text().contains("Someone already has that name."));
+    assert!(taken.text().contains("A person already has that name."));
 
     let people = people.submit(&owner, "/people/2/remove", &[]).await;
     assert_eq!((people.status, people.path.as_str()), (200, "/people"));
@@ -125,7 +125,7 @@ async fn the_owner_can_download_the_photo_reading_models_during_setup() {
         (page.status, page.path.as_str()),
         (200, "/setup/photo-reading")
     );
-    assert!(page.text().contains("Downloading the photo-reading models"));
+    assert!(page.text().contains("of the photo-reading models"));
     assert!(page.text().contains("of 4 KB"));
 
     installation.model_source.release();
@@ -145,7 +145,7 @@ async fn the_owner_can_download_the_photo_reading_models_from_settings_and_retry
     let settings = Page::open(&owner, "/settings").await;
     let not_installed = "The photo-reading models are not installed.";
     assert!(settings.text().contains(not_installed));
-    assert!(settings.text().contains("The download is 4 KB."));
+    assert!(settings.text().contains("The download size is 4 KB."));
     installation.model_source.be_unreachable(DETECTION);
 
     let settings = settings
@@ -196,7 +196,7 @@ async fn the_dashboard_leads_a_new_household_to_its_first_steps_and_then_shows_i
 
     let new = Page::open(&owner, "/").await;
     assert_eq!(new.texts("h1"), ["Dashboard"]);
-    assert_eq!(new.texts(".status-title"), ["Welcome to Corg"]);
+    assert_eq!(new.texts(".status-title"), ["First Steps"]);
     assert_eq!(
         new.links(".steps a"),
         [
@@ -228,15 +228,15 @@ async fn the_dashboard_leads_a_new_household_to_its_first_steps_and_then_shows_i
     assert_eq!(
         page.texts(".tile"),
         [
-            "Needs Review 0 Nothing to check",
-            "Unmatched Return Lines 0 Every return line is matched",
+            "Needs Review 0",
+            "Unmatched Return Lines 0",
             "Online Order Lines on the Way 0 0 Ordered, 0 Shipped",
-            "Price Paid This Month $1,047.97 By the date of the purchase",
-            "Price Paid This Year $1,047.97 Since 1 January",
+            "Price Paid This Month $1,047.97",
+            "Price Paid This Year $1,047.97",
             "Refunds This Year $0.00 $0.00 this month",
             "Price Adjustments This Year $0.00 $0.00 this month",
-            "Products Kept 2 Received and not returned",
-            "Quantity Kept 3 Across all those products",
+            "Products Kept 2",
+            "Quantity Kept 3",
         ]
     );
     assert_eq!(
@@ -244,7 +244,7 @@ async fn the_dashboard_leads_a_new_household_to_its_first_steps_and_then_shows_i
         [
             "Seattle 2026-01-15 · Gold Star $1,050.02",
             "All Purchases",
-            "No return is recorded yet.",
+            "No returns yet",
             "All Returns",
         ]
     );

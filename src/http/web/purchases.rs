@@ -204,7 +204,9 @@ struct EnteredPriceAdjustment {
 impl EnteredPriceAdjustment {
     fn details(self) -> Result<PriceAdjustmentDetails, Error> {
         let amount_cents = money::cents(&self.amount).ok_or_else(|| {
-            Error::Invalid("Enter the Price Adjustment in dollars and cents, like 4.00.".to_owned())
+            Error::Invalid(
+                "Enter the Price Adjustment in dollars and cents, for example 4.00.".to_owned(),
+            )
         })?;
         Ok(PriceAdjustmentDetails {
             adjusted_on: self.adjusted_on,
@@ -455,7 +457,7 @@ impl Entered {
 
     fn total_cents(&self) -> Result<i64, Error> {
         money::cents(&self.total).ok_or_else(|| {
-            Error::Invalid("Enter the total in dollars and cents, like 56.02.".to_owned())
+            Error::Invalid("Enter the total in dollars and cents, for example 56.02.".to_owned())
         })
     }
 
@@ -480,14 +482,14 @@ impl Entered {
             };
             let price_cents = money::cents(&line.price).ok_or_else(|| {
                 invalid(format!(
-                    "Enter the price of item number {item_number} in dollars and cents, like 12.99."
+                    "Enter the price of item number {item_number} in dollars and cents, for example 12.99."
                 ))
             })?;
             let discount_cents = match line.discount.trim() {
                 "" => 0,
                 discount => money::cents(discount).ok_or_else(|| {
                     invalid(format!(
-                        "Enter the discount on item number {item_number} in dollars and cents, like 4.00."
+                        "Enter the discount on item number {item_number} in dollars and cents, for example 4.00."
                     ))
                 })?,
             };
@@ -510,7 +512,7 @@ fn optional_amount(entered: &str, amount: &str, example: &str) -> Result<i64, Er
         "" => Ok(0),
         entered => money::cents(entered).ok_or_else(|| {
             Error::Invalid(format!(
-                "Enter the {amount} in dollars and cents, like {example}."
+                "Enter the {amount} in dollars and cents, for example {example}."
             ))
         }),
     }

@@ -44,10 +44,7 @@ async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {
             .contains(&"/returns".to_owned())
     );
     let list = Page::open(&owner, "/returns").await;
-    assert_eq!(
-        list.texts("main .status-title"),
-        ["No return is recorded yet."]
-    );
+    assert_eq!(list.texts("main .status-title"), ["No Returns"]);
     let links = list.attributes("header a, main a", "href");
     assert_eq!(links, ["/returns/new", "/returns/unmatched"]);
     let form = Page::open(&owner, "/returns/new").await;
@@ -80,7 +77,7 @@ async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {
     assert_eq!(refused.status, 422);
     assert_eq!(
         refused.texts(".error"),
-        ["Enter the refund for item number 1234567 in dollars and cents, like 12.99."]
+        ["Enter the refund for item number 1234567 in dollars and cents, for example 12.99."]
     );
     assert_eq!(
         refused.attributes("input[name=item_number]", "value"),
@@ -115,7 +112,7 @@ async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {
     );
     assert_eq!(
         recorded.texts("p.match"),
-        ["Paper Towels, quantity 1: no purchase line of this product has that many Kept."]
+        ["Paper Towels, quantity 1: no purchase line of this product has that quantity Kept"]
     );
     let list = Page::open(&owner, "/returns").await;
     assert_eq!(list.texts("tbody tr"), ["2026-02-01 Gold Star $59.42"]);
@@ -209,7 +206,7 @@ async fn a_document_can_be_attached_to_a_return_and_removed_in_the_pages() {
     let page = Page::open(&owner, &path).await;
     assert!(
         page.texts("main p")
-            .contains(&"No document is attached to this return.".to_owned())
+            .contains(&"This return has no documents".to_owned())
     );
     let action = format!("{path}/documents");
     let field = format!("form[action='{action}'][enctype='multipart/form-data'] input[type=file]");
@@ -312,7 +309,7 @@ async fn a_return_can_be_corrected_in_the_pages() {
     assert_eq!(refused.status, 422);
     assert_eq!(
         refused.texts(".error"),
-        ["Enter the refund total in dollars and cents, like 56.02."]
+        ["Enter the refund total in dollars and cents, for example 56.02."]
     );
     assert_eq!(refused.texts("h1"), ["Correct a Return"]);
     assert_eq!(refused.attributes("input[name=quantity]", "value")[0], "2");

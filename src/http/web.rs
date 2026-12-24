@@ -122,14 +122,11 @@ struct DashboardPage {
     needs_review: u64,
     needs_review_note: String,
     unmatched: u64,
-    unmatched_note: &'static str,
     /// Lines of Online Orders with something Ordered or Shipped.
     on_the_way: u64,
     on_the_way_note: String,
     price_paid_month: String,
-    price_paid_month_note: &'static str,
     price_paid_year: String,
-    price_paid_year_note: &'static str,
     refunds_month: String,
     refunds_year: String,
     adjustments_month: String,
@@ -328,7 +325,7 @@ async fn home(State(corg): State<Corg>, SignedIn(session): SignedIn) -> Result<R
         can_read_photos: dashboard.can_read_photos,
         needs_review: waiting.purchases + waiting.returns,
         needs_review_note: match (waiting.purchases, waiting.returns) {
-            (0, 0) => "Nothing to check".to_owned(),
+            (0, 0) => String::new(),
             (purchases, returns) => format!(
                 "{} and {}",
                 counted(purchases, "purchase", "purchases"),
@@ -336,19 +333,13 @@ async fn home(State(corg): State<Corg>, SignedIn(session): SignedIn) -> Result<R
             ),
         },
         unmatched: dashboard.unmatched_return_lines,
-        unmatched_note: match dashboard.unmatched_return_lines {
-            0 => "Every return line is matched",
-            _ => "Waiting for a person to confirm",
-        },
         on_the_way: on_the_way.ordered + on_the_way.shipped,
         on_the_way_note: format!(
             "{} Ordered, {} Shipped",
             on_the_way.ordered, on_the_way.shipped
         ),
         price_paid_month: usd(dashboard.price_paid.this_month_cents),
-        price_paid_month_note: "By the date of the purchase",
         price_paid_year: usd(dashboard.price_paid.this_year_cents),
-        price_paid_year_note: "Since 1 January",
         refunds_month: usd(dashboard.refunds.this_month_cents),
         refunds_year: usd(dashboard.refunds.this_year_cents),
         adjustments_month: usd(dashboard.price_adjustments.this_month_cents),

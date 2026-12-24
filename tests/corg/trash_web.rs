@@ -47,7 +47,7 @@ async fn a_purchase_and_a_return_can_be_deleted_and_restored_in_the_pages() {
     let delete_purchase = format!("{purchase_path}/delete");
 
     let empty = Page::open(&owner, "/trash").await;
-    assert_eq!(empty.texts("main p"), ["Trash is empty."]);
+    assert_eq!(empty.texts("main p"), ["Trash Is Empty"]);
 
     // Deleting a purchase with a confirmed match warns first.
     let page = Page::open(&owner, &purchase_path).await;
@@ -56,7 +56,7 @@ async fn a_purchase_and_a_return_can_be_deleted_and_restored_in_the_pages() {
     assert_eq!(
         warning.texts(".error"),
         [
-            "1 return line has a confirmed match to this purchase. Deleting the purchase makes it Unmatched."
+            "1 return line has a confirmed match to this purchase. If you delete the purchase, it becomes Unmatched."
         ]
     );
     let trash = warning
@@ -163,7 +163,7 @@ async fn the_pages_tell_which_matches_did_not_come_back_and_offer_to_restore_on_
     assert_eq!(
         told.texts(".not-restored li"),
         [
-            "Olive Oil 2 L, quantity 1: The return line is for 1, but only 0 can still be returned on the purchase line it was matched to."
+            "Olive Oil 2 L, quantity 1: The return line is for 1, but only 0 can still be returned on the purchase line of its match."
         ]
     );
 
@@ -228,7 +228,7 @@ async fn the_pages_tell_which_matches_did_not_come_back_and_offer_to_restore_on_
     assert_eq!((offer.status, offer.path.as_str()), (200, "/import"));
     assert_eq!(
         offer.texts(".in-trash p"),
-        ["This purchase is in Trash. Nothing was imported."]
+        ["This purchase is in Trash. Corg did not import it."]
     );
     let restore = format!("/trash{}/restore", imported.path);
     let restored = offer.submit(&owner, &restore, &[]).await;
@@ -250,7 +250,7 @@ async fn the_pages_tell_which_matches_did_not_come_back_and_offer_to_restore_on_
     assert_eq!((offer.status, offer.path.as_str()), (200, "/import"));
     assert_eq!(
         offer.texts(".in-trash p"),
-        ["This return is in Trash. Nothing was imported."]
+        ["This return is in Trash. Corg did not import it."]
     );
     let restore = format!("/trash{}/restore", imported.path);
     let restored = offer.submit(&owner, &restore, &[]).await;

@@ -393,7 +393,7 @@ describe('saving captures to Corg', () => {
   test('an installation that cannot be reached is a failure, not an exception', async () => {
     const saved = await save({ address: 'http://127.0.0.1:9', code: connection.code }, { ok: true, kind: 'warehouse', html: '<html></html>' }, 1);
     assert.equal(saved.status, 'failed');
-    assert.match(saved.message, /reach/);
+    assert.match(saved.message, /could not connect/);
   });
 
   test('the extension contacted only the installation', () => {
@@ -563,7 +563,7 @@ describe('saving several purchases at once', () => {
 
     const warning = document.getElementById('warning').textContent;
     assert.match(warning, /terms of use/);
-    assert.match(warning, /riskier than saving one/);
+    assert.match(warning, /larger risk/);
     assert.match(warning, /your Costco account/);
 
     choose(document, [0, 2]);

@@ -71,7 +71,7 @@ fn describe(error: &Error) -> (StatusCode, String) {
             tracing::error!("{error}");
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Something went wrong. The server log has the details.".to_owned(),
+                "An error occurred. The server log has the details.".to_owned(),
             );
         }
     };

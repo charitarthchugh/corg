@@ -4,12 +4,12 @@
 {% block heading %}Restored{% endblock %}
 {% block content %}
 <section class="not-restored">
-  <p>It is back from Trash with its documents. These return lines had a confirmed match that is no longer valid, so they are Unmatched:</p>
+  <p>Corg restored it from Trash with its documents. These return lines are Unmatched, because their confirmed match is not valid now:</p>
   <ul>
     {% for line in not_restored %}
     <li><a href="/returns/{{ line.return_id }}">{{ line.product_name }}, quantity {{ line.quantity }}</a>: {{ line.reason }}</li>
     {% endfor %}
   </ul>
 </section>
-<div class="actions"><a class="btn suggested" href="{{ path }}">Open What Was Restored</a></div>
+<div class="actions"><a class="btn suggested" href="{{ path }}">Open</a></div>
 {% endblock %}

@@ -1,23 +1,23 @@
 <section id="photo-models" class="group"{% if models.downloading %} hx-get="/photo-models?from={{ models.from }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
-  <div class="group-header"><h2>Photo Reading</h2>{% if models.installed %}<span class="badge success">Installed</span>{% else if models.downloading %}<span class="badge accent">Downloading</span>{% else %}<span class="badge">Not installed</span>{% endif %}</div>
+  <div class="group-header"><h2>Photo Reading</h2>{% if models.installed %}<span class="badge success">Installed</span>{% else if models.downloading %}<span class="badge accent">In Progress</span>{% else %}<span class="badge">Not installed</span>{% endif %}</div>
   <div class="card prose">
     {% if models.installed %}
     <p>The photo-reading models are installed. Corg can read photos of receipts.</p>
     {% else if models.downloading %}
-    <p>Downloading the photo-reading models: {{ models.downloaded }} of {{ models.size }} ({{ models.percent }}%).</p>
+    <p>Corg downloaded {{ models.downloaded }} of {{ models.size }} ({{ models.percent }}%) of the photo-reading models.</p>
     <progress value="{{ models.percent }}" max="100"></progress>
     {% else %}
-    <p>The photo-reading models are not installed. Corg needs them to read photos of receipts, and they do not come with it. The download is {{ models.size }}.</p>
+    <p>The photo-reading models are not installed. Corg needs them to read photos of receipts. The download size is {{ models.size }}.</p>
     {% if let Some(error) = models.error %}
-    <p class="error" role="alert">The download failed: {{ error }} Nothing else is affected, and you can try again.</p>
+    <p class="error" role="alert">The download failed: {{ error }} All other functions still work. You can try again.</p>
     {% endif %}
     <form method="post" action="/photo-models/download">
       <input type="hidden" name="from" value="{{ models.from }}">
-      <button{% if models.in_setup %} class="suggested"{% endif %}>{% if models.error.is_some() %}Try the Download Again{% else %}Download the Models{% endif %}</button>
+      <button{% if models.in_setup %} class="suggested"{% endif %}>{% if models.error.is_some() %}Download Again{% else %}Download Models{% endif %}</button>
     </form>
     {% endif %}
     {% if models.in_setup %}
-    <div class="actions"><a class="btn{% if models.installed %} suggested{% endif %}" href="/">{% if models.installed %}Finish Setup{% else if models.downloading %}Finish Setup While It Downloads{% else %}Skip for Now{% endif %}</a></div>
+    <div class="actions"><a class="btn{% if models.installed %} suggested{% endif %}" href="/">{% if models.installed || models.downloading %}Finish Setup{% else %}Skip{% endif %}</a></div>
     {% endif %}
   </div>
 </section>

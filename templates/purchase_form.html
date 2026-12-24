@@ -10,13 +10,13 @@
 <p><a href="/purchases/{{ purchase_id }}">Open the purchase with this order number</a></p>
 {% endif %}
 {% if let Some(purchase_id) = in_trash %}
-<form method="post" action="/trash/purchases/{{ purchase_id }}/restore"><button>Restore the Online Order</button></form>
+<form method="post" action="/trash/purchases/{{ purchase_id }}/restore"><button>Restore Online Order</button></form>
 {% endif %}
 {% if memberships.is_empty() %}
 <div class="status-page">
   <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M1.5 6.5h13M4 10h3"/></svg>
-  <p class="status-title">Add a membership first.</p>
-  <p class="status-description">A purchase is made on a membership.</p>
+  <p class="status-title">Add a Membership First</p>
+  <p class="status-description">Each purchase is on a membership</p>
   <div class="actions centred"><a class="btn suggested pill" href="/memberships">Add a Membership</a></div>
 </div>
 {% else %}
@@ -52,7 +52,7 @@
     <div class="group-header">
       <div>
         <h2>Purchase Lines</h2>
-        <p>The price is for the whole quantity, before its discount and tax. Leave a line empty to leave it out.</p>
+        <p>The price is for the full quantity, before discount and tax. Corg ignores an empty line.</p>
       </div>
     </div>
     <div class="table-card">
@@ -77,7 +77,7 @@
       </table>
     </div>
     <div class="group-header">
-      <p>A product name is used only the first time its item number is recorded.</p>
+      <p>Corg uses a product name only the first time you record its item number</p>
       <button name="more" value="lines" formnovalidate>More Lines</button>
     </div>
   </section>
@@ -92,7 +92,7 @@
         <input name="fees" value="{{ entered.fees }}" inputmode="decimal">
       </label>
       {% endif %}
-      <label>Order-wide discount, shared between the lines
+      <label>Order-wide discount
         <input name="order_discount" value="{{ entered.order_discount }}" inputmode="decimal">
       </label>
       <label>Tax

@@ -46,7 +46,7 @@ async function errorOf(response) {
 }
 
 const unreachable = (connection) =>
-  `Could not reach Corg at ${connection.address}. Check the address and that Corg is running.`;
+  `The extension could not connect to Corg at ${connection.address}. Make sure that the address is correct and that Corg is in operation.`;
 
 /**
  * Asks the installation who the connection is for. Gives
@@ -97,7 +97,7 @@ export async function save(connection, captured, membershipId) {
     // like a broken connection. Asking who the connection is for tells
     // the two apart.
     const checked = await checkConnection(connection);
-    const message = checked.ok ? `The page did not reach Corg at ${connection.address}. Try again.` : checked.message;
+    const message = checked.ok ? `Corg at ${connection.address} did not receive the page. Try again.` : checked.message;
     return { status: 'failed', message };
   }
   if (!response.ok) {
@@ -113,11 +113,11 @@ export async function save(connection, captured, membershipId) {
   const link = `${connection.address}/${isReturn ? 'returns' : 'purchases'}/${saved.id}`;
   let message;
   if (body.outcome === 'in_trash') {
-    const message = `This ${what} is in Corg's Trash, so it was not saved again. Restore it from Trash in Corg.`;
+    const message = `This ${what} is in Corg's Trash, so the extension did not save it again. Restore it from Trash in Corg.`;
     return { status: 'failed', message, link: `${connection.address}/trash` };
   }
   if (body.outcome === 'already_imported') {
-    message = `Corg already had this ${what}. Nothing was changed.`;
+    message = `Corg already had this ${what}. Corg changed nothing.`;
   } else if (body.outcome === 'updated') {
     message = `Corg already had this ${what}. ${[...body.changed, ...body.left_alone].join(' ')}`.trim();
   } else {

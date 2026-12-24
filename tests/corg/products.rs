@@ -222,7 +222,7 @@ async fn a_change_to_a_product_that_makes_no_sense_is_refused_with_the_reason() 
         (json!({ "name": " " }), "Enter a name for the product."),
         (
             json!({ "name": "Oil", "category_id": food + 1 }),
-            "Choose one of the household's categories.",
+            "Select one of the household's categories.",
         ),
     ] {
         let refused = owner.patch(&path).json(&changes).send().await.unwrap();

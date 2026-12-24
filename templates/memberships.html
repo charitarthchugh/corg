@@ -3,13 +3,13 @@
 {% block nav_memberships %} aria-current="page"{% endblock %}
 {% block heading %}Memberships{% endblock %}
 {% block content %}
-<p class="dim">The Costco memberships the household buys on. The people in the household whose names are on a membership are its cardholders: two at most.</p>
+<p class="dim">The Costco memberships that the household uses. A cardholder is a person in the household whose name is on a membership. A membership has two cardholders at most.</p>
 {% include "error.html" %}
 {% if memberships.is_empty() %}
 <div class="status-page">
   <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M1.5 6.5h13M4 10h3"/></svg>
-  <p class="status-title">No membership is added yet.</p>
-  <p class="status-description">Add the first one below.</p>
+  <p class="status-title">No Memberships</p>
+  <p class="status-description">Add the first membership below</p>
   
 </div>
 {% else %}
@@ -27,12 +27,12 @@
     <div class="cardholder">
       <span class="row-text">{{ cardholder.name }} <small>Cardholder</small></span>
       <form method="post" action="/memberships/{{ row.membership.id }}/cardholders/{{ cardholder.id }}/remove">
-        <button class="flat">Take Off {{ cardholder.name }}</button>
+        <button class="flat">Remove {{ cardholder.name }} as Cardholder</button>
       </form>
     </div>
     {% endfor %}
     {% if row.membership.is_full() %}
-    <p>A membership has at most two cardholders.</p>
+    <p>A membership has at most two cardholders</p>
     {% else if !row.can_be_put_on.is_empty() %}
     <form method="post" action="/memberships/{{ row.membership.id }}/cardholders">
       <label>Cardholder

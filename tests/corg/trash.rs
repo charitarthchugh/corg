@@ -245,7 +245,7 @@ async fn deleting_a_purchase_with_confirmed_matches_warns_then_makes_them_unmatc
     assert_eq!(
         warning,
         json!({
-            "error": "1 return line has a confirmed match to this purchase. Deleting the purchase makes it Unmatched.",
+            "error": "1 return line has a confirmed match to this purchase. If you delete the purchase, it becomes Unmatched.",
             "confirmed_return_lines": 1,
             "delete_anyway": "?unmatch=true",
         })
@@ -368,7 +368,7 @@ async fn restoring_a_return_brings_back_its_documents_and_the_matches_that_are_s
             "return_line_id": first["lines"][0]["id"],
             "product": first["lines"][0]["product"],
             "quantity": 2,
-            "reason": "The return line is for 2, but only 1 can still be returned on the purchase line it was matched to.",
+            "reason": "The return line is for 2, but only 1 can still be returned on the purchase line of its match.",
         }])
     );
     assert_eq!(kept(&owner).await, 1);
@@ -400,7 +400,7 @@ async fn a_match_between_a_purchase_and_a_return_in_trash_comes_back_when_both_a
     assert_eq!(restored["return"]["lines"][0]["purchase_line"], Value::Null);
     assert_eq!(
         restored["matches_not_restored"][0]["reason"],
-        "Its purchase is in Trash. Restoring that purchase brings the match back."
+        "Its purchase is in Trash. If you restore that purchase, Corg restores the match."
     );
 
     let restore = format!("/api/trash/purchases/{}/restore", purchase["id"]);
@@ -503,7 +503,7 @@ async fn a_restored_return_is_told_when_its_purchase_was_permanently_removed() {
     assert_eq!(restored["return"]["lines"][0]["purchase_line"], Value::Null);
     assert_eq!(
         restored["matches_not_restored"][0]["reason"],
-        "The purchase line it was matched to no longer exists."
+        "The purchase line of its match does not exist now."
     );
 }
 
@@ -585,7 +585,7 @@ async fn recording_an_online_order_that_is_in_trash_offers_to_restore_it() {
     assert_eq!(
         refused,
         json!({
-            "error": "Online Order 1122334455 is in Trash. Restore it instead of recording it again.",
+            "error": "Online Order 1122334455 is in Trash. Restore it, and do not record it again.",
             "restore": format!("/api/trash/purchases/{}/restore", recorded["id"]),
         })
     );

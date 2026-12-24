@@ -231,7 +231,7 @@ async fn a_product_can_be_renamed_categorised_and_marked_as_a_service() {
 
     assert_eq!((page.status, &page.path), (200, &product_path));
     assert_eq!(page.texts("h1"), ["Regular Gas"]);
-    assert!(page.text().contains("Printed on the receipt as REG GAS"));
+    assert!(page.text().contains("Name on the receipt REG GAS"));
     assert_eq!(page.values("input[name=name]"), ["Regular Gas"]);
     assert_eq!(
         page.texts("select[name=category_id] option[selected]"),
@@ -274,7 +274,7 @@ async fn a_document_can_be_attached_viewed_and_removed_on_the_page_of_its_purcha
     let photo = std::fs::read("tests/samples/costco/warehouse_receipt_photo.jpg").unwrap();
 
     let page = Page::open(&owner, &purchase_path).await;
-    assert!(page.text().contains("No document is attached"));
+    assert!(page.text().contains("This purchase has no documents"));
     assert!(page.text().contains("at most 20 MB"));
 
     let refused = page
@@ -292,7 +292,7 @@ async fn a_document_can_be_attached_viewed_and_removed_on_the_page_of_its_purcha
     assert_eq!((page.status, &page.path), (200, &purchase_path));
     assert_eq!(page.texts(".documents li a:first-child"), [name]);
     assert!(page.texts(".documents img").is_empty());
-    assert!(!page.text().contains("No document is attached"));
+    assert!(!page.text().contains("This purchase has no documents"));
 
     let links = page.links(".documents a");
     assert_eq!(links.len(), 2);
@@ -306,7 +306,7 @@ async fn a_document_can_be_attached_viewed_and_removed_on_the_page_of_its_purcha
     let remove = page.attributes(".documents form", "action")[0].clone();
     let page = page.submit(&owner, &remove, &[]).await;
     assert_eq!((page.status, &page.path), (200, &purchase_path));
-    assert!(page.text().contains("No document is attached"));
+    assert!(page.text().contains("This purchase has no documents"));
     let gone = owner.get(&links[0]).send().await.unwrap();
     assert_eq!(gone.status(), 404);
 }
@@ -412,11 +412,7 @@ async fn an_online_order_can_be_recorded_and_its_progress_changed() {
         .submit(&owner, &towels, &[("ordered", "1"), ("shipped", "1")])
         .await;
     assert_eq!(refused.status, 422);
-    assert!(
-        refused
-            .text()
-            .contains("must add up to the line's quantity of 3")
-    );
+    assert!(refused.text().contains("must be the line's quantity of 3"));
     assert_eq!(refused.texts("tbody tr"), shipped.texts("tbody tr"));
 
     // The same order number again leads to the order that has it.
@@ -486,7 +482,10 @@ async fn a_price_adjustment_can_be_recorded_corrected_and_removed() {
         .unwrap();
     let purchase: Value = response.json().await.unwrap();
     let page = Page::open(&owner, &format!("/purchases/{}", purchase["id"])).await;
-    assert!(page.text().contains("A Price Adjustment is not a return"));
+    assert!(
+        page.text()
+            .contains("It is not a return and does not change what is Kept")
+    );
     let olive_oil = format!(
         "/purchases/{}/lines/{}/price-adjustments",
         purchase["id"], purchase["lines"][0]["id"]
@@ -526,7 +525,7 @@ async fn a_price_adjustment_can_be_recorded_corrected_and_removed() {
     assert!(
         refused
             .text()
-            .contains("would total $28.00, more than the $27.98 paid for it")
+            .contains("would be $28.00 in total. That is more than the $27.98 paid for it")
     );
     let refused = adjusted
         .submit(
@@ -539,7 +538,7 @@ async fn a_price_adjustment_can_be_recorded_corrected_and_removed() {
     assert!(
         refused
             .text()
-            .contains("Enter the Price Adjustment in dollars and cents, like 4.00.")
+            .contains("Enter the Price Adjustment in dollars and cents, for example 4.00.")
     );
     assert_eq!(refused.texts("tbody tr"), adjusted.texts("tbody tr"));
 
@@ -642,7 +641,7 @@ async fn an_online_order_can_be_corrected_in_the_pages() {
     assert_eq!(refused.status, 422);
     assert_eq!(
         refused.texts(".error"),
-        ["Enter the date of the purchase, like 2026-01-15."]
+        ["Enter the date of the purchase, for example 2026-01-15."]
     );
     assert_eq!(refused.texts("h1"), ["Correct an Online Order"]);
     assert_eq!(refused.values("input[name=price]")[0], "279.99");

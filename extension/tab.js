@@ -11,7 +11,7 @@ export async function captureTab(tabId) {
       target: { tabId },
       files: ['capture.js'],
     });
-    return injected.result ?? { ok: false, message: 'The page could not be read.' };
+    return injected.result ?? { ok: false, message: 'The extension could not read the page.' };
   } catch {
     return { ok: false, message: 'The extension cannot read this tab. Open the receipt or order on costco.com first.' };
   }

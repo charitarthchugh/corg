@@ -76,7 +76,7 @@ async function render() {
   const household = checked.householdName || 'Corg';
   element('connected-to').textContent = `Connected to ${household} at ${connection.address}. Pages are saved as ${checked.person}.`;
   if (checked.memberships.length === 0) {
-    say('Corg has no membership yet. Add one in Corg under Memberships, then open this again.');
+    say('Corg has no membership yet. Add one in Corg, in Memberships. Then open this again.');
     return;
   }
   element('membership').replaceChildren(
@@ -121,7 +121,7 @@ element('connect-form').addEventListener('submit', async (event) => {
   // The browser asks the person, and only for this one address.
   const allowed = await chrome.permissions.request({ origins: [`${connection.address}/*`] });
   if (!allowed) {
-    return say('Without that permission the extension cannot reach Corg.');
+    return say('Without that permission, the extension cannot connect to Corg.');
   }
   const checked = await checkConnection(connection);
   if (!checked.ok) {

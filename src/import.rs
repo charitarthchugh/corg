@@ -128,25 +128,27 @@ pub enum Unreadable {
     #[error("This file is not a PDF, a saved Costco page, or a JPEG or PNG photo of a receipt.")]
     NotADocument,
     #[error(
-        "Photo reading is not set up, so Corg did not read this photo. The Owner can download the photo-reading models under Settings. Until then, a photo can still be attached as a document to a purchase or return."
+        "Corg cannot read this photo, because the photo-reading models are not installed. The Owner can download them in Settings. Until then, you can attach a photo as a document to a purchase or return."
     )]
     PhotoReadingNotSetUp,
     #[error(
-        "This is a HEIC photo, which Corg cannot read. Convert it to a JPEG and import that: on an iPhone, share the photo to Files and choose JPEG under Options, or set Settings, Camera, Formats to Most Compatible before taking it. On a Mac, open it in Preview and choose File, Export, JPEG."
+        "Corg cannot read a HEIC photo. Convert it to a JPEG and import the JPEG. On an iPhone, share the photo to Files and select JPEG in Options. Or set Settings, Camera, Formats to Most Compatible before you take the photo. On a Mac, open the photo in Preview and select File, Export, JPEG."
     )]
     Heic,
-    #[error("Corg could not open this photo. It may be damaged.")]
+    #[error("Corg could not open this photo. It is possibly damaged.")]
     DamagedPhoto,
     #[error("Corg could not use its photo-reading models. The server log has the details.")]
     PhotoReader,
     #[error(
-        "Corg read this photo but did not find a warehouse receipt on it. Photograph the whole receipt, flat and in good light."
+        "Corg read this photo but did not find a warehouse receipt on it. Put the receipt flat and get all of it in the photo, in good light."
     )]
     NoReceiptOnPhoto,
-    #[error("Corg could not read this PDF. It may be damaged, protected, or a scan without text.")]
+    #[error(
+        "Corg could not read this PDF. It is possibly damaged, protected, or a scan without text."
+    )]
     Pdf,
     #[error(
-        "Corg did not find a warehouse receipt or the details of an online order in this document. On costco.com, open the receipt with View Receipt, or open the order with View Order Details, before you save the page or print it to a PDF."
+        "Corg did not find a warehouse receipt or the details of an online order in this document. On costco.com, open the receipt with View Receipt, or open the order with View Order Details. Then save the page or print it to a PDF."
     )]
     NotAReceipt,
     #[error("Corg found a warehouse receipt but could not read its {0}.")]
@@ -155,7 +157,7 @@ pub enum Unreadable {
     IncompleteOrder(&'static str),
     /// The document was read, but what it says cannot be a purchase or a
     /// return.
-    #[error("Corg read the document, but it cannot be right: {0}")]
+    #[error("Corg read the document, but it cannot be correct: {0}")]
     Implausible(String),
 }
 

@@ -597,7 +597,11 @@ async fn a_document_that_cannot_be_read_says_why_and_offers_entry_by_hand() {
             "open the receipt with View Receipt",
         ),
         // A photo, while photo reading is not set up.
-        ("pixel.png", PNG.to_vec(), "Photo reading is not set up"),
+        (
+            "pixel.png",
+            PNG.to_vec(),
+            "the photo-reading models are not installed",
+        ),
         (
             "notes.txt",
             b"eggs, bananas, almond milk".to_vec(),
@@ -640,12 +644,12 @@ async fn an_import_is_made_on_the_chosen_membership_or_the_only_one() {
     };
 
     let message = refusal(without_membership().await).await;
-    assert_eq!(message, "Choose the membership the purchase was made on.");
+    assert_eq!(message, "Select the membership of the purchase.");
     let gold_star = owner.add_membership("Gold Star").await;
     let message = refusal(upload(&owner, gold_star + 1, name, sample(name)).await).await;
-    assert_eq!(message, "Choose one of the household's memberships.");
+    assert_eq!(message, "Select one of the household's memberships.");
     let message = refusal(upload(&owner, gold_star, "empty.pdf", Vec::new()).await).await;
-    assert_eq!(message, "Choose a file to import.");
+    assert_eq!(message, "Select a file to import.");
     assert_eq!(owner.get_json("/api/purchases").await, json!([]));
 
     // With one membership there is nothing to choose.
@@ -664,5 +668,5 @@ async fn an_import_is_made_on_the_chosen_membership_or_the_only_one() {
         .await
         .unwrap();
     let message = refusal(response).await;
-    assert_eq!(message, "Choose the membership the purchase was made on.");
+    assert_eq!(message, "Select the membership of the purchase.");
 }

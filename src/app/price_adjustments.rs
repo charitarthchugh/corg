@@ -33,8 +33,10 @@ pub struct PriceAdjustment {
 impl PriceAdjustmentDetails {
     /// Refuses what cannot be a Price Adjustment.
     fn checked(&self) -> Result<NaiveDate, Error> {
-        let adjusted_on = NaiveDate::parse_from_str(self.adjusted_on.trim(), "%Y-%m-%d")
-            .or_else(|_| invalid("Enter the date of the Price Adjustment, like 2026-01-29."))?;
+        let adjusted_on =
+            NaiveDate::parse_from_str(self.adjusted_on.trim(), "%Y-%m-%d").or_else(|_| {
+                invalid("Enter the date of the Price Adjustment, for example 2026-01-29.")
+            })?;
         if self.amount_cents < 1 {
             return invalid("Enter a Price Adjustment of more than zero.");
         }
@@ -85,7 +87,7 @@ pub(super) fn check_within_price_paid(purchase: &Purchase) -> Result<(), Error> 
     for line in &purchase.lines {
         if line.price_adjustments_cents > i128::from(line.price_paid_cents) {
             return invalid(format!(
-                "The Price Adjustments on the purchase line for item number {} would total ${}, more than the ${} paid for it.",
+                "The Price Adjustments on the purchase line for item number {} would be ${} in total. That is more than the ${} paid for it.",
                 line.product.item_number,
                 money::dollars(i64::try_from(line.price_adjustments_cents).unwrap_or(i64::MAX)),
                 money::dollars(line.price_paid_cents)

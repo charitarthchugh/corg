@@ -45,12 +45,12 @@ impl Corg {
         let name = details.name.trim();
         if name.is_empty() {
             return Err(Error::Invalid(
-                "Enter a name for the connection, such as the browser it is for.".to_owned(),
+                "Enter a name for the connection, for example the name of the browser.".to_owned(),
             ));
         }
         if name.chars().count() > MAX_CONNECTION_NAME_LENGTH {
             return Err(Error::Invalid(format!(
-                "Choose a name of at most {MAX_CONNECTION_NAME_LENGTH} characters."
+                "Enter a name of at most {MAX_CONNECTION_NAME_LENGTH} characters."
             )));
         }
         let code = hex::encode(rand::random::<[u8; 32]>());

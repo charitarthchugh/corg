@@ -1,29 +1,29 @@
 {% extends "shell.html" %}
-{% block title %}Online Order {{ order_number }} Imported Again{% endblock %}
+{% block title %}Online Order {{ order_number }} Is Already Recorded{% endblock %}
 {% block nav_import %} aria-current="page"{% endblock %}
-{% block heading %}Online Order {{ order_number }} Was Already Recorded{% endblock %}
+{% block heading %}Online Order {{ order_number }} Is Already Recorded{% endblock %}
 {% block content %}
 <div class="card prose">
   {% if changed.is_empty() %}
-  <p>Importing it again changed nothing.</p>
+  <p>The import changed nothing.</p>
   {% else %}
-  <p>Importing it again moved its progress on:</p>
+  <p>The import updated its progress:</p>
   <ul class="changed">
     {% for sentence in changed %}
     <li>{{ sentence }}</li>
     {% endfor %}
   </ul>
-  <p>The file was kept as a document of the order.</p>
+  <p>Corg kept the file as a document of the order.</p>
   {% endif %}
   {% if !left_alone.is_empty() %}
-  <p>The document differs from what is recorded, and Corg left this as it was:</p>
+  <p>The document is different from the record. Corg did not change these parts of the record:</p>
   <ul class="left-alone">
     {% for sentence in left_alone %}
     <li>{{ sentence }}</li>
     {% endfor %}
   </ul>
-  <p>If the document is right, change the progress on the order's page.</p>
+  <p>If the document is correct, change the progress on the page of the order.</p>
   {% endif %}
-  <div class="actions"><a class="btn suggested" href="/purchases/{{ id }}">Open the Online Order</a></div>
+  <div class="actions"><a class="btn suggested" href="/purchases/{{ id }}">Open Online Order</a></div>
 </div>
 {% endblock %}

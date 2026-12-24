@@ -25,9 +25,9 @@ const STATUS_WORDS = {
 };
 
 const PAGE_GONE =
-  "The extension can no longer read the Costco page, so nothing more was opened. Open Orders and Purchases on costco.com, press the extension's button and choose to save several purchases again.";
+  "The extension cannot read the Costco page now, so it opened no more purchases. Open Orders and Purchases on costco.com and press the extension's button. Then select to save several purchases again.";
 const LIST_GONE =
-  'The list did not come back on the Costco page, so nothing more was opened. Open Orders and Purchases again, then read the list again.';
+  'The Costco page did not show the list again, so the extension opened no more purchases. Open Orders and Purchases again, then read the list again.';
 
 /** Runs one step of several-page.js in the Costco tab. */
 async function inTab(tabId, step, purchase) {
@@ -66,7 +66,7 @@ async function saveOne(tabId, purchase, membershipId, sleep) {
     page = await inTab(tabId, 'state', purchase);
   }
   if (!page.listed || page.shown) {
-    return { status: 'failed', message: 'It is no longer in the list on the Costco page. Read the list again.' };
+    return { status: 'failed', message: 'It is not in the list on the Costco page now. Read the list again.' };
   }
 
   await inTab(tabId, 'open', purchase);
@@ -170,7 +170,7 @@ export async function showSeveral(document, tabId, { sleep = realSleep } = {}) {
       return say(checked.message);
     }
     if (checked.memberships.length === 0) {
-      return say('Corg has no membership yet. Add one in Corg under Memberships, then open this again.');
+      return say('Corg has no membership yet. Add one in Corg, in Memberships. Then open this again.');
     }
     element('membership').replaceChildren(
       ...checked.memberships.map((membership) => {
@@ -224,17 +224,17 @@ export async function showSeveral(document, tabId, { sleep = realSleep } = {}) {
     let halted;
     for (const [index, row] of chosen.entries()) {
       if (index > 0) {
-        element('progress').textContent = 'Pausing before the next purchase.';
+        element('progress').textContent = 'Pause before the next purchase.';
         await Promise.race([sleep(PAUSE_MS), stopping]);
       }
       if (stopped) break;
-      element('progress').textContent = `Saving ${index + 1} of ${chosen.length}.`;
+      element('progress').textContent = `Save ${index + 1} of ${chosen.length} is in progress.`;
       mark(row, 'opening');
       let result;
       try {
         result = await saveOne(tabId, row.purchase, membershipId, sleep);
       } catch {
-        result = { status: 'failed', message: 'The Costco page was closed or left.', halt: PAGE_GONE };
+        result = { status: 'failed', message: 'The Costco page is closed, or it shows a different page.', halt: PAGE_GONE };
       }
       mark(row, result.status, result.message, result.link);
       if (result.status !== 'failed') {
@@ -271,7 +271,7 @@ export async function showSeveral(document, tabId, { sleep = realSleep } = {}) {
   element('accept').addEventListener('change', refresh);
   element('start').addEventListener('click', saveChosen);
   element('stop').addEventListener('click', () => {
-    element('progress').textContent = 'Stopping after the purchase that is open.';
+    element('progress').textContent = 'The save will stop after the open purchase.';
     stop();
   });
   element('reread').addEventListener('click', read);

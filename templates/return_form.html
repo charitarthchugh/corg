@@ -9,8 +9,8 @@
 {% if memberships.is_empty() %}
 <div class="status-page">
   <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M1.5 6.5h13M4 10h3"/></svg>
-  <p class="status-title">Add a membership first.</p>
-  <p class="status-description">A return is made on a membership.</p>
+  <p class="status-title">Add a Membership First</p>
+  <p class="status-description">Each return is on a membership</p>
   <div class="actions centred"><a class="btn suggested pill" href="/memberships">Add a Membership</a></div>
 </div>
 {% else %}
@@ -31,7 +31,7 @@
     <div class="group-header">
       <div>
         <h2>Return Lines</h2>
-        <p>The refund is for the whole quantity. Leave a line empty to leave it out.</p>
+        <p>The refund is for the full quantity. Corg ignores an empty line.</p>
       </div>
     </div>
     <div class="table-card">
@@ -55,7 +55,7 @@
       </table>
     </div>
     <div class="group-header">
-      <p>A product name is needed only the first time its item number is recorded. Goods bought on different purchases go on separate lines.</p>
+      <p>A product name is necessary only the first time you record its item number. Put goods from different purchases on different lines.</p>
       <button name="more" value="lines" formnovalidate>More Lines</button>
     </div>
   </section>

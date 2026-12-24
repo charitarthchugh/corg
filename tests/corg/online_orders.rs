@@ -617,7 +617,7 @@ async fn a_correction_that_cannot_be_an_online_order_is_refused_and_changes_noth
     let refused = refusal(&warehouse_purchase, &unnumbered, 422).await;
     assert_eq!(
         refused["error"],
-        "Only an Online Order can be corrected this way. Correct a Warehouse Purchase as a Warehouse Purchase, with its warehouse."
+        "This correction is only for an Online Order. Correct a Warehouse Purchase as a Warehouse Purchase, with its warehouse."
     );
     let path = format!("/api/purchases/{}", recorded["id"]);
     let response = owner.put(&path).json(&olive_oil(membership)).send().await;
@@ -626,7 +626,7 @@ async fn a_correction_that_cannot_be_an_online_order_is_refused_and_changes_noth
     let refused: Value = response.json().await.unwrap();
     assert_eq!(
         refused["error"],
-        "Only a Warehouse Purchase can be corrected this way. Correct an Online Order as an Online Order, with its order number, shipping and fees."
+        "This correction is only for a Warehouse Purchase. Correct an Online Order as an Online Order, with its order number, shipping and fees."
     );
 
     assert_eq!(owner.get_json(&path).await, recorded);

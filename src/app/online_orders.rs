@@ -221,7 +221,7 @@ impl Corg {
             .ok_or(Error::NotFound("purchase"))?;
         if purchase.kind != Kind::Online {
             return invalid(
-                "Only an Online Order can be corrected this way. Correct a Warehouse Purchase as a Warehouse Purchase, with its warehouse.",
+                "This correction is only for an Online Order. Correct a Warehouse Purchase as a Warehouse Purchase, with its warehouse.",
             );
         }
         // An order number belongs to one Online Order.
@@ -302,7 +302,7 @@ impl Corg {
         let accounted_for: i64 = stages.iter().map(|quantity| i64::from(*quantity)).sum();
         if accounted_for != i64::from(line.quantity) {
             return invalid(format!(
-                "Ordered, Shipped, Delivered and Cancelled must add up to the line's quantity of {}.",
+                "The sum of Ordered, Shipped, Delivered and Cancelled must be the line's quantity of {}.",
                 line.quantity
             ));
         }

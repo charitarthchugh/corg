@@ -240,7 +240,7 @@ impl Entered {
             };
             let refund_cents = money::cents(&line.refund).ok_or_else(|| {
                 invalid(format!(
-                    "Enter the refund for item number {item_number} in dollars and cents, like 12.99."
+                    "Enter the refund for item number {item_number} in dollars and cents, for example 12.99."
                 ))
             })?;
             lines.push(ReturnLineDetails {
@@ -256,7 +256,9 @@ impl Entered {
             membership_id: self.membership_id.parse().map_err(|_| not_a_membership())?,
             lines,
             refund_total_cents: money::cents(&self.refund_total).ok_or_else(|| {
-                invalid("Enter the refund total in dollars and cents, like 56.02.".to_owned())
+                invalid(
+                    "Enter the refund total in dollars and cents, for example 56.02.".to_owned(),
+                )
             })?,
         })
     }

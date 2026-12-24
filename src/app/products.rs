@@ -126,7 +126,7 @@ impl Corg {
                     .await?
                     .is_none()
             {
-                return invalid("Choose one of the household's categories.");
+                return invalid("Select one of the household's categories.");
             }
             product.category_id = Set(category_id);
         }

@@ -7,12 +7,12 @@
 {% if purchases.is_empty() && returns.is_empty() %}
 <div class="status-page">
   <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/></svg>
-  <p class="status-title">Trash is empty.</p>
-  <div class="status-description">Deleted purchases and returns stay here for {{ days_in_trash }} days before they are permanently removed.</div>
+  <p class="status-title">Trash Is Empty</p>
+  <div class="status-description">Deleted purchases and returns stay here for {{ days_in_trash }} days. Then Corg removes them permanently.</div>
   
 </div>
 {% else %}
-<p class="dim">Deleted purchases and returns stay here for {{ days_in_trash }} days. Nothing here counts as Kept or returned. After that they are permanently removed with their documents.</p>
+<p class="dim">Deleted purchases and returns stay here for {{ days_in_trash }} days and do not count as Kept or returned. Then Corg removes them permanently with their documents.</p>
 {% endif %}
 {% if !purchases.is_empty() %}
 <section id="purchases" class="group">

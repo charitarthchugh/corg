@@ -174,7 +174,7 @@ impl Corg {
     ) -> Result<Document, Error> {
         evidence_of.require(&self.db).await?;
         if contents.is_empty() {
-            return Err(Error::Invalid("Choose a file to attach.".to_owned()));
+            return Err(Error::Invalid("Select a file to attach.".to_owned()));
         }
         if contents.len() > MAX_DOCUMENT_BYTES {
             return Err(Error::DocumentTooLarge);

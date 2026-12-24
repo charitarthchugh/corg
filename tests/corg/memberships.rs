@@ -190,7 +190,7 @@ async fn a_membership_has_at_most_two_cardholders() {
     let third: Value = third.json().await.unwrap();
     assert_eq!(
         third["error"],
-        "A membership has at most two cardholders. Take one off first."
+        "A membership has at most two cardholders. Remove one first."
     );
     assert_eq!(
         cardholders(&owner).await,
@@ -328,14 +328,14 @@ async fn the_memberships_page_puts_cardholders_on_and_takes_them_off() {
     assert!(page.texts(&choices).is_empty());
     assert_eq!(
         page.texts(".rows > p"),
-        ["A membership has at most two cardholders."]
+        ["A membership has at most two cardholders"]
     );
     let third = sam.post(&on_gold).form(&[("person_id", &alex_id)]);
     let refused = Page::read(third.send().await.unwrap()).await;
     assert_eq!(refused.status, 409);
     assert_eq!(
         refused.texts("[role=alert]"),
-        ["A membership has at most two cardholders. Take one off first."]
+        ["A membership has at most two cardholders. Remove one first."]
     );
     assert_eq!(
         refused.texts(".cardholder .row-text"),

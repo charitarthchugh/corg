@@ -97,7 +97,7 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
     let mut notes = Vec::new();
     if receipt.unapplied_discount_cents > 0 {
         notes.push(format!(
-            "A discount of ${} names an item number that is not on the receipt, so it was not taken off any {a_line}.",
+            "A discount of ${} has an item number that is not on the receipt, so Corg did not subtract it from any {a_line}.",
             money::dollars(receipt.unapplied_discount_cents)
         ));
     }
@@ -105,7 +105,7 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
         && subtotal != lines
     {
         notes.push(format!(
-            "The {the_lines} come to ${} after their discounts, but the receipt prints a subtotal of ${}: {}.",
+            "The sum of the {the_lines} after their discounts is ${}, but the receipt shows a subtotal of ${}: {}.",
             money::dollars(lines),
             money::dollars(subtotal),
             difference(subtotal, lines)
@@ -118,7 +118,7 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
     let with_tax = before_tax + receipt.tax_cents;
     if with_tax != receipt.total_cents {
         notes.push(format!(
-            "The {named} and the tax come to ${}, but the receipt prints a total of ${}: {}.",
+            "The sum of the {named} and the tax is ${}, but the receipt shows a total of ${}: {}.",
             money::dollars(with_tax),
             money::dollars(receipt.total_cents),
             difference(receipt.total_cents, with_tax)
@@ -132,10 +132,10 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
 fn why_review_receipt(receipt: &WarehouseReceipt, original: &Original) -> Option<String> {
     let mut notes = Vec::new();
     if original.is_photo() {
-        notes.push("It was read from a photo, so check every line against the photo.".to_owned());
+        notes.push("Corg read it from a photo. Compare each line with the photo.".to_owned());
         if receipt.receipt_number.is_none() {
             notes.push(
-                "Corg did not find the number under the barcode, so it will not recognise this receipt if it is imported again."
+                "Corg did not find the number below the barcode, so it cannot identify this receipt if you import it again."
                     .to_owned(),
             );
         }
@@ -158,7 +158,7 @@ fn why_review_order(order: &OnlineOrder) -> Option<String> {
         && subtotal != lines
     {
         notes.push(format!(
-            "The purchase lines that are not Cancelled come to ${}, but the order prints a subtotal of ${}: {}.",
+            "The sum of the purchase lines that are not Cancelled is ${}, but the order shows a subtotal of ${}: {}.",
             money::dollars(lines),
             money::dollars(subtotal),
             difference(subtotal, lines)
@@ -174,7 +174,7 @@ fn why_review_order(order: &OnlineOrder) -> Option<String> {
         + order.tax_cents;
     if charged != order.total_cents {
         notes.push(format!(
-            "The {named} less the discount on the order, with shipping, fees and tax, comes to ${}, but the order prints a total of ${}: {}.",
+            "The {named} minus the discount on the order, plus shipping, fees and tax, is ${}, but the order shows a total of ${}: {}.",
             money::dollars(charged),
             money::dollars(order.total_cents),
             difference(order.total_cents, charged)
@@ -182,7 +182,7 @@ fn why_review_order(order: &OnlineOrder) -> Option<String> {
     }
     for line in order.lines.iter().filter(|line| line.stage.is_none()) {
         notes.push(format!(
-            "The document does not say how far the purchase line for item number {} is, so it is recorded as Ordered.",
+            "The document does not give the progress of the purchase line for item number {}, so Corg recorded it as Ordered.",
             line.item_number
         ));
     }
@@ -269,7 +269,7 @@ impl Corg {
         contents: Vec<u8>,
     ) -> Result<Import, Error> {
         if contents.is_empty() {
-            return invalid("Choose a file to import.");
+            return invalid("Select a file to import.");
         }
         if contents.len() > MAX_DOCUMENT_BYTES {
             return Err(Error::DocumentTooLarge);
@@ -670,7 +670,7 @@ impl Corg {
             });
             let Some(line) = line.and_then(Option::take) else {
                 left_alone.push(format!(
-                    "The document has {} of item number {}, {}. The order is not recorded with that purchase line, and it was not added.",
+                    "The document has {} of item number {}, {}. The recorded order does not have that purchase line, and Corg did not add it.",
                     read.quantity, read.item_number, read.name
                 ));
                 continue;
@@ -686,7 +686,7 @@ impl Corg {
             let after = before.moved_on_to(stage);
             if after != Progress::all(line.quantity, stage) {
                 left_alone.push(format!(
-                    "{named}, stays {}: the document says {}, and progress is never moved back.",
+                    "{named}, stays {}: the document says {}, and Corg never moves progress back.",
                     after.in_words(),
                     stage.name()
                 ));
@@ -704,14 +704,14 @@ impl Corg {
         }
         for line in lines.iter().flatten() {
             left_alone.push(format!(
-                "The order is recorded with {} of item number {}, which the document does not have. It was not changed.",
+                "The recorded order has {} of item number {}, and the document does not. Corg did not change it.",
                 line.quantity,
                 item_number(line)
             ));
         }
         if order.total_cents != recorded.total_cents {
             left_alone.push(format!(
-                "The document prints a total of ${}, but the order is recorded with a total of ${}. It was not changed.",
+                "The document shows a total of ${}, but the recorded order has a total of ${}. Corg did not change it.",
                 money::dollars(order.total_cents),
                 money::dollars(recorded.total_cents)
             ));
@@ -863,7 +863,7 @@ impl Corg {
             .await?;
         match &memberships[..] {
             [only] => Ok(only.id),
-            _ => invalid("Choose the membership the purchase was made on."),
+            _ => invalid("Select the membership of the purchase."),
         }
     }
 }

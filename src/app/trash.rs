@@ -543,7 +543,7 @@ async fn bring_back_matches(
                 continue;
             }
             Remembered::Waiting => {
-                "Its purchase is in Trash. Restoring that purchase brings the match back."
+                "Its purchase is in Trash. If you restore that purchase, Corg restores the match."
                     .to_owned()
             }
             Remembered::NoLongerValid(reason) => {
@@ -586,12 +586,12 @@ async fn still_valid(
     };
     Ok(Remembered::NoLongerValid(match why_not {
         WhyNot::InTrash => return Ok(Remembered::Waiting),
-        WhyNot::Gone => "The purchase line it was matched to no longer exists.".to_owned(),
+        WhyNot::Gone => "The purchase line of its match does not exist now.".to_owned(),
         WhyNot::NeedsReview => "Its purchase Needs Review, so nothing on it counts yet.".to_owned(),
         WhyNot::AnotherProduct {
             of_purchase_line, ..
         } => format!(
-            "The purchase line it was matched to is now for another product: {}, item number {}.",
+            "The purchase line of its match is now for a different product: {}, item number {}.",
             of_purchase_line.name, of_purchase_line.item_number
         ),
         WhyNot::Service(product) => format!(
@@ -604,7 +604,7 @@ async fn still_valid(
             returned_by_others,
             ..
         } => format!(
-            "The return line is for {wanted}, but only {} can still be returned on the purchase line it was matched to.",
+            "The return line is for {wanted}, but only {} can still be returned on the purchase line of its match.",
             received - returned_by_others
         ),
     }))

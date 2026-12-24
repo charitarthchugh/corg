@@ -8,7 +8,7 @@
   <li>
     <span class="row-text">{{ person.name }} ({% if person.owner %}Owner{% else %}Member{% endif %})</span>
     {% if !person.owner %}
-    <form method="post" action="/people/{{ person.id }}/remove" hx-confirm="Remove {{ person.name }}? They can no longer sign in.">
+    <form method="post" action="/people/{{ person.id }}/remove" hx-confirm="Remove {{ person.name }}? This person will not be able to sign in.">
       <button class="flat destructive">Remove {{ person.name }}</button>
     </form>
     {% endif %}
@@ -19,7 +19,7 @@
   <div class="group-header">
     <div>
       <h2>Add a Member</h2>
-      <p>A Member can see and change purchases and returns, but cannot manage people or settings.</p>
+      <p>A Member can see and change purchases and returns. A Member cannot change people or settings.</p>
     </div>
   </div>
   {% include "error.html" %}

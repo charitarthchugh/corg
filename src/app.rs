@@ -76,28 +76,28 @@ pub enum Error {
     AlreadySetUp,
     #[error("Enter a name.")]
     NameMissing,
-    #[error("Choose a password of at least {MIN_PASSWORD_LENGTH} characters.")]
+    #[error("Enter a password of at least {MIN_PASSWORD_LENGTH} characters.")]
     PasswordTooShort,
-    #[error("The name or password is wrong.")]
+    #[error("The name or password is incorrect.")]
     WrongCredentials,
-    #[error("Choose a household name of at most {MAX_HOUSEHOLD_NAME_LENGTH} characters.")]
+    #[error("Enter a household name of at most {MAX_HOUSEHOLD_NAME_LENGTH} characters.")]
     HouseholdNameTooLong,
     #[error("Sign in first.")]
     NotSignedIn,
     /// The extension sent a connection code that no connection has.
     #[error(
-        "This connection code does not work. It may have been revoked. Make a new one in Corg under Browser extension."
+        "This connection code does not work. It is possible that a person revoked it. Make a new one in Corg, in Browser Extension."
     )]
     NotConnected,
     #[error("Only the Owner can do this.")]
     OwnerOnly,
-    #[error("Someone already has that name.")]
+    #[error("A person already has that name.")]
     NameTaken,
     #[error("That person is not in the household.")]
     NoSuchPerson,
-    #[error("You cannot remove yourself: the installation would have no Owner.")]
+    #[error("You cannot remove yourself. The installation must have an Owner.")]
     CannotRemoveYourself,
-    #[error("A membership has at most two cardholders. Take one off first.")]
+    #[error("A membership has at most two cardholders. Remove one first.")]
     MembershipFull,
     /// An order number belongs to one Online Order: the purchase that has it.
     #[error("Online Order {order_number} is already recorded.")]
@@ -110,7 +110,7 @@ pub enum Error {
     #[error("{}", confirmed_matches_warning(*.return_lines))]
     ConfirmedMatches { return_lines: usize },
     /// The order number belongs to an Online Order that is in Trash.
-    #[error("Online Order {order_number} is in Trash. Restore it instead of recording it again.")]
+    #[error("Online Order {order_number} is in Trash. Restore it, and do not record it again.")]
     OrderInTrash {
         order_number: String,
         purchase_id: i32,
@@ -125,33 +125,31 @@ pub enum Error {
         documents::MAX_DOCUMENT_MEGABYTES
     )]
     DocumentTooLarge,
-    #[error(
-        "That file is not a PDF, a JPEG or a PNG, whatever its name says. Only those can be documents."
-    )]
+    #[error("That file is not a PDF, a JPEG or a PNG. Only those can be documents.")]
     UnsupportedDocument,
     /// An uploaded document that no purchase could be read from.
-    #[error("{0} You can enter it by hand instead.")]
+    #[error("{0} You can enter it by hand.")]
     Unreadable(#[from] import::Unreadable),
     /// A backup can only be restored into a new, empty installation.
     #[error(
-        "This installation is already set up. A backup can only be restored into a new, empty installation."
+        "This installation is already set up. You can restore a backup only into a new, empty installation."
     )]
     RestoreOverData,
     #[error(
-        "That backup has format version {format_version}. This Corg restores only format version {}, so nothing was restored. Use the version of Corg that made the backup, or a newer one.",
+        "That backup has format version {format_version}. This Corg restores only format version {}, and restored nothing. Use the version of Corg that made the backup, or a newer version.",
         backups::FORMAT_VERSION
     )]
     UnsupportedBackup { format_version: u64 },
     /// What was uploaded to restore is not a whole backup. The words say
     /// what is wrong with it.
     #[error(
-        "That file is not a Corg backup, or it is damaged or incomplete: {0}. Nothing was restored."
+        "That file is not a Corg backup, or it is damaged or incomplete: {0}. Corg restored nothing."
     )]
     DamagedBackup(&'static str),
     /// A backup, or the documents packed in it, is more than this
     /// installation takes in to restore.
     #[error(
-        "That backup, or what is in it, is larger than {}, the most this installation restores. Nothing was restored. To restore a larger backup, start Corg with a higher CORG_MAX_RESTORE_MB.",
+        "That backup, or its content, is larger than {}, the maximum that this installation restores. Corg restored nothing. To restore a larger backup, start Corg with a higher CORG_MAX_RESTORE_MB.",
         size::readable(*.max_bytes)
     )]
     BackupTooLarge { max_bytes: u64 },
@@ -167,11 +165,11 @@ pub enum Error {
 
 fn confirmed_matches_warning(return_lines: usize) -> String {
     if return_lines == 1 {
-        "1 return line has a confirmed match to this purchase. Deleting the purchase makes it Unmatched."
+        "1 return line has a confirmed match to this purchase. If you delete the purchase, it becomes Unmatched."
             .to_owned()
     } else {
         format!(
-            "{return_lines} return lines have a confirmed match to this purchase. Deleting the purchase makes them Unmatched."
+            "{return_lines} return lines have a confirmed match to this purchase. If you delete the purchase, they become Unmatched."
         )
     }
 }

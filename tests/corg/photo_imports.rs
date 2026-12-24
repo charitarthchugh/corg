@@ -197,8 +197,8 @@ async fn a_photo_import_needs_review_even_when_it_adds_up() {
     let purchase = &imported["purchase"];
     assert_eq!(purchase["needs_review"], true);
     let note = purchase["review_note"].as_str().unwrap();
-    assert!(note.contains("read from a photo"), "{note}");
-    assert!(!note.contains("come to"), "{note}");
+    assert!(note.contains("read it from a photo"), "{note}");
+    assert!(!note.contains("The sum of"), "{note}");
     let needs_review = owner.get_json("/api/needs-review").await;
     assert_eq!(needs_review["purchases"][0]["id"], purchase["id"]);
     // It does not count until a person has approved it.
@@ -227,8 +227,8 @@ async fn a_photo_that_does_not_add_up_says_so_as_well() {
     assert_eq!(purchase["lines"].as_array().unwrap().len(), 5);
     assert_eq!(purchase["needs_review"], true);
     let note = purchase["review_note"].as_str().unwrap();
-    assert!(note.contains("read from a photo"), "{note}");
-    assert!(note.contains("prints a subtotal of $69.03"), "{note}");
+    assert!(note.contains("read it from a photo"), "{note}");
+    assert!(note.contains("shows a subtotal of $69.03"), "{note}");
 }
 
 #[tokio::test]
@@ -361,7 +361,7 @@ async fn a_photo_of_a_return_receipt_creates_a_return_that_needs_review() {
     assert_eq!(lines, [("9000103", 1, 699), ("9000105", 2, 2398)]);
     assert_eq!(a_return["needs_review"], true);
     let note = a_return["review_note"].as_str().unwrap();
-    assert!(note.contains("read from a photo"), "{note}");
+    assert!(note.contains("read it from a photo"), "{note}");
     let needs_review = member.get_json("/api/needs-review").await;
     assert_eq!(needs_review["returns"][0]["id"], a_return["id"]);
     let documents = member
@@ -433,9 +433,15 @@ async fn without_the_models_a_photo_is_not_read_but_can_be_attached_to_a_purchas
     assert_eq!(response.status(), 422);
     let body: Value = response.json().await.unwrap();
     let message = body["error"].as_str().unwrap();
-    assert!(message.contains("Photo reading is not set up"), "{message}");
+    assert!(
+        message.contains("the photo-reading models are not installed"),
+        "{message}"
+    );
     assert!(message.contains("The Owner can download"), "{message}");
-    assert!(message.contains("attached as a document"), "{message}");
+    assert!(
+        message.contains("attach a photo as a document"),
+        "{message}"
+    );
     assert_eq!(body["enter_by_hand"], "/purchases/new");
     assert!(installation.photo_reader.photos().is_empty());
     assert_eq!(member.get_json("/api/purchases").await, json!([]));

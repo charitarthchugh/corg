@@ -26,9 +26,9 @@ async fn a_person_connects_the_extension_and_revokes_its_access() {
     assert_eq!(page.status, 200);
     assert!(
         page.text()
-            .contains("may not comply with Costco's terms of use")
+            .contains("does not comply with Costco's terms of use")
     );
-    assert!(page.text().contains("No extension is connected."));
+    assert!(page.text().contains("No extension is connected"));
 
     let page = page
         .submit(&sam, "/extension/connections", &[("name", "Sam's laptop")])
@@ -48,7 +48,7 @@ async fn a_person_connects_the_extension_and_revokes_its_access() {
 
     let page = page.submit(&sam, &revoke[0], &[]).await;
     assert_eq!((page.status, page.path.as_str()), (200, "/extension"));
-    assert!(page.text().contains("No extension is connected."));
+    assert!(page.text().contains("No extension is connected"));
     assert_eq!(check(&installation, &code).await, 401);
 }
 

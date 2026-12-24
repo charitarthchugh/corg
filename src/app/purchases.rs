@@ -217,7 +217,7 @@ impl WarehousePurchaseDetails {
 /// The date a person entered for a purchase.
 pub(super) fn date_of_purchase(entered: &str) -> Result<NaiveDate, Error> {
     NaiveDate::parse_from_str(entered.trim(), "%Y-%m-%d")
-        .or_else(|_| invalid("Enter the date of the purchase, like 2026-01-15."))
+        .or_else(|_| invalid("Enter the date of the purchase, for example 2026-01-15."))
 }
 
 /// Tidies the purchase lines a person entered and refuses what cannot be one.
@@ -275,7 +275,7 @@ pub(super) fn check_order_discount(
         .sum();
     if i128::from(order_discount_cents) > after_line_discounts {
         return invalid(format!(
-            "The order-wide discount cannot be more than ${}, what the purchase lines cost after their own discounts.",
+            "The order-wide discount cannot be more than ${}, the sum of the purchase lines after their own discounts.",
             money::dollars(i64::try_from(after_line_discounts).unwrap_or(i64::MAX))
         ));
     }
@@ -340,7 +340,7 @@ impl Corg {
             .ok_or(Error::NotFound("purchase"))?;
         if purchase.kind != Kind::Warehouse {
             return invalid(
-                "Only a Warehouse Purchase can be corrected this way. Correct an Online Order as an Online Order, with its order number, shipping and fees.",
+                "This correction is only for a Warehouse Purchase. Correct an Online Order as an Online Order, with its order number, shipping and fees.",
             );
         }
         require_membership(&transaction, details.membership_id).await?;
@@ -539,7 +539,7 @@ pub(super) async fn correct_lines(
         let returned = returned.get(&line_id).copied().unwrap_or(0);
         if returned > 0 && recorded.product_id != product.id {
             return invalid(format!(
-                "The purchase line for item number {} has confirmed return lines, so its item number cannot be corrected. Undo the matches first.",
+                "The purchase line for item number {} has confirmed return lines, so you cannot correct its item number. Undo the matches first.",
                 item_number_of(db, recorded.product_id).await?
             ));
         }
@@ -559,7 +559,7 @@ pub(super) async fn correct_lines(
     returned_from.sort_by_key(|line| line.position);
     if let Some(line) = returned_from.first() {
         return invalid(format!(
-            "The purchase line for item number {} has confirmed return lines, so it cannot be removed. Undo the matches first.",
+            "The purchase line for item number {} has confirmed return lines, so you cannot remove it. Undo the matches first.",
             item_number_of(db, line.product_id).await?
         ));
     }
@@ -620,7 +620,7 @@ pub(super) async fn require_membership(db: &impl ConnectionTrait, id: i32) -> Re
 /// Why a purchase, a return or an import is refused when what was given as
 /// its membership is not one of the household's.
 pub fn not_a_membership() -> Error {
-    Error::Invalid("Choose one of the household's memberships.".to_owned())
+    Error::Invalid("Select one of the household's memberships.".to_owned())
 }
 
 /// The product with an item number, added under `name` if this is the first

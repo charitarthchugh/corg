@@ -83,7 +83,7 @@ impl ProductForm {
         match self.category_id.trim() {
             "" => Ok(None),
             id => id.parse().map(Some).map_err(|_| {
-                Error::Invalid("Choose one of the household's categories.".to_owned())
+                Error::Invalid("Select one of the household's categories.".to_owned())
             }),
         }
     }

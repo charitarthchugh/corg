@@ -1,10 +1,10 @@
 {% extends "lone.html" %}
 {% block title %}Backup Restored{% endblock %}
 {% block heading %}Backup Restored{% endblock %}
-{% block lead %}<p>The backup made on {{ made_on }} was restored with all its records and documents. Everyone signs in with the name and password they had.</p>{% endblock %}
+{% block lead %}<p>Corg restored the backup of {{ made_on }} with all its records and documents. Each person signs in with the same name and password.</p>{% endblock %}
 {% block content %}
 {% if !photo_models_installed %}
-<p class="dim">The photo-reading models are not part of a backup. To read photos of receipts here, the Owner downloads them again under Settings.</p>
+<p class="dim">A backup does not contain the photo-reading models. To read photos of receipts here, the Owner downloads them again in Settings.</p>
 {% endif %}
 <div class="actions centred"><a class="btn suggested pill" href="/sign-in">Sign In</a></div>
 {% endblock %}

@@ -459,7 +459,7 @@ async fn restoring_over_existing_data_is_refused() {
     let other = Installation::new().await;
     assert_eq!(other.visitor().set_up("Alex", PASSWORD).await.status(), 201);
 
-    let message = "This installation is already set up. A backup can only be restored into a new, empty installation.";
+    let message = "This installation is already set up. You can restore a backup only into a new, empty installation.";
     assert_eq!(
         refusal(restore(&other.visitor(), backup.clone()).await, 409).await,
         message
@@ -500,7 +500,7 @@ async fn a_backup_says_its_format_version_and_an_unsupported_one_is_refused() {
 
     assert_eq!(
         refusal(refused, 422).await,
-        "That backup has format version 2. This Corg restores only format version 1, so nothing was restored. Use the version of Corg that made the backup, or a newer one."
+        "That backup has format version 2. This Corg restores only format version 1, and restored nothing. Use the version of Corg that made the backup, or a newer version."
     );
     assert_unchanged(&new).await;
 }
@@ -584,7 +584,7 @@ async fn a_damaged_or_incomplete_backup_is_refused_and_changes_nothing() {
         assert_eq!(
             refusal(refused, 422).await,
             format!(
-                "That file is not a Corg backup, or it is damaged or incomplete: {what}. Nothing was restored."
+                "That file is not a Corg backup, or it is damaged or incomplete: {what}. Corg restored nothing."
             )
         );
         assert_unchanged(&new).await;
@@ -689,10 +689,10 @@ async fn the_pages_lead_the_owner_through_a_backup_and_a_restore() {
         .await
         .unwrap();
     assert!(
-        settings.contains("A backup contains your household's private data"),
+        settings.contains("A backup contains private data"),
         "{settings}"
     );
-    assert!(settings.contains("The photo-reading models are not included."));
+    assert!(settings.contains("A backup does not contain the photo-reading models."));
     assert!(settings.contains(r#"<a class="btn" href="/backup" download>"#));
     let download = owner.get("/backup").send().await.unwrap();
     assert_eq!(download.status(), 200);
@@ -712,7 +712,7 @@ async fn the_pages_lead_the_owner_through_a_backup_and_a_restore() {
         .text()
         .await
         .unwrap();
-    assert!(setup.contains(r#"<a href="/setup/restore">Restore a backup</a>"#));
+    assert!(setup.contains(r#"<a href="/setup/restore">restore a backup</a>"#));
     let page = visitor
         .get("/setup/restore")
         .send()
@@ -744,10 +744,10 @@ async fn the_pages_lead_the_owner_through_a_backup_and_a_restore() {
     assert_eq!(restored.status(), 201);
     let restored = restored.text().await.unwrap();
     assert!(
-        restored.contains("The backup made on 2026-01-01 was restored"),
+        restored.contains("Corg restored the backup of 2026-01-01"),
         "{restored}"
     );
-    assert!(restored.contains("The photo-reading models are not part of a backup."));
+    assert!(restored.contains("A backup does not contain the photo-reading models."));
     assert!(restored.contains(r#"<a class="btn suggested pill" href="/sign-in">Sign In</a>"#));
 
     let home = new
@@ -843,7 +843,7 @@ fn with_document_of(mut files: Vec<(String, Vec<u8>)>, contents: Vec<u8>) -> Vec
 async fn a_backup_larger_than_the_installation_restores_is_refused_and_changes_nothing() {
     let files = small_backup().await;
     let new = Installation::restoring_at_most(64 * 1024).await;
-    let too_large = "That backup, or what is in it, is larger than 64 KB, the most this installation restores. Nothing was restored. To restore a larger backup, start Corg with a higher CORG_MAX_RESTORE_MB.";
+    let too_large = "That backup, or its content, is larger than 64 KB, the maximum that this installation restores. Corg restored nothing. To restore a larger backup, start Corg with a higher CORG_MAX_RESTORE_MB.";
 
     // An upload of more than that is not taken in at all.
     let noise: Vec<u8> = (0..100 * 1024).map(|_| rand::random()).collect();
@@ -864,7 +864,7 @@ async fn a_backup_larger_than_the_installation_restores_is_refused_and_changes_n
     let refused = restore(&new.visitor(), backup_with(&padded)).await;
     assert_eq!(
         refusal(refused, 422).await,
-        "That file is not a Corg backup, or it is damaged or incomplete: its records are larger than the records of a backup can be. Nothing was restored."
+        "That file is not a Corg backup, or it is damaged or incomplete: its records are larger than the records of a backup can be. Corg restored nothing."
     );
     assert_unchanged(&new).await;
 
@@ -885,7 +885,7 @@ async fn a_backup_with_a_document_larger_than_a_document_can_be_is_refused() {
 
     assert_eq!(
         refusal(refused, 422).await,
-        "That file is not a Corg backup, or it is damaged or incomplete: a document is larger than a document can be. Nothing was restored."
+        "That file is not a Corg backup, or it is damaged or incomplete: a document is larger than a document can be. Corg restored nothing."
     );
     assert_unchanged(&new).await;
 }

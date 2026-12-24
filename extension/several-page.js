@@ -55,7 +55,7 @@
       return {
         ok: false,
         message:
-          'There is no list of purchases on this page. On costco.com, open Orders and Purchases and choose Warehouse or Online.',
+          'There is no list of purchases on this page. On costco.com, open Orders and Purchases and select Warehouse or Online.',
       };
     }
     return { ok: true, purchases: once };

@@ -8,8 +8,8 @@
 {% if needs_review %}
 <section class="review">
   <h2>Needs Review</h2>
-  <p>This purchase was imported and does not count until someone has checked it against its document.{% if let Some(review_note) = review_note %} {{ review_note }}{% endif %}</p>
-  <p>Correct it if it is wrong. Approve it once it is right.</p>
+  <p>This imported purchase does not count until a person approves it.{% if let Some(review_note) = review_note %} {{ review_note }}{% endif %}</p>
+  <p>Compare it with its document. Correct it if it is incorrect, then approve it.</p>
   <form method="post" action="/purchases/{{ id }}/approve"><button class="suggested">Approve</button></form>
 </section>
 {% endif %}
@@ -29,7 +29,7 @@
 <section class="group">
   <div class="group-header">
     <h2>Purchase Lines</h2>
-    <a class="btn" href="/purchases/{{ id }}/edit">{% if order_number.is_some() %}Correct This Order{% else %}Correct This Purchase{% endif %}</a>
+    <a class="btn" href="/purchases/{{ id }}/edit">Correct</a>
   </div>
   {% if order_number.is_some() %}
   <div class="table-card">
@@ -63,7 +63,7 @@
       </tfoot>
     </table>
   </div>
-  <p>Price Paid is what a purchase line cost after its discounts and its share of any order-wide discount, before tax, shipping and fees.</p>
+  <p>{% include "price_paid.html" %}</p>
   {% else %}
   {% if let Some(photo) = review_photo %}
   <div class="beside">
@@ -99,10 +99,10 @@
   </div>
   {% if let Some(photo) = review_photo %}
   </div>
-  <a href="/documents/{{ photo }}/file"><img src="/documents/{{ photo }}/file" alt="The photo this was read from"></a>
+  <a href="/documents/{{ photo }}/file"><img src="/documents/{{ photo }}/file" alt="The photo that Corg read"></a>
   </div>
   {% endif %}
-  <p>Price Paid is what a purchase line cost after its discounts and its share of any order-wide discount, before tax.</p>
+  <p>{% include "price_paid.html" %}</p>
   {% endif %}
 </section>
 {% if order_number.is_some() %}
@@ -110,7 +110,7 @@
   <div class="group-header">
     <div>
       <h2>Progress</h2>
-      <p>Say how much of each line's quantity is Ordered, Shipped, Delivered and Cancelled. For a split shipment, divide the quantity between them.</p>
+      <p>For each line, enter the quantity that is Ordered, Shipped, Delivered and Cancelled. For a split shipment, divide the quantity between them.</p>
     </div>
   </div>
   {% for line in lines %}
@@ -133,7 +133,7 @@
   <div class="group-header">
     <div>
       <h2>Price Adjustments</h2>
-      <p>Money Costco gave back on goods the household keeps. A Price Adjustment is not a return: it never changes what is Kept, and it is shown beside Price Paid, not taken off it.</p>
+      <p>A Price Adjustment is money that Costco gave back for goods that the household keeps. It is not a return and does not change what is Kept. Corg shows it beside Price Paid and does not subtract it.</p>
     </div>
   </div>
   {% for line in lines %}
@@ -144,7 +144,7 @@
       <form class="price-adjustment inline-form" method="post" action="/purchases/{{ id }}/lines/{{ line.id }}/price-adjustments/{{ adjustment.id }}">
         <label>Date <input name="adjusted_on" type="date" required value="{{ adjustment.adjusted_on }}"></label>
         <label>Amount <input name="amount" inputmode="decimal" required value="{{ adjustment.amount }}"></label>
-        <button>Save Price Adjustment</button>
+        <button>Save</button>
       </form>
       <form method="post" action="/purchases/{{ id }}/lines/{{ line.id }}/price-adjustments/{{ adjustment.id }}/remove" hx-confirm="Remove this Price Adjustment?">
         <button class="flat destructive">Remove Price Adjustment of {{ crate::money::shown(adjustment.amount) }}</button>
@@ -153,7 +153,7 @@
     {% endfor %}
     <form class="inline-form" method="post" action="/purchases/{{ id }}/lines/{{ line.id }}/price-adjustments">
       <label>Date <input name="adjusted_on" type="date" required></label>
-      <label>Amount <input name="amount" inputmode="decimal" required placeholder="4.00"></label>
+      <label>Amount <input name="amount" inputmode="decimal" required></label>
       <button>Record Price Adjustment</button>
     </form>
   </section>
@@ -162,7 +162,7 @@
 <section class="group">
   <div class="group-header"><h2>Documents</h2></div>
   {% if documents.is_empty() %}
-  <p>No document is attached to this purchase.</p>
+  <p>This purchase has no documents</p>
   {% else %}
   <ul class="boxed-list documents">
     {% for document in documents %}
@@ -170,7 +170,7 @@
       <a href="/documents/{{ document.id }}/file">{{ document.name }}</a>
       <span>{{ document.kind }}, {{ document.size }}</span>
       <a class="btn flat" href="/documents/{{ document.id }}/download" download>Download</a>
-      <form method="post" action="/documents/{{ document.id }}/remove" hx-confirm="Remove this document? It cannot be brought back."><button class="flat destructive">Remove</button></form>
+      <form method="post" action="/documents/{{ document.id }}/remove" hx-confirm="Remove this document? You cannot restore it."><button class="flat destructive">Remove</button></form>
     </li>
     {% endfor %}
   </ul>
@@ -189,8 +189,8 @@
   <div class="group-header"><h2>Delete</h2></div>
   <div class="rows">
     <div>
-      <span class="row-text">A deleted purchase moves to <a href="/trash">Trash</a>, where it no longer counts. It can be restored from there for 30 days.</span>
-      <form method="post" action="/purchases/{{ id }}/delete"><button class="destructive">Delete This Purchase</button></form>
+      <span class="row-text">A deleted purchase moves to <a href="/trash">Trash</a> and does not count. You can restore it from Trash for 30 days.</span>
+      <form method="post" action="/purchases/{{ id }}/delete"><button class="destructive">Delete Purchase</button></form>
     </div>
   </div>
 </section>

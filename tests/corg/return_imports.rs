@@ -227,7 +227,7 @@ async fn a_return_that_does_not_add_up_needs_review_and_cannot_change_kept_until
     assert_eq!(a_return["needs_review"], true);
     assert_eq!(
         a_return["review_note"],
-        "The subtotal and the tax come to $33.20, but the receipt prints a total of $35.20: $2.00 more."
+        "The sum of the subtotal and the tax is $33.20, but the receipt shows a total of $35.20: $2.00 more."
     );
     assert_eq!(a_return["refund_total_cents"], 3520);
     assert_eq!(a_return["lines"].as_array().unwrap().len(), 2);

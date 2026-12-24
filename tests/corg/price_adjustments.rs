@@ -132,7 +132,7 @@ async fn price_adjustments_that_total_more_than_was_paid_for_the_line_are_refuse
     assert_refused(
         response,
         422,
-        "The Price Adjustments on the purchase line for item number 1234567 would total $27.99, more than the $27.98 paid for it.",
+        "The Price Adjustments on the purchase line for item number 1234567 would be $27.99 in total. That is more than the $27.98 paid for it.",
     )
     .await;
     let opened = owner
@@ -361,7 +361,7 @@ async fn a_purchase_line_cannot_be_corrected_to_cost_less_than_its_price_adjustm
     assert_refused(
         response,
         422,
-        "The Price Adjustments on the purchase line for item number 1234567 would total $4.00, more than the $3.99 paid for it.",
+        "The Price Adjustments on the purchase line for item number 1234567 would be $4.00 in total. That is more than the $3.99 paid for it.",
     )
     .await;
     assert_eq!(owner.get_json(&path).await, adjusted);
@@ -504,7 +504,7 @@ async fn a_line_with_price_adjustments_cannot_be_cancelled_down_to_less_than_the
     assert_refused(
         response,
         422,
-        "The Price Adjustments on the purchase line for item number 4000456 would total $25.00, more than the $20.00 paid for it.",
+        "The Price Adjustments on the purchase line for item number 4000456 would be $25.00 in total. That is more than the $20.00 paid for it.",
     )
     .await;
     let progress = json!({ "delivered": 3, "cancelled": 1 });

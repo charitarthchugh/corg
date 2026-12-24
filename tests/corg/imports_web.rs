@@ -33,7 +33,7 @@ async fn a_receipt_can_be_imported_reviewed_and_approved() {
     assert_eq!(
         refused.texts("[role=alert]"),
         [
-            "This file is not a PDF, a saved Costco page, or a JPEG or PNG photo of a receipt. You can enter it by hand instead."
+            "This file is not a PDF, a saved Costco page, or a JPEG or PNG photo of a receipt. You can enter it by hand."
         ]
     );
     assert_eq!(
@@ -49,7 +49,7 @@ async fn a_receipt_can_be_imported_reviewed_and_approved() {
     let approve = format!("{}/approve", purchase.path);
     let review = purchase.texts(".review").join(" ");
     assert!(review.contains("Needs Review"), "{review}");
-    assert!(review.contains("prints a subtotal of $48.47"), "{review}");
+    assert!(review.contains("shows a subtotal of $48.47"), "{review}");
     assert!(review.contains("does not count"), "{review}");
     assert_eq!(purchase.texts(".documents li a:first-child"), [name]);
     assert_eq!(purchase.texts("tbody tr").len(), 3);
@@ -57,11 +57,11 @@ async fn a_receipt_can_be_imported_reviewed_and_approved() {
     let list = Page::open(&owner, "/needs-review").await;
     assert_eq!(list.attributes("tbody a", "href"), [purchase.path.as_str()]);
     assert!(list.text().contains("SYNTHVILLE #999"));
-    assert!(list.text().contains("prints a subtotal of $48.47"));
+    assert!(list.text().contains("shows a subtotal of $48.47"));
     let purchases = Page::open(&owner, "/purchases").await;
     assert!(purchases.texts("tbody tr")[0].contains("Needs Review"));
     let kept = Page::open(&owner, "/kept").await;
-    assert!(kept.text().contains("Nothing is Kept yet."));
+    assert!(kept.text().contains("Nothing Is Kept"));
 
     // Importing it again opens the same purchase.
     let again = page.import(&owner, name, sample(name)).await;
@@ -110,10 +110,10 @@ async fn a_return_receipt_can_be_imported_reviewed_and_approved() {
     let approve = format!("{}/approve", a_return.path);
     let review = a_return.texts(".review").join(" ");
     assert!(review.contains("Needs Review"), "{review}");
-    assert!(review.contains("prints a total of $35.20"), "{review}");
+    assert!(review.contains("shows a total of $35.20"), "{review}");
     let list = Page::open(&owner, "/needs-review").await;
     assert_eq!(list.attributes("tbody a", "href"), [a_return.path.as_str()]);
-    assert!(list.text().contains("prints a total of $35.20"));
+    assert!(list.text().contains("shows a total of $35.20"));
     let returns = Page::open(&owner, "/returns").await;
     assert!(returns.texts("tbody tr")[0].contains("Needs Review"));
 
@@ -203,11 +203,17 @@ async fn a_photo_of_a_receipt_is_imported_and_shown_beside_its_lines_for_review(
     // Until the Owner has downloaded the models, the page says that photos
     // are not read, and a photo stays on it.
     let page = Page::open(&owner, "/import").await;
-    assert!(page.text().contains("Photo reading is not set up"));
+    assert!(
+        page.text()
+            .contains("Corg cannot read photos until the Owner downloads")
+    );
     let refused = page.import(&owner, "receipt.jpg", photo.clone()).await;
     assert_eq!((refused.status, refused.path.as_str()), (422, "/import"));
     let alert = refused.texts("[role=alert]").join(" ");
-    assert!(alert.contains("Photo reading is not set up"), "{alert}");
+    assert!(
+        alert.contains("the photo-reading models are not installed"),
+        "{alert}"
+    );
     assert_eq!(
         refused.attributes("[role=alert] + p a", "href"),
         ["/purchases/new"]
@@ -226,7 +232,11 @@ async fn a_photo_of_a_receipt_is_imported_and_shown_beside_its_lines_for_review(
         text_line("11/07/2026 14:32", [100.0, 600.0, 700.0, 660.0]),
     ]);
     let page = Page::open(&owner, "/import").await;
-    assert!(!page.text().contains("Photo reading is not set up"));
+    assert!(
+        !page
+            .text()
+            .contains("Corg cannot read photos until the Owner downloads")
+    );
     let accepted = page.attributes("form[action='/import'] input[type=file]", "accept");
     assert!(accepted[0].contains("image/jpeg") && accepted[0].contains("image/png"));
 
@@ -237,7 +247,7 @@ async fn a_photo_of_a_receipt_is_imported_and_shown_beside_its_lines_for_review(
     assert!(purchase.path.starts_with("/purchases/"));
     let review = purchase.texts(".review").join(" ");
     assert!(review.contains("Needs Review"), "{review}");
-    assert!(review.contains("read from a photo"), "{review}");
+    assert!(review.contains("read it from a photo"), "{review}");
     assert_eq!(purchase.texts(".beside tbody tr").len(), 1);
     assert!(purchase.texts(".beside tbody tr")[0].contains("KS ORG EGGS"));
     let shown = purchase.attributes(".beside img", "src");
