@@ -37,11 +37,12 @@ What the people who built each area learned that the code does not say in one pl
 ## Documents
 
 - Corg never deletes the file of a document (ADR 0007). Whatever drops a `document` row moves its file to the holding folder, `removed-documents` in the data folder, with `set_aside_document_file` (`src/app/documents.rs`). Nothing reads or empties that folder.
+- `Corg::check_documents` runs once, when Corg starts, after `remove_expired_from_trash`: `main` and `Installation::serve` in the tests both call it. It compares the `document` rows with the names in the documents folder, logs what differs and keeps it for `documents_check`, which Settings and `GET /api/documents/check` show to the Owner. It changes nothing.
 - Every file of a document is written by `store_document`: to `<stored_as>.part`, flushed, renamed, and the folder flushed, before the record is inserted. A transaction that is abandoned after it sets the file aside.
 
 ## Backups
 
-- A backup is a ZIP of `backup.json` and `documents/<stored_as>` (`src/app/backups.rs`). It holds every table except `session`, so also what is in Trash (`deleted_at`, `match_before_trash`) and the extension connections, and it holds every document file. The photo-reading models are left out.
+- A backup is a ZIP of `backup.json` and `documents/<stored_as>` (`src/app/backups.rs`). It holds every table except `session`, so also what is in Trash (`deleted_at`, `match_before_trash`) and the extension connections, and it holds every document file. The photo-reading models, the holding folder and the copies of the database are left out.
 - A new table goes into `Records`, `Records::read`, `Records::insert` (after the tables it refers to) and, when the database hands out its ids, `TABLES_WITH_OWN_IDS`, and gets a row in `fill` in `tests/corg/backups.rs`. `every_kind_of_record_is_in_a_backup` fails until then. A table left out on purpose goes in `NOT_IN_A_BACKUP` there. A table added after backups existed also gets `#[serde(default)]` in `Records`, as `cardholder` has, so that older backups still restore.
 - A new or changed column reaches a backup through its `Model`, but a backup made before the change no longer reads. Give the field `#[serde(default)]`, or raise `FORMAT_VERSION` and read the old version too.
 

@@ -177,7 +177,7 @@ To restore a backup, start a new, empty installation and choose "Restore a backu
 
 A backup does not depend on the database. One made on SQLite restores on Postgres and the other way round, which is also how to move an installation between them: create a backup, start a new installation with the other `CORG_DATABASE_URL` and an empty data folder, and restore the backup there.
 
-The photo-reading models are not in a backup. After restoring, the Owner downloads them again under Settings.
+The photo-reading models are not in a backup. After restoring, the Owner downloads them again under Settings. The holding folder and the copies of the database are not in a backup either: see [Where the data is](#where-the-data-is).
 
 A backup records its format version. Corg refuses a backup with a version it does not know, and one that is damaged or incomplete, and says which. A refused restore changes nothing: the installation is still new, and you can try another file.
 
@@ -194,6 +194,8 @@ Corg never deletes the file of a document. When a document is removed, or its pu
 A newer Corg changes the database of an older one when it starts: it runs a migration. Before that, Corg copies a SQLite database to the `database-copies` folder of the data folder, and keeps the last three copies. If it cannot make the copy, it does not start and changes nothing. To go back to a copy, stop Corg, put the copy in place of the database, and start the version of Corg that you used before.
 
 Corg cannot copy a Postgres database. Before you upgrade Corg on Postgres, dump the database, for example with `pg_dump`. Corg logs that a migration will run before it runs it.
+
+When Corg starts, it looks for each document whose file is missing from the `documents` folder, and for each file there that no document has. It lists them in the log and, for the Owner, under Settings. It repairs and deletes nothing. To repair a document, put its file back under its name and start Corg again.
 
 In Docker, the data, documents included, is in the `corg-data` volume. It survives restarts and replacing the container.
 

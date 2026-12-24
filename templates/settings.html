@@ -16,6 +16,32 @@
   </div>
 </section>
 {% include "photo_models.html" %}
+{% if !documents.documents_without_file.is_empty() || !documents.files_without_document.is_empty() %}
+<section id="documents" class="group">
+  <div class="group-header"><h2>Documents</h2></div>
+  <p class="banner" role="status">When Corg started, the files in the documents folder and the records did not agree. Corg changed nothing.</p>
+  {% if !documents.documents_without_file.is_empty() %}
+  <div class="card prose">
+    <p>These documents have no file. To repair one, put its file back in the documents folder, from a copy of the data folder, and start Corg again.</p>
+    <ul>
+      {% for document in documents.documents_without_file %}
+      <li>{{ document.name }}, a document of {% if document.in_trash %}a purchase or return in <a href="/trash">Trash</a>{% else if let Some(purchase) = document.purchase_id %}<a href="/purchases/{{ purchase }}">a purchase</a>{% else if let Some(a_return) = document.return_id %}<a href="/returns/{{ a_return }}">a return</a>{% endif %}. Its file is <code>{{ document.stored_as }}</code>.</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  {% if !documents.files_without_document.is_empty() %}
+  <div class="card prose">
+    <p>These files in the documents folder belong to no document. Corg does not use them and does not delete them.</p>
+    <ul>
+      {% for file in documents.files_without_document %}
+      <li><code>{{ file }}</code></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
 <section id="backup" class="group">
   <div class="group-header"><h2>Backup</h2></div>
   <div class="card prose">

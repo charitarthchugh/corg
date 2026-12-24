@@ -144,6 +144,7 @@ impl Installation {
         }
         // As when Corg starts.
         corg.remove_expired_from_trash().await.unwrap();
+        corg.check_documents().await.unwrap();
         let router = http::router(corg, false);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());

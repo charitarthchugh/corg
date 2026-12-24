@@ -11,7 +11,10 @@ use axum::{
 
 use super::{ApiError, SignedIn};
 use crate::{
-    app::{Corg, documents::Document},
+    app::{
+        Corg,
+        documents::{Document, DocumentsCheck},
+    },
     http::{
         AppState,
         documents::{self, Disposition},
@@ -32,9 +35,18 @@ pub fn router() -> Router<AppState> {
                 .post(attach_document_to_return)
                 .layer(documents::body_limit()),
         )
+        .route("/documents/check", get(documents_check))
         .route("/documents/{id}", delete(remove_document))
         .route("/documents/{id}/file", get(view_document))
         .route("/documents/{id}/download", get(download_document))
+}
+
+/// What Corg found when it started, for the Owner.
+async fn documents_check(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Json<DocumentsCheck>, ApiError> {
+    Ok(Json(corg.documents_check(&session.person)?))
 }
 
 async fn purchase_documents(

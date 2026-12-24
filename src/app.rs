@@ -73,6 +73,8 @@ pub struct Corg {
     photo_reader: Arc<Mutex<Option<Arc<dyn PhotoReader>>>>,
     /// The largest backup that is restored here, in bytes.
     max_restore_bytes: u64,
+    /// Where the files and the documents differed when Corg started.
+    documents_check: Arc<Mutex<documents::DocumentsCheck>>,
 }
 
 /// Opens a photo reader on the folder that holds the photo-reading models.
@@ -227,6 +229,7 @@ impl Corg {
             open_photo_reader: Arc::new(|models| Ok(Arc::new(PaddleReader::from_folder(models)?))),
             photo_reader: Arc::default(),
             max_restore_bytes: backups::MAX_RESTORE_BYTES,
+            documents_check: Arc::default(),
         }
     }
 

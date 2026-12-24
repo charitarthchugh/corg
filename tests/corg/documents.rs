@@ -6,7 +6,7 @@ use reqwest::{
 };
 use serde_json::{Value, json};
 
-use crate::support::{Installation, NAME, Visitor, sample};
+use crate::support::{Installation, NAME, Page, Visitor, sample};
 
 /// A PNG of one white pixel.
 const PNG: [u8; 69] = [
@@ -429,4 +429,102 @@ async fn a_document_whose_file_cannot_be_written_is_not_recorded() {
     assert_eq!(files.len(), 1);
     assert_eq!(fs::read(files[0].path()).unwrap(), PNG);
     assert_eq!(files[0].file_name().len(), 32);
+}
+
+/// What Corg found when it started, as the Owner is told.
+async fn check(owner: &Visitor) -> Value {
+    owner.get_json("/api/documents/check").await
+}
+
+#[tokio::test]
+async fn at_startup_corg_reports_where_the_files_and_the_documents_disagree_and_changes_nothing() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let purchase = record_purchase(&owner).await;
+    let whole = attached(&owner, purchase, "whole.png", PNG.to_vec()).await;
+    let lost = attached(
+        &owner,
+        purchase,
+        "lost.pdf",
+        sample("warehouse_receipt.pdf"),
+    )
+    .await;
+    let folder = installation.data.path().join("documents");
+    // The file of the PDF goes missing, and a file appears that Corg did not put there.
+    let files = fs::read_dir(&folder)
+        .unwrap()
+        .map(|file| file.unwrap().path());
+    let of_pdf: Vec<_> = files
+        .filter(|file| fs::metadata(file).unwrap().len() != PNG.len() as u64)
+        .collect();
+    assert_eq!(of_pdf.len(), 1);
+    let stored_as = of_pdf[0].file_name().unwrap().to_str().unwrap().to_owned();
+    fs::remove_file(&of_pdf[0]).unwrap();
+    fs::write(folder.join("notes.txt"), b"not a document").unwrap();
+    // Corg looks when it starts, not before.
+    let agree = json!({ "documents_without_file": [], "files_without_document": [] });
+    assert_eq!(check(&owner).await, agree);
+
+    let installation = installation.restart().await;
+
+    let owner = installation.owner().await;
+    assert_eq!(
+        check(&owner).await,
+        json!({
+            "documents_without_file": [{
+                "id": lost["id"],
+                "name": "lost.pdf",
+                "purchase_id": purchase,
+                "stored_as": stored_as,
+                "in_trash": false,
+            }],
+            "files_without_document": ["notes.txt"],
+        })
+    );
+    // Nothing was repaired or removed.
+    assert_eq!(documents(&owner, purchase).await, json!([whole, lost]));
+    assert_eq!(
+        fs::read(folder.join("notes.txt")).unwrap(),
+        b"not a document"
+    );
+    assert_eq!(stored_files(&installation), 2);
+    assert!(held_files(&installation).is_empty());
+    // Only the Owner is told.
+    let member = installation.member("Sam").await;
+    let refused = member.get("/api/documents/check").send().await.unwrap();
+    assert_eq!(refused.status(), 403);
+}
+
+#[tokio::test]
+async fn settings_show_the_owner_what_corg_found_at_startup() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let purchase = record_purchase(&owner).await;
+    attached(&owner, purchase, "lost.png", PNG.to_vec()).await;
+    let settings = Page::open(&owner, "/settings").await;
+    assert_eq!(settings.texts("#documents"), [""; 0]);
+    let folder = installation.data.path().join("documents");
+    let file = fs::read_dir(&folder).unwrap().next().unwrap().unwrap();
+    let stored_as = file.file_name().into_string().unwrap();
+    fs::remove_file(file.path()).unwrap();
+    fs::write(folder.join("notes.txt"), b"not a document").unwrap();
+
+    let installation = installation.restart().await;
+
+    let owner = installation.owner().await;
+    let settings = Page::open(&owner, "/settings").await;
+    assert_eq!(settings.texts("#documents h2"), ["Documents"]);
+    let said = settings.texts("#documents").join(" ");
+    assert!(said.contains("Corg changed nothing."), "{said}");
+    assert_eq!(
+        settings.texts("#documents li"),
+        [
+            format!("lost.png, a document of a purchase. Its file is {stored_as}."),
+            "notes.txt".to_owned(),
+        ]
+    );
+    assert_eq!(
+        settings.links("#documents li a"),
+        [format!("/purchases/{purchase}")]
+    );
 }

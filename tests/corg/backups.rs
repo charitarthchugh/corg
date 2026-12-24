@@ -828,6 +828,22 @@ async fn a_backup_made_before_memberships_had_cardholders_is_restored() {
     );
 }
 
+#[tokio::test]
+async fn a_backup_made_before_corg_remembered_the_document_read_from_is_restored() {
+    let mut files = small_backup().await;
+    let mut records: Value = serde_json::from_slice(&files[0].1).unwrap();
+    let purchase = records["records"]["purchase"][0].as_object_mut().unwrap();
+    assert_eq!(purchase.remove("read_from_document_id"), Some(Value::Null));
+    files[0].1 = serde_json::to_vec(&records).unwrap();
+    let new = Installation::new().await;
+
+    let restored = restore(&new.visitor(), backup_with(&files)).await;
+
+    assert_eq!(restored.status(), 201);
+    let purchases = new.owner().await.get_json("/api/purchases").await;
+    assert_eq!(purchases.as_array().unwrap().len(), 1);
+}
+
 /// The files of a backup with its one document replaced by `contents`,
 /// and its record saying the size that `contents` has.
 fn with_document_of(mut files: Vec<(String, Vec<u8>)>, contents: Vec<u8>) -> Vec<u8> {
@@ -888,4 +904,40 @@ async fn a_backup_with_a_document_larger_than_a_document_can_be_is_refused() {
         "That file is not a Corg backup, or it is damaged or incomplete: a document is larger than a document can be. Corg restored nothing."
     );
     assert_unchanged(&new).await;
+}
+
+#[tokio::test]
+async fn a_backup_holds_the_documents_and_not_the_holding_folder_or_the_copies_of_the_database() {
+    // An installation that an older Corg left: starting on it copies the database.
+    let installation = Installation::start_in(crate::support::data_of_an_older_corg())
+        .await
+        .unwrap();
+    let owner = installation.owner().await;
+    let purchases = owner.get_json("/api/purchases").await;
+    let path = format!("/api/purchases/{}", purchases[0]["id"]);
+    // The file of its one document did not come with it.
+    let lost = owner.get_json(&format!("{path}/documents")).await;
+    let remove = |document: &Value| owner.delete(&format!("/api/documents/{}", document["id"]));
+    assert_eq!(remove(&lost[0]).send().await.unwrap().status(), 204);
+    attached(&owner, &path, "kept.pdf", b"%PDF-1.4\nKept.").await;
+    let removed = attached(&owner, &path, "removed.pdf", b"%PDF-1.4\nRemoved.").await;
+    assert_eq!(remove(&removed).send().await.unwrap().status(), 204);
+    let in_folder = |folder: &str| {
+        fs::read_dir(installation.data.path().join(folder))
+            .unwrap()
+            .count()
+    };
+    assert_eq!(in_folder("documents"), 1);
+    assert_eq!(in_folder("removed-documents"), 1);
+    assert_eq!(in_folder("database-copies"), 1);
+
+    let backup = backup_of(&owner).await;
+
+    let files = files_in(&backup);
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    let stored = fs::read_dir(installation.data.path().join("documents")).unwrap();
+    let stored: Vec<_> = stored.map(|file| file.unwrap().file_name()).collect();
+    let document = format!("documents/{}", stored[0].to_str().unwrap());
+    assert_eq!(names, ["backup.json", document.as_str()]);
+    assert_eq!(files[1].1, b"%PDF-1.4\nKept.");
 }

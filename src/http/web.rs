@@ -26,6 +26,7 @@ use super::{
 use crate::{
     app::{
         Corg, Credentials, Error, MAX_HOUSEHOLD_NAME_LENGTH, MIN_PASSWORD_LENGTH, Settings, SignIn,
+        documents::DocumentsCheck,
     },
     db::person::{self, Role},
     money, photo_models,
@@ -187,6 +188,8 @@ struct SettingsPage {
     household_name: String,
     max_household_name_length: usize,
     models: PhotoModels,
+    /// Where the files and the documents differed when Corg started.
+    documents: DocumentsCheck,
 }
 
 #[derive(Template)]
@@ -511,6 +514,7 @@ async fn settings_page(
         household_name: settings.household_name,
         max_household_name_length: MAX_HOUSEHOLD_NAME_LENGTH,
         models: PhotoModels::new(corg.photo_models(&session.person)?, Origin::Settings),
+        documents: corg.documents_check(&session.person)?,
     };
     Ok(page(StatusCode::OK, template))
 }
@@ -531,6 +535,7 @@ async fn change_settings(
                 household_name,
                 max_household_name_length: MAX_HOUSEHOLD_NAME_LENGTH,
                 models: PhotoModels::new(corg.photo_models(&session.person)?, Origin::Settings),
+                documents: corg.documents_check(&session.person)?,
             };
             Ok(page(status, template))
         }

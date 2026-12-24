@@ -1,15 +1,16 @@
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     fs::File,
     io::{self, ErrorKind, Write},
     path::{Path, PathBuf},
+    sync::PoisonError,
 };
 
 use sea_orm::{ActiveValue::Set, ConnectionTrait, QueryOrder, prelude::*};
 use serde::Serialize;
 use tokio::fs;
 
-use super::{Corg, Error};
+use super::{Corg, Error, owner_only};
 use crate::db::{
     document::{self, MediaType},
     person, purchase, returns,
@@ -46,6 +47,33 @@ pub struct Document {
 pub struct DocumentFile {
     pub document: Document,
     pub contents: Vec<u8>,
+}
+
+/// Where the files in the document folder and the documents differ, as
+/// Corg found when it started.
+#[derive(Clone, Default, Serialize)]
+pub struct DocumentsCheck {
+    /// The documents that have no file, in the order they were attached.
+    pub documents_without_file: Vec<DocumentWithoutFile>,
+    /// The names of the files that no document has, in the order of the
+    /// names.
+    pub files_without_document: Vec<String>,
+}
+
+/// A document whose file is not in the document folder.
+#[derive(Clone, Serialize)]
+pub struct DocumentWithoutFile {
+    pub id: i32,
+    /// What the file was called when it was attached.
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purchase_id: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub return_id: Option<i32>,
+    /// The name its file has in the document folder.
+    pub stored_as: String,
+    /// Whether its purchase or return is in Trash.
+    pub in_trash: bool,
 }
 
 impl MediaType {
@@ -355,6 +383,67 @@ impl Corg {
         }
     }
 
+    /// Looks for each document whose file is missing and each file in the
+    /// document folder that no document has, logs them and remembers them
+    /// for the Owner. Corg does this when it starts. It repairs and
+    /// deletes nothing (ADR 0007).
+    pub async fn check_documents(&self) -> Result<(), Error> {
+        let folder = self.documents.clone();
+        let mut files = tokio::task::spawn_blocking(move || file_names(&folder)).await??;
+        let documents = document::Entity::find()
+            .order_by_asc(document::Column::Id)
+            .all(&self.db)
+            .await?;
+        let mut found = DocumentsCheck::default();
+        for document in documents {
+            if files.remove(&document.stored_as) {
+                continue;
+            }
+            let evidence_of = match (document.purchase_id, document.return_id) {
+                (Some(purchase), _) => Some(EvidenceOf::Purchase(purchase)),
+                (None, Some(a_return)) => Some(EvidenceOf::Return(a_return)),
+                (None, None) => None,
+            };
+            let in_trash = match evidence_of {
+                Some(evidence_of) => evidence_of.require(&self.db).await.is_err(),
+                None => false,
+            };
+            tracing::warn!(
+                "the document {} ({}) has no file: {} is not in the document folder",
+                document.id,
+                document.name,
+                document.stored_as
+            );
+            found.documents_without_file.push(DocumentWithoutFile {
+                id: document.id,
+                name: document.name,
+                purchase_id: document.purchase_id,
+                return_id: document.return_id,
+                stored_as: document.stored_as,
+                in_trash,
+            });
+        }
+        for file in &files {
+            tracing::warn!("the file {file} in the document folder belongs to no document");
+        }
+        found.files_without_document = files.into_iter().collect();
+        *self
+            .documents_check
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = found;
+        Ok(())
+    }
+
+    /// What [`Self::check_documents`] found when Corg started.
+    pub fn documents_check(&self, actor: &person::Model) -> Result<DocumentsCheck, Error> {
+        owner_only(actor)?;
+        Ok(self
+            .documents_check
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone())
+    }
+
     async fn documents_of(&self, evidence_of: EvidenceOf) -> Result<Vec<Document>, Error> {
         evidence_of.require(&self.db).await?;
         let documents = evidence_of
@@ -432,6 +521,18 @@ impl Corg {
             Err(error) => Err(error),
         }
     }
+}
+
+/// The names of the files in a folder, which may not exist yet.
+fn file_names(folder: &Path) -> io::Result<BTreeSet<String>> {
+    let files = match std::fs::read_dir(folder) {
+        Ok(files) => files,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(BTreeSet::new()),
+        Err(error) => return Err(error),
+    };
+    files
+        .map(|file| Ok(file?.file_name().to_string_lossy().into_owned()))
+        .collect()
 }
 
 /// Writes a file so that it is in `folder` under `name` whole and flushed

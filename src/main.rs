@@ -83,6 +83,8 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
     // What has been in Trash for 30 days is permanently removed, also when
     // the 30 days ended while Corg was not running.
     corg.remove_expired_from_trash().await?;
+    // The Owner is told where the files and the documents differ.
+    corg.check_documents().await?;
     tokio::spawn(corg.clone().keep_trash_emptied());
     let router = http::router(corg, config.secure_cookies);
 
