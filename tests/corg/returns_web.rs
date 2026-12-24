@@ -46,7 +46,7 @@ async fn a_return_can_be_recorded_matched_and_unmatched_in_the_pages() {
     let list = Page::open(&owner, "/returns").await;
     assert_eq!(list.texts("main .status-title"), ["No Returns"]);
     let links = list.attributes("header a, main a", "href");
-    assert_eq!(links, ["/returns/new", "/returns/unmatched"]);
+    assert_eq!(links, ["/import", "/returns/new", "/returns/unmatched"]);
     let form = Page::open(&owner, "/returns/new").await;
     let membership = form.attributes("select[name=membership_id] option", "value")[0].clone();
     let fields = [

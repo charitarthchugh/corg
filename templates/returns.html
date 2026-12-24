@@ -2,9 +2,10 @@
 {% block title %}Returns{% endblock %}
 {% block nav_returns %} aria-current="page"{% endblock %}
 {% block heading %}Returns{% endblock %}
-{% block action %}<a class="btn suggested" href="/returns/new">Record Return</a>{% endblock %}
+{% block action %}<a class="btn suggested" href="/import">Import</a>{% endblock %}
 {% block content %}
 <div class="actions">
+  <a class="btn" href="/returns/new">Record Return</a>
   <a class="btn" href="/returns/unmatched">Unmatched Return Lines</a>
 </div>
 {% if returns.is_empty() %}

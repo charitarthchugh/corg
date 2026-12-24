@@ -2,7 +2,7 @@
 {% block title %}Dashboard{% endblock %}
 {% block nav_dashboard %} aria-current="page"{% endblock %}
 {% block heading %}Dashboard{% endblock %}
-{% block action %}<a class="btn suggested" href="/purchases/new">Record Purchase</a>{% endblock %}
+{% block action %}<a class="btn suggested" href="/import">Import</a>{% endblock %}
 {% block width %} wide{% endblock %}
 {% block content %}
 <div class="group">
@@ -12,8 +12,8 @@
   </div>
   {% if !fresh %}
   <div class="actions">
+    <a class="btn" href="/purchases/new">Record Purchase</a>
     <a class="btn" href="/online-orders/new">Record Online Order</a>
-    <a class="btn" href="/import">Import</a>
     <a class="btn" href="/returns/new">Record Return</a>
   </div>
   {% endif %}
