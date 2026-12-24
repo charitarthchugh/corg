@@ -118,6 +118,54 @@ impl EvidenceOf {
         })
     }
 
+    fn name(self) -> &'static str {
+        match self {
+            Self::Purchase(_) => "purchase",
+            Self::Return(_) => "return",
+        }
+    }
+
+    /// The document this purchase or return was read from, if it
+    /// remembers one.
+    async fn read_from(self, db: &impl ConnectionTrait) -> Result<Option<i32>, DbErr> {
+        Ok(match self {
+            Self::Purchase(id) => purchase::Entity::find_by_id(id)
+                .one(db)
+                .await?
+                .and_then(|purchase| purchase.read_from_document_id),
+            Self::Return(id) => returns::Entity::find_by_id(id)
+                .one(db)
+                .await?
+                .and_then(|a_return| a_return.read_from_document_id),
+        })
+    }
+
+    /// Remembers the document this purchase or return was read from. For
+    /// an Online Order that is imported again, the newest takes its place.
+    async fn remember_read_from(
+        self,
+        db: &impl ConnectionTrait,
+        document: i32,
+    ) -> Result<(), DbErr> {
+        match self {
+            Self::Purchase(id) => {
+                purchase::Entity::update_many()
+                    .col_expr(purchase::Column::ReadFromDocumentId, Expr::value(document))
+                    .filter(purchase::Column::Id.eq(id))
+                    .exec(db)
+                    .await?;
+            }
+            Self::Return(id) => {
+                returns::Entity::update_many()
+                    .col_expr(returns::Column::ReadFromDocumentId, Expr::value(document))
+                    .filter(returns::Column::Id.eq(id))
+                    .exec(db)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
     async fn require(self, db: &impl ConnectionTrait) -> Result<(), Error> {
         let (found, what) = match self {
             Self::Purchase(id) => (
@@ -247,6 +295,27 @@ impl Corg {
         }
     }
 
+    /// Keeps the upload of an import as the document that its purchase or
+    /// return was read from, as [`Self::store_document`] keeps a file.
+    pub(super) async fn store_document_read_from(
+        &self,
+        db: &impl ConnectionTrait,
+        added_by: &person::Model,
+        evidence_of: EvidenceOf,
+        name: &str,
+        media_type: MediaType,
+        contents: Vec<u8>,
+    ) -> Result<document::Model, Error> {
+        let document = self
+            .store_document(db, added_by, evidence_of, name, media_type, contents)
+            .await?;
+        if let Err(error) = evidence_of.remember_read_from(db, document.id).await {
+            self.set_aside_document_file(&document).await;
+            return Err(error.into());
+        }
+        Ok(document)
+    }
+
     /// Moves to the holding folder the file of a document whose record was
     /// never kept.
     pub(super) async fn set_aside_document_file(&self, document: &document::Model) {
@@ -315,7 +384,7 @@ impl Corg {
 
     /// A document and the contents of its file.
     pub async fn document_file(&self, id: i32) -> Result<DocumentFile, Error> {
-        let document = self.find_document(id).await?;
+        let (document, _) = self.find_document(id).await?;
         let contents = fs::read(self.documents.join(&document.stored_as)).await?;
         let added_by = match document.added_by_person_id {
             Some(person) => person::Entity::find_by_id(person).one(&self.db).await?,
@@ -329,8 +398,14 @@ impl Corg {
 
     /// Removes a document from its purchase or return, moves its file to
     /// the holding folder, and returns what it was.
+    ///
+    /// The document that a purchase or return was read from stays for as
+    /// long as that purchase or return exists (ADR 0007).
     pub async fn remove_document(&self, id: i32) -> Result<Document, Error> {
-        let document = self.find_document(id).await?;
+        let (document, evidence_of) = self.find_document(id).await?;
+        if evidence_of.read_from(&self.db).await? == Some(id) {
+            return Err(Error::DocumentReadFrom(evidence_of.name()));
+        }
         let removed = document::Entity::delete_by_id(id).exec(&self.db).await?;
         if removed.rows_affected == 0 {
             return Err(Error::NotFound("document"));
@@ -339,8 +414,9 @@ impl Corg {
         Ok(described(document, None))
     }
 
-    /// A document of a purchase or return that is not in Trash.
-    async fn find_document(&self, id: i32) -> Result<document::Model, Error> {
+    /// A document of a purchase or return that is not in Trash, and what
+    /// it is evidence of.
+    async fn find_document(&self, id: i32) -> Result<(document::Model, EvidenceOf), Error> {
         let document = document::Entity::find_by_id(id)
             .one(&self.db)
             .await?
@@ -351,7 +427,7 @@ impl Corg {
             (None, None) => return Err(Error::NotFound("document")),
         };
         match evidence_of.require(&self.db).await {
-            Ok(()) => Ok(document),
+            Ok(()) => Ok((document, evidence_of)),
             Err(Error::NotFound(_)) => Err(Error::NotFound("document")),
             Err(error) => Err(error),
         }

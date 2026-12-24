@@ -404,3 +404,33 @@ async fn an_imported_return_that_needs_review_can_be_corrected_and_then_approved
     assert_eq!(approved["needs_review"], false);
     assert_eq!(approved["lines"], corrected["lines"]);
 }
+
+#[tokio::test]
+async fn an_imported_return_remembers_its_document_and_keeps_it() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+
+    let a_return = import_return(&owner, membership, "warehouse_return_receipt.pdf").await;
+
+    let path = format!("/api/returns/{}", a_return["id"]);
+    let documents = owner.get_json(&format!("{path}/documents")).await;
+    assert_eq!(documents.as_array().unwrap().len(), 1);
+    assert_eq!(a_return["read_from_document_id"], documents[0]["id"]);
+    assert_eq!(
+        owner.get_json(&path).await["read_from_document_id"],
+        documents[0]["id"]
+    );
+    let remove = owner.delete(&format!("/api/documents/{}", documents[0]["id"]));
+    let refused = remove.send().await.unwrap();
+    assert_eq!(refused.status(), 409);
+    let refused: Value = refused.json().await.unwrap();
+    assert_eq!(
+        refused["error"],
+        "This return was read from this document, so Corg keeps the document. To remove the document, delete the return."
+    );
+    assert_eq!(
+        owner.get_json(&format!("{path}/documents")).await,
+        documents
+    );
+}

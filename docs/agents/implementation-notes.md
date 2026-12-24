@@ -50,6 +50,7 @@ What the people who built each area learned that the code does not say in one pl
 - Every upload goes through `Corg::import_document`, and the parsers in `src/import/` share one reader of rows. A new layout is a parser there. The online order parser is tried first and steps aside unless it finds an order number and a line.
 - A repeat is recognised by the receipt number or the order number. A photo that does not show the number cannot be recognised as a repeat.
 - A repeat import of an Online Order only moves progress forward and changes nothing else.
+- An import keeps its upload with `store_document_read_from`, which sets `read_from_document_id` on the purchase or return. The column has no foreign key, because `document` already refers to both tables: `remove_document` refuses that document, and nothing else drops a `document` row while its purchase or return exists.
 - pdf-extract glues rows together, drops spaces where a cell wraps and adds them inside words. Parsers find a row by its pattern anywhere in the text and never compare names exactly.
 - `PhotoReader::read` is synchronous and takes seconds, so it runs inside `spawn_blocking`. The order of the lines it returns does not pair a price with its item: `src/import/photo.rs` pairs them by position.
 - A saved page is stored only after `saved_page::without_secrets` and is served as plain text in a sandbox. Only import stores HTML: attaching a document refuses it.

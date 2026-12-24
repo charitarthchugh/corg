@@ -660,3 +660,35 @@ async fn an_online_order_can_be_corrected_in_the_pages() {
         ["$5.99", "$0.00", "$36.90", "$382.85"]
     );
 }
+
+#[tokio::test]
+async fn the_pages_keep_the_document_a_purchase_or_return_was_read_from() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    for (receipt, what) in [
+        ("warehouse_receipt.pdf", "purchase"),
+        ("warehouse_return_receipt.pdf", "return"),
+    ] {
+        let imported =
+            crate::support::upload(&owner, membership, receipt, crate::support::sample(receipt));
+        let imported: Value = imported.await.json().await.unwrap();
+        let imported = &imported[what];
+        let path = format!("/{what}s/{}", imported["id"]);
+
+        let page = Page::open(&owner, &path).await;
+
+        // The document is listed, with no way to remove it.
+        assert_eq!(page.texts(".documents li a:first-child"), [receipt]);
+        assert_eq!(page.attributes(".documents form", "action"), [""; 0]);
+        let said = format!("Corg read this {what} from it.");
+        assert!(page.texts(".documents li span")[0].ends_with(&said));
+        let remove = format!("/documents/{}/remove", imported["read_from_document_id"]);
+        let refused = Page::read(owner.post(&remove).send().await.unwrap()).await;
+        assert_eq!(refused.status, 409);
+        let said = format!("To remove the document, delete the {what}.");
+        assert!(refused.text().contains(&said), "{}", refused.text());
+        let page = Page::open(&owner, &path).await;
+        assert_eq!(page.texts(".documents li a:first-child"), [receipt]);
+    }
+}

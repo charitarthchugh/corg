@@ -91,6 +91,9 @@ pub struct Purchase {
     /// imported from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub receipt_number: Option<String>,
+    /// The document the purchase was read from, if it was imported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_from_document_id: Option<i32>,
     /// An imported purchase that does not count until a person approves it.
     pub needs_review: bool,
     /// Why it Needs Review, as found when it was imported.
@@ -807,6 +810,7 @@ pub(super) async fn described(
         total_cents: purchase.total_cents,
         added_by,
         receipt_number: purchase.receipt_number,
+        read_from_document_id: purchase.read_from_document_id,
         needs_review: purchase.needs_review,
         review_note: purchase.review_note,
     })

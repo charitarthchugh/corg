@@ -695,3 +695,60 @@ async fn an_import_whose_document_cannot_be_written_records_nothing() {
     let folder = installation.data.path().join("documents");
     assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
 }
+
+#[tokio::test]
+async fn an_imported_purchase_remembers_the_document_it_was_read_from() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+
+    let purchase = import(&owner, membership, "warehouse_receipt.pdf").await;
+
+    let path = format!("/api/purchases/{}", purchase["id"]);
+    let documents = owner.get_json(&format!("{path}/documents")).await;
+    assert_eq!(documents.as_array().unwrap().len(), 1);
+    assert_eq!(purchase["read_from_document_id"], documents[0]["id"]);
+    let opened = owner.get_json(&path).await;
+    assert_eq!(opened["read_from_document_id"], documents[0]["id"]);
+    // A purchase entered by hand was read from no document.
+    let by_hand = crate::support::warehouse_purchase(membership, "2026-01-15", &[("1", "Oil", 1)]);
+    let by_hand = owner.post("/api/purchases").json(&by_hand).send().await;
+    let by_hand: Value = by_hand.unwrap().json().await.unwrap();
+    assert_eq!(by_hand["read_from_document_id"], Value::Null);
+}
+
+#[tokio::test]
+async fn the_document_a_purchase_was_read_from_cannot_be_removed() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let receipt = sample("warehouse_receipt.pdf");
+    let purchase = import(&owner, membership, "warehouse_receipt.pdf").await;
+    let path = format!("/api/purchases/{}", purchase["id"]);
+    let read_from = format!("/api/documents/{}", purchase["read_from_document_id"]);
+    let later = Part::bytes(receipt.clone()).file_name("again.pdf");
+    let later = owner
+        .post(&format!("{path}/documents"))
+        .multipart(Form::new().part("file", later));
+    let later: Value = later.send().await.unwrap().json().await.unwrap();
+
+    let refused = owner.delete(&read_from).send().await.unwrap();
+
+    assert_eq!(refused.status(), 409);
+    let refused: Value = refused.json().await.unwrap();
+    assert_eq!(
+        refused["error"],
+        "This purchase was read from this document, so Corg keeps the document. To remove the document, delete the purchase."
+    );
+    let documents = owner.get_json(&format!("{path}/documents")).await;
+    assert_eq!(documents.as_array().unwrap().len(), 2);
+    let file = owner
+        .get(&format!("{read_from}/file"))
+        .send()
+        .await
+        .unwrap();
+    assert!(file.bytes().await.unwrap() == receipt);
+    // A document that was attached later can still be removed.
+    let removed = owner.delete(&format!("/api/documents/{}", later["id"]));
+    assert_eq!(removed.send().await.unwrap().status(), 204);
+}

@@ -59,6 +59,8 @@ pub struct Return {
     /// The number under the barcode of the receipt the return was imported
     /// from. A return entered by hand has none.
     pub receipt_number: Option<String>,
+    /// The document the return was read from, if it was imported.
+    pub read_from_document_id: Option<i32>,
     /// Whether a person must check the return before it counts.
     pub needs_review: bool,
     /// Why the return Needs Review, as found when it was imported.
@@ -623,6 +625,7 @@ pub(super) async fn described(
         refund_total_cents: a_return.refund_total_cents,
         added_by: name_of(a_return.added_by_person_id),
         receipt_number: a_return.receipt_number,
+        read_from_document_id: a_return.read_from_document_id,
         needs_review: a_return.needs_review,
         review_note: a_return.review_note,
     })

@@ -52,6 +52,7 @@ fn describe(error: &Error) -> (StatusCode, String) {
         | Error::OrderAlreadyRecorded { .. }
         | Error::ConfirmedMatches { .. }
         | Error::OrderInTrash { .. }
+        | Error::DocumentReadFrom(_)
         | Error::RestoreOverData => StatusCode::CONFLICT,
         Error::NoSuchPerson | Error::NotFound(_) => StatusCode::NOT_FOUND,
         Error::OwnerOnly => StatusCode::FORBIDDEN,

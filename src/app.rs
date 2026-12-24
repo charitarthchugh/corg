@@ -136,6 +136,11 @@ pub enum Error {
     DocumentTooLarge,
     #[error("That file is not a PDF, a JPEG or a PNG. Only those can be documents.")]
     UnsupportedDocument,
+    /// The document is the one its purchase or return was read from.
+    #[error(
+        "This {0} was read from this document, so Corg keeps the document. To remove the document, delete the {0}."
+    )]
+    DocumentReadFrom(&'static str),
     /// An uploaded document that no purchase could be read from.
     #[error("{0} You can enter it by hand.")]
     Unreadable(#[from] import::Unreadable),

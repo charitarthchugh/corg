@@ -686,3 +686,38 @@ async fn an_imported_order_that_needs_review_can_be_corrected_and_then_approved(
     assert_eq!(approved["needs_review"], false);
     assert_eq!(approved["total_cents"], 10562);
 }
+
+#[tokio::test]
+async fn an_online_order_that_a_later_import_changed_was_read_from_the_newest_document() {
+    let installation = Installation::with_owner().await;
+    let owner = installation.owner().await;
+    let membership = owner.add_membership("Gold Star").await;
+    let name = "online_order_in_progress.html";
+    let first = import(&owner, membership, name, sample(name)).await;
+    let documents = documents_of(&owner, &first).await;
+    assert_eq!(first["read_from_document_id"], documents[0]["id"]);
+
+    let again = upload(&owner, membership, "later.html", in_progress_later()).await;
+
+    let again: Value = again.json().await.unwrap();
+    assert_eq!(again["outcome"], "updated");
+    let documents = documents_of(&owner, &first).await;
+    assert_eq!(documents.len(), 2);
+    assert_eq!(
+        again["purchase"]["read_from_document_id"],
+        documents[1]["id"]
+    );
+    // An import that changes nothing keeps no document, so it changes
+    // nothing here either.
+    let unchanged = upload(&owner, membership, "later.html", in_progress_later()).await;
+    let unchanged: Value = unchanged.json().await.unwrap();
+    assert_eq!(unchanged["outcome"], "already_imported");
+    assert_eq!(
+        unchanged["purchase"]["read_from_document_id"],
+        documents[1]["id"]
+    );
+    // Only the newest is the one Corg keeps for the order.
+    let remove = |document: &Value| owner.delete(&format!("/api/documents/{}", document["id"]));
+    assert_eq!(remove(&documents[1]).send().await.unwrap().status(), 409);
+    assert_eq!(remove(&documents[0]).send().await.unwrap().status(), 204);
+}

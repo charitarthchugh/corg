@@ -455,7 +455,10 @@ async fn show_return(
 ) -> Result<Response, WebError> {
     let a_return = corg.a_return(id).await?;
     let mut choices = corg.purchase_lines_to_choose_from(&a_return).await?;
-    let documents = document_rows(corg.return_documents(id).await?);
+    let documents = document_rows(
+        corg.return_documents(id).await?,
+        a_return.read_from_document_id,
+    );
     let lines = a_return
         .lines
         .into_iter()

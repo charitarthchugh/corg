@@ -542,7 +542,7 @@ impl Corg {
         }
         let (media_type, original) = original.kept();
         let document = self
-            .store_document(
+            .store_document_read_from(
                 &transaction,
                 added_by,
                 EvidenceOf::Return(a_return.id),
@@ -601,7 +601,7 @@ impl Corg {
         }
         let (media_type, original) = original.kept();
         let document = self
-            .store_document(
+            .store_document_read_from(
                 &transaction,
                 added_by,
                 EvidenceOf::Purchase(purchase.id),
@@ -743,7 +743,7 @@ impl Corg {
         }
         let (media_type, original) = original.kept();
         let document = self
-            .store_document(
+            .store_document_read_from(
                 &transaction,
                 added_by,
                 EvidenceOf::Purchase(recorded.id),

@@ -119,3 +119,20 @@ async fn corg_keeps_the_last_three_copies_of_the_database() {
     assert!(!kept.contains(&first[0]), "{kept:?}");
     assert!(kept.iter().all(|copy| copy > &first[0]), "{kept:?}");
 }
+
+#[tokio::test]
+async fn a_purchase_imported_by_an_older_corg_points_to_no_document() {
+    let installation = Installation::start_in(data_of_an_older_corg())
+        .await
+        .unwrap();
+    let owner = installation.owner().await;
+
+    let purchases = owner.get_json("/api/purchases").await;
+
+    let path = format!("/api/purchases/{}", purchases[0]["id"]);
+    let purchase = owner.get_json(&path).await;
+    assert!(purchase["receipt_number"].is_string());
+    assert_eq!(purchase["read_from_document_id"], serde_json::Value::Null);
+    let documents = owner.get_json(&format!("{path}/documents")).await;
+    assert_eq!(documents.as_array().unwrap().len(), 1);
+}
