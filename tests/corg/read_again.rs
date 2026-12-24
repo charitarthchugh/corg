@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use crate::{
     photo_imports::{assert_has_the_printed_lines, on_the_photo, photo},
     support::{
-        Installation, Visitor, data_of_an_older_corg, sample, text_line, upload, warehouse_purchase,
+        Installation, Page, Visitor, data_of_an_older_corg, sample, text_line, upload,
+        warehouse_purchase,
     },
 };
 
@@ -622,4 +623,83 @@ async fn reading_again_needs_a_signed_in_person() {
     let refused = accept(&installation.visitor(), &path).await;
 
     assert_eq!(refused.status(), 401);
+}
+#[tokio::test]
+async fn the_page_of_an_imported_purchase_offers_to_read_it_again_and_warns_first() {
+    let installation = Installation::with_owner().await;
+    let member = installation.member("Sam").await;
+    let membership = member.add_membership("Gold Star").await;
+    let (purchase, a_return) = bought_and_returned(&member, membership).await;
+    let typed = warehouse_purchase(membership, "2026-01-15", &[("1234567", "Olive Oil", 2)]);
+    let typed = member.post("/api/purchases").json(&typed).send().await;
+    let typed = body(typed.unwrap(), 201).await;
+    let path = format!("/purchases/{}", purchase["id"]);
+    let read_again = format!("{path}/read-again");
+    let offers = |page: &Page| page.texts("form[action$='/read-again'] button");
+
+    // One typed by hand has no document to read again.
+    let page = Page::open(&member, &format!("/purchases/{}", typed["id"])).await;
+    assert_eq!(offers(&page), Vec::<String>::new());
+
+    let page = Page::open(&member, &path).await;
+    assert_eq!(offers(&page), ["Read Again"]);
+    let warning = page.submit(&member, &read_again, &[]).await;
+    assert_eq!(warning.status, 409);
+    assert_eq!(warning.texts("h1"), ["Read the Purchase Again?"]);
+    assert_eq!(
+        warning.texts("main li"),
+        [
+            "The corrections that people made to the purchase",
+            "Confirmed matches, which become Unmatched: 2",
+            "Price Adjustments: 0",
+        ]
+    );
+    assert_eq!(warning.links("main a.btn"), [path.as_str()]);
+    // Nothing has changed yet.
+    let api = format!("/api{path}");
+    assert_eq!(member.get_json(&api).await, purchase);
+
+    let again = warning
+        .submit(&member, &read_again, &[("accept", "true")])
+        .await;
+    assert_eq!(again.status, 200);
+    assert_eq!(again.path, path);
+    assert_ne!(
+        member.get_json(&api).await["lines"][0]["id"],
+        purchase["lines"][0]["id"]
+    );
+
+    // The same for a return, which has no Price Adjustments.
+    let path = format!("/returns/{}", a_return["id"]);
+    let read_again = format!("{path}/read-again");
+    let page = Page::open(&member, &path).await;
+    assert_eq!(offers(&page), ["Read Again"]);
+    let warning = page.submit(&member, &read_again, &[]).await;
+    assert_eq!(warning.status, 409);
+    assert_eq!(warning.texts("h1"), ["Read the Return Again?"]);
+    assert_eq!(
+        warning.texts("main li"),
+        [
+            "The corrections that people made to the return",
+            "Confirmed matches, which become Unmatched: 0",
+        ]
+    );
+    let again = warning
+        .submit(&member, &read_again, &[("accept", "true")])
+        .await;
+    assert_eq!(again.status, 200);
+    assert_eq!(again.path, path);
+
+    // What Corg finds when it cannot read the document is said on the
+    // page of the return, which stays as it is.
+    fs::remove_dir_all(installation.data.path().join("documents")).unwrap();
+    let refused = again.submit(&member, &read_again, &[]).await;
+    assert_eq!(refused.status, 422);
+    assert_eq!(
+        refused.texts(".error"),
+        [
+            "The file of the document that Corg read this return from is not in the document folder. Corg changed nothing."
+        ]
+    );
+    assert_eq!(offers(&refused), ["Read Again"]);
 }

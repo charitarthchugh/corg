@@ -5,6 +5,7 @@ mod imports;
 mod kept;
 mod products;
 mod purchases;
+mod read_again;
 mod returns;
 mod trash;
 
@@ -51,6 +52,7 @@ pub fn router() -> Router<AppState> {
         .merge(kept::router())
         .merge(products::router())
         .merge(purchases::router())
+        .merge(read_again::router())
         .merge(returns::router())
         .merge(trash::router())
 }

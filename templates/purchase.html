@@ -187,6 +187,17 @@
     <div class="actions end"><button>Attach Document</button></div>
   </form>
 </section>
+{% if can_read_again %}
+<section class="group">
+  <div class="group-header"><h2>Read Again</h2></div>
+  <div class="rows">
+    <div>
+      <span class="row-text">Corg can read this purchase again from its document, for example after a newer version of Corg reads such a document better. The new reading replaces the purchase. Corg says what you lose before it changes anything.</span>
+      <form method="post" action="/purchases/{{ id }}/read-again"><button>Read Again</button></form>
+    </div>
+  </div>
+</section>
+{% endif %}
 <section class="group">
   <div class="group-header"><h2>Delete</h2></div>
   <div class="rows">

@@ -92,6 +92,9 @@ struct ReturnPage {
     lines: Vec<LineRow>,
     refund_total: String,
     documents: Vec<DocumentRow>,
+    /// Whether Corg has the document it read the return from, and so
+    /// offers to read it again.
+    can_read_again: bool,
     max_document_megabytes: usize,
 }
 
@@ -446,7 +449,7 @@ async fn return_page(
 
 /// The page of a return, with what was wrong with a match or with a file
 /// sent to attach to it.
-async fn show_return(
+pub(super) async fn show_return(
     corg: &Corg,
     shell: Shell,
     id: i32,
@@ -516,6 +519,7 @@ async fn show_return(
         lines,
         refund_total: money::dollars(a_return.refund_total_cents),
         documents,
+        can_read_again: a_return.read_from_document_id.is_some(),
         max_document_megabytes: MAX_DOCUMENT_MEGABYTES,
     };
     Ok(page(status, template))

@@ -1,0 +1,26 @@
+{% extends "shell.html" %}
+{% block title %}Read the {{ titled }} Again?{% endblock %}
+{% block nav_purchases %}{% if titled == "Purchase" %} aria-current="page"{% endif %}{% endblock %}
+{% block nav_returns %}{% if titled == "Return" %} aria-current="page"{% endif %}{% endblock %}
+{% block heading %}Read the {{ titled }} Again?{% endblock %}
+{% block width %} narrow{% endblock %}
+{% block content %}
+<div class="card">
+  <p>Corg reads the {{ what }} again from its document, and the new reading replaces the {{ what }}. You lose:</p>
+  <ul class="changed">
+    <li>The corrections that people made to the {{ what }}</li>
+    <li>Confirmed matches, which become Unmatched: {{ confirmed_matches }}</li>
+    {% if let Some(price_adjustments) = price_adjustments %}
+    <li>Price Adjustments: {{ price_adjustments }}</li>
+    {% endif %}
+  </ul>
+  <p>You cannot undo this. The document does not change.</p>
+  <div class="actions end">
+    <a class="btn" href="{{ path }}">Cancel</a>
+    <form method="post" action="{{ path }}/read-again">
+      <input type="hidden" name="accept" value="true">
+      <button class="destructive">Read Again</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

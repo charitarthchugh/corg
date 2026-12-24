@@ -123,6 +123,9 @@ struct PurchasePage {
     tax: String,
     total: String,
     documents: Vec<DocumentRow>,
+    /// Whether Corg has the document it read the purchase from, and so
+    /// offers to read it again.
+    can_read_again: bool,
     max_document_megabytes: usize,
     needs_review: bool,
     /// Why it Needs Review, as found when it was imported.
@@ -825,6 +828,7 @@ pub(super) async fn show_purchase(
         corg.purchase_documents(id).await?,
         purchase.read_from_document_id,
     );
+    let can_read_again = purchase.read_from_document_id.is_some();
     let lines = purchase
         .lines
         .into_iter()
@@ -881,6 +885,7 @@ pub(super) async fn show_purchase(
         total: money::dollars(purchase.total_cents),
         review_photo: review_photo(purchase.needs_review, &documents),
         documents,
+        can_read_again,
         max_document_megabytes: MAX_DOCUMENT_MEGABYTES,
         needs_review: purchase.needs_review,
         review_note: purchase.review_note,
