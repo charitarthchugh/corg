@@ -26,6 +26,10 @@ _Avoid_: User, Costco member
 A person in the household whose name is on a Costco membership. A membership has at most two, and a person can be one on several memberships.
 _Avoid_: Primary member, household member
 
+**AI Client**:
+A program that works with the household's purchases and returns for a person, through the tools of Corg's MCP server. It acts as the person who connected it.
+_Avoid_: Agent, bot, chatbot
+
 ### Buying
 
 **Purchase**:
