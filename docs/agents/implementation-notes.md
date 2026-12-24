@@ -56,6 +56,16 @@ What the people who built each area learned that the code does not say in one pl
 - `PhotoReader::read` is synchronous and takes seconds, so it runs inside `spawn_blocking`. The order of the lines it returns does not pair a price with its item: `src/import/photo.rs` pairs them by position.
 - A saved page is stored only after `saved_page::without_secrets` and is served as plain text in a sandbox. Only import stores HTML: attaching a document refuses it.
 
+## Reading again
+
+- `read_purchase_again` and `read_return_again` (`src/app/read_again.rs`) use the rules of a first import from `src/app/imports.rs`: `receipt_lines`, `order_lines`, `check_refunds`, `why_review_receipt` and `why_review_order`. A rule that changes for imports changes there, for both.
+- They read the file before the transaction starts, because a photo takes seconds. The transaction then locks, loads the record again and refuses if `read_from_document_id` changed meanwhile.
+- The lines are deleted and inserted, so their ids change. Whatever refers to a purchase line or a return line by id is cleared first: confirmed matches, `match_before_trash` (`forget_matches_to_lines` in `src/app/trash.rs`) and Price Adjustments. A new table that refers to a line needs the same there.
+- Every refusal comes before the warning, so a person is never asked to accept a reading that cannot happen. Without `accept` nothing is written: the transaction is dropped.
+- A receipt number that the new reading finds fills in an empty one, unless another purchase or return has it. It never replaces one, and a reading without a number keeps the recorded one.
+- A product that exists is not touched. Only a product that the new reading adds gets the service mark from the document.
+- The tests make a document unreadable by writing into the `documents` folder of the installation's data folder (`damage_the_document` in `tests/corg/read_again.rs`).
+
 ## Extension
 
 - A connection code is accepted by `GET /api/extension` and `POST /api/imports` and nothing else (the `Saving` extractor in `src/http/api/extension.rs`).
