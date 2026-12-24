@@ -301,7 +301,10 @@ impl Corg {
 
     /// Fills in the Suggested Match of each Unmatched line of a return. It
     /// is worked out each time and stored nowhere, so it cannot count.
-    async fn with_suggested_matches(&self, mut a_return: Return) -> Result<Return, Error> {
+    pub(super) async fn with_suggested_matches(
+        &self,
+        mut a_return: Return,
+    ) -> Result<Return, Error> {
         if a_return
             .lines
             .iter()

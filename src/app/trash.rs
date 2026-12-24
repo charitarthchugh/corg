@@ -323,21 +323,7 @@ impl Corg {
             return Ok(());
         }
         let lines = lines_of_purchase(&transaction, id).await?;
-        // A return in Trash still remembers its match to this purchase, to
-        // say on restoring that it is gone. Nothing else needs the memory.
-        let remembered = match_before_trash::Entity::find()
-            .filter(match_before_trash::Column::PurchaseLineId.is_in(lines.clone()))
-            .all(&transaction)
-            .await?;
-        for was in remembered {
-            if return_of_line_is_in_trash(&transaction, was.return_line_id).await? {
-                let mut was: match_before_trash::ActiveModel = was.into();
-                was.purchase_line_id = Set(None);
-                was.update(&transaction).await?;
-            } else {
-                was.delete(&transaction).await?;
-            }
-        }
+        forget_matches_to_lines(&transaction, lines.clone()).await?;
         // Deleting the purchase took its confirmed matches away. Should one
         // be left, its return line is Unmatched.
         let matched = return_line::Entity::find()
@@ -410,7 +396,10 @@ impl Corg {
     }
 }
 
-async fn lines_of_purchase(db: &impl ConnectionTrait, id: i32) -> Result<Vec<i32>, Error> {
+pub(super) async fn lines_of_purchase(
+    db: &impl ConnectionTrait,
+    id: i32,
+) -> Result<Vec<i32>, Error> {
     Ok(purchase_line::Entity::find()
         .filter(purchase_line::Column::PurchaseId.eq(id))
         .all(db)
@@ -481,6 +470,30 @@ async fn remember_match(db: &impl ConnectionTrait, line: return_line::Model) -> 
     .insert(db)
     .await?;
     unmatch(db, line).await
+}
+
+/// Takes purchase lines that are being removed out of the matches that
+/// were remembered to them. A return in Trash still remembers its match,
+/// to say on restoring that the purchase line is gone. Nothing else needs
+/// the memory.
+pub(super) async fn forget_matches_to_lines(
+    db: &impl ConnectionTrait,
+    lines: Vec<i32>,
+) -> Result<(), Error> {
+    let remembered = match_before_trash::Entity::find()
+        .filter(match_before_trash::Column::PurchaseLineId.is_in(lines))
+        .all(db)
+        .await?;
+    for was in remembered {
+        if return_of_line_is_in_trash(db, was.return_line_id).await? {
+            let mut was: match_before_trash::ActiveModel = was.into();
+            was.purchase_line_id = Set(None);
+            was.update(db).await?;
+        } else {
+            was.delete(db).await?;
+        }
+    }
+    Ok(())
 }
 
 async fn return_of_line_is_in_trash(

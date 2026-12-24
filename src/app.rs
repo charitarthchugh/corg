@@ -10,6 +10,7 @@ pub mod online_orders;
 pub mod price_adjustments;
 pub mod products;
 pub mod purchases;
+pub mod read_again;
 pub mod returns;
 pub mod trash;
 
@@ -143,6 +144,27 @@ pub enum Error {
         "This {0} was read from this document, so Corg keeps the document. To remove the document, delete the {0}."
     )]
     DocumentReadFrom(&'static str),
+    /// Reading a purchase or return again replaces it, and the person has
+    /// not yet accepted what will go.
+    #[error("{}", read_again::warning(.what, *.confirmed_matches, *.price_adjustments))]
+    ReadAgainNotAccepted {
+        /// "purchase" or "return".
+        what: &'static str,
+        /// The confirmed matches that become Unmatched.
+        confirmed_matches: usize,
+        /// The Price Adjustments that are removed. A return has none.
+        price_adjustments: Option<usize>,
+    },
+    /// The purchase or return was entered by hand, or was imported before
+    /// Corg remembered the document it was read from.
+    #[error(
+        "Corg has no document that it read this {0} from, so it cannot read it again. A {0} that was entered by hand, or imported by an older Corg, has none."
+    )]
+    NoDocumentToReadAgain(&'static str),
+    /// The document of a purchase or return cannot be read again, or it
+    /// reads as something else. The words say what Corg found.
+    #[error("{0} Corg changed nothing.")]
+    NotReadAgain(String),
     /// An uploaded document that no purchase could be read from.
     #[error("{0} You can enter it by hand.")]
     Unreadable(#[from] import::Unreadable),

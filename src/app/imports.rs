@@ -129,7 +129,10 @@ fn why_review(receipt: &WarehouseReceipt) -> Option<String> {
 
 /// Why the purchase or return read from a receipt Needs Review, if it does:
 /// it was read from a photo, or it does not add up.
-fn why_review_receipt(receipt: &WarehouseReceipt, original: &Original) -> Option<String> {
+pub(super) fn why_review_receipt(
+    receipt: &WarehouseReceipt,
+    original: &Original,
+) -> Option<String> {
     let mut notes = Vec::new();
     if original.is_photo() {
         notes.push("Corg read it from a photo. Compare each line with the photo.".to_owned());
@@ -146,7 +149,7 @@ fn why_review_receipt(receipt: &WarehouseReceipt, original: &Original) -> Option
 
 /// Why an Online Order does not add up to what its document prints, if it
 /// does not. A Cancelled line is printed but not charged.
-fn why_review_order(order: &OnlineOrder) -> Option<String> {
+pub(super) fn why_review_order(order: &OnlineOrder) -> Option<String> {
     let lines: i64 = order
         .lines
         .iter()
@@ -187,6 +190,69 @@ fn why_review_order(order: &OnlineOrder) -> Option<String> {
         ));
     }
     (!notes.is_empty()).then(|| notes.join(" "))
+}
+
+/// The purchase lines that a receipt prints, as Corg records them.
+pub(super) fn receipt_lines(
+    receipt: &WarehouseReceipt,
+) -> Result<Vec<PurchaseLineDetails>, Unreadable> {
+    let mut lines: Vec<PurchaseLineDetails> = receipt
+        .lines
+        .iter()
+        .map(|line| PurchaseLineDetails {
+            id: None,
+            item_number: line.item_number.clone(),
+            name: line.name.clone(),
+            quantity: line.quantity,
+            price_cents: line.price_cents,
+            discount_cents: line.discount_cents,
+        })
+        .collect();
+    check_lines(&mut lines).map_err(|error| Unreadable::Implausible(error.to_string()))?;
+    Ok(lines)
+}
+
+/// The purchase lines that the document of an Online Order shows, each
+/// with its progress, as Corg records them.
+pub(super) fn order_lines(
+    order: &OnlineOrder,
+) -> Result<Vec<(PurchaseLineDetails, Option<Progress>)>, Unreadable> {
+    let mut lines: Vec<PurchaseLineDetails> = order
+        .lines
+        .iter()
+        .map(|line| PurchaseLineDetails {
+            id: None,
+            item_number: line.item_number.clone(),
+            name: line.name.clone(),
+            quantity: line.quantity,
+            price_cents: line.price_cents,
+            discount_cents: 0,
+        })
+        .collect();
+    check_lines(&mut lines)
+        .and_then(|()| check_order_discount(order.order_discount_cents, &lines))
+        .map_err(|error| Unreadable::Implausible(error.to_string()))?;
+    let lines = lines.into_iter().zip(&order.lines).map(|(line, read)| {
+        let stage = read.stage.unwrap_or(Stage::Ordered);
+        let progress = Progress::all(line.quantity, stage);
+        (line, Some(progress))
+    });
+    Ok(lines.collect())
+}
+
+/// Refuses the receipt of a return that gives back less than nothing for
+/// a line.
+pub(super) fn check_refunds(receipt: &WarehouseReceipt) -> Result<(), Unreadable> {
+    for line in &receipt.lines {
+        if line.discount_cents > line.price_cents {
+            let why = format!(
+                "the refund for item number {} would be less than zero.",
+                line.item_number
+            );
+            return Err(Unreadable::Implausible(why));
+        }
+    }
+    Ok(())
 }
 
 impl Stage {
@@ -302,7 +368,7 @@ impl Corg {
 
     /// Gives the photo reader, opening it on the installed models the
     /// first time. Call what this returns where waiting does no harm.
-    fn photo_reader(
+    pub(super) fn photo_reader(
         &self,
     ) -> impl Fn() -> Result<Arc<dyn PhotoReader>, Unreadable> + Send + 'static {
         let models = self.photo_models.clone();
@@ -351,19 +417,7 @@ impl Corg {
         }
         self.mark_services(&receipt).await?;
 
-        let mut lines: Vec<PurchaseLineDetails> = receipt
-            .lines
-            .iter()
-            .map(|line| PurchaseLineDetails {
-                id: None,
-                item_number: line.item_number.clone(),
-                name: line.name.clone(),
-                quantity: line.quantity,
-                price_cents: line.price_cents,
-                discount_cents: line.discount_cents,
-            })
-            .collect();
-        check_lines(&mut lines).map_err(|error| Unreadable::Implausible(error.to_string()))?;
+        let lines = receipt_lines(&receipt)?;
         let review_note = why_review_receipt(&receipt, &original);
         let membership_id = self.membership_of_import(membership_id).await?;
         let purchase = purchase::ActiveModel {
@@ -411,21 +465,7 @@ impl Corg {
                 .await;
         }
 
-        let mut lines: Vec<PurchaseLineDetails> = order
-            .lines
-            .iter()
-            .map(|line| PurchaseLineDetails {
-                id: None,
-                item_number: line.item_number.clone(),
-                name: line.name.clone(),
-                quantity: line.quantity,
-                price_cents: line.price_cents,
-                discount_cents: 0,
-            })
-            .collect();
-        check_lines(&mut lines)
-            .and_then(|()| check_order_discount(order.order_discount_cents, &lines))
-            .map_err(|error| Unreadable::Implausible(error.to_string()))?;
+        let lines = order_lines(&order)?;
         let review_note = why_review_order(&order);
         let membership_id = self.membership_of_import(membership_id).await?;
         let purchase = purchase::ActiveModel {
@@ -445,15 +485,6 @@ impl Corg {
             review_note: Set(review_note),
             ..Default::default()
         };
-        let lines: Vec<_> = lines
-            .into_iter()
-            .zip(&order.lines)
-            .map(|(line, read)| {
-                let stage = read.stage.unwrap_or(Stage::Ordered);
-                let progress = Progress::all(line.quantity, stage);
-                (line, Some(progress))
-            })
-            .collect();
         match self
             .record_import(added_by, name, original.clone(), purchase, &lines)
             .await?
@@ -486,15 +517,7 @@ impl Corg {
         {
             return Ok(a_return);
         }
-        for line in &receipt.lines {
-            if line.discount_cents > line.price_cents {
-                let why = format!(
-                    "the refund for item number {} would be less than zero.",
-                    line.item_number
-                );
-                return Err(Unreadable::Implausible(why).into());
-            }
-        }
+        check_refunds(&receipt)?;
         let review_note = why_review_receipt(&receipt, &original);
         let membership_id = self.membership_of_import(membership_id).await?;
 

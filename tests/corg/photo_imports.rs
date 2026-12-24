@@ -11,7 +11,7 @@ use tokio::time::{sleep, timeout};
 use crate::support::{Installation, Visitor, text_line, upload};
 
 /// The sample photo of a paper warehouse receipt.
-fn photo() -> Vec<u8> {
+pub fn photo() -> Vec<u8> {
     fs::read("tests/samples/costco/warehouse_receipt_photo.jpg").unwrap()
 }
 
@@ -69,7 +69,7 @@ const ON_THE_PHOTO: &[(&str, [f32; 4])] = &[
     ("MR 2026/03/01 09:56", [144.0, 4235.0, 1051.0, 4350.0]),
 ];
 
-fn on_the_photo() -> Vec<TextLine> {
+pub fn on_the_photo() -> Vec<TextLine> {
     let lines = ON_THE_PHOTO.iter();
     lines.map(|(text, edges)| text_line(text, *edges)).collect()
 }
@@ -85,7 +85,7 @@ const PRINTED_LINES: [(&str, &str, i64, i64, i64); 6] = [
     ("430", "XL EGGS", 2, 1938, 0),
 ];
 
-fn assert_has_the_printed_lines(purchase: &Value) {
+pub fn assert_has_the_printed_lines(purchase: &Value) {
     let lines: Vec<(&str, &str, i64, i64, i64)> = purchase["lines"]
         .as_array()
         .unwrap()

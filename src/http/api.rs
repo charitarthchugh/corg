@@ -9,6 +9,7 @@ mod memberships;
 mod online_orders;
 mod price_adjustments;
 mod purchases;
+mod read_again;
 mod returns;
 mod trash;
 
@@ -54,6 +55,7 @@ pub fn router() -> Router<AppState> {
         .merge(online_orders::router())
         .merge(price_adjustments::router())
         .merge(purchases::router())
+        .merge(read_again::router())
         .merge(returns::router())
         .merge(trash::router())
 }
@@ -228,6 +230,19 @@ impl IntoResponse for ApiError {
             // How many return lines become Unmatched, and how to go on.
             body["confirmed_return_lines"] = json!(return_lines);
             body["delete_anyway"] = json!("?unmatch=true");
+        }
+        if let Error::ReadAgainNotAccepted {
+            confirmed_matches,
+            price_adjustments,
+            ..
+        } = self.0
+        {
+            // What will go, and how to accept that.
+            body["confirmed_matches"] = json!(confirmed_matches);
+            if let Some(price_adjustments) = price_adjustments {
+                body["price_adjustments"] = json!(price_adjustments);
+            }
+            body["read_again_anyway"] = json!("?accept=true");
         }
         if let Error::OrderInTrash { purchase_id, .. } = self.0 {
             body["restore"] = json!(format!("/api/trash/purchases/{purchase_id}/restore"));

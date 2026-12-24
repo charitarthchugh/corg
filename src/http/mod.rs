@@ -53,6 +53,8 @@ fn describe(error: &Error) -> (StatusCode, String) {
         | Error::ConfirmedMatches { .. }
         | Error::OrderInTrash { .. }
         | Error::DocumentReadFrom(_)
+        | Error::ReadAgainNotAccepted { .. }
+        | Error::NoDocumentToReadAgain(_)
         | Error::RestoreOverData => StatusCode::CONFLICT,
         Error::NoSuchPerson | Error::NotFound(_) => StatusCode::NOT_FOUND,
         Error::OwnerOnly => StatusCode::FORBIDDEN,
@@ -61,6 +63,7 @@ fn describe(error: &Error) -> (StatusCode, String) {
         | Error::HouseholdNameTooLong
         | Error::Invalid(_)
         | Error::Unreadable(_)
+        | Error::NotReadAgain(_)
         | Error::UnsupportedBackup { .. }
         | Error::DamagedBackup(_) => StatusCode::UNPROCESSABLE_ENTITY,
         Error::WrongCredentials | Error::NotSignedIn | Error::NotConnected => {
