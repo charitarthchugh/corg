@@ -20,20 +20,25 @@ pub struct Product {
 }
 
 /// What a person changes about a product. Whatever is left out stays as it is.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 pub struct ProductChanges {
+    /// A new name for the product.
     #[serde(default)]
     pub name: Option<String>,
-    /// `Some(None)` takes the product out of its category.
+    /// The category to put the product in. `null` takes the product out
+    /// of its category.
     #[serde(default, deserialize_with = "given")]
     pub category_id: Option<Option<i32>>,
+    /// Whether the product is a Service: something that cannot be kept or
+    /// returned, such as fuel.
     #[serde(default)]
     pub is_service: Option<bool>,
 }
 
 /// What a person enters about a category.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct CategoryDetails {
+    /// The name of the category, such as Food.
     pub name: String,
 }
 

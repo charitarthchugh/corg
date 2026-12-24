@@ -168,6 +168,8 @@ async fn fill(installation: &Installation) -> Visitor {
     installation.member("Sam").await;
     let firefox = json!({ "name": "Firefox on the laptop" });
     post(&owner, "/api/extension-connections", &firefox, 201).await;
+    let assistant = json!({ "name": "Assistant at home" });
+    post(&owner, "/api/ai-client-connections", &assistant, 201).await;
     let gold = owner.add_membership("Gold Star").await;
     let executive = owner.add_membership("Executive").await;
     let sam = owner.get_json("/api/people").await[1]["id"].clone();
@@ -250,6 +252,7 @@ async fn everything(owner: &Visitor) -> Value {
         "/api/settings",
         "/api/people",
         "/api/extension-connections",
+        "/api/ai-client-connections",
         "/api/memberships",
         "/api/categories",
         "/api/purchases",
@@ -368,6 +371,8 @@ async fn assert_moves(old: Installation, new: Installation) {
     let owner = fill(&old).await;
     let chrome = json!({ "name": "Chrome" });
     let extension = post(&owner, "/api/extension-connections", &chrome, 201).await;
+    let assistant = json!({ "name": "Assistant" });
+    let ai_client = post(&owner, "/api/ai-client-connections", &assistant, 201).await;
     let before = everything(&owner).await;
     // Of the 3 bottles bought, 1 went back with a confirmed match. The
     // Unmatched bottle and the purchase in Trash change nothing.
@@ -399,6 +404,24 @@ async fn assert_moves(old: Installation, new: Installation) {
         .await
         .unwrap();
     assert_eq!(connected.status(), 200);
+    // So does an AI client, and its code is still not one of the extension.
+    let ai_client = ai_client["code"].as_str().unwrap();
+    let connected = reqwest::Client::new()
+        .post(format!("{}/mcp", new.address()))
+        .bearer_auth(ai_client)
+        .header("Accept", "application/json, text/event-stream")
+        .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(connected.status(), 200);
+    let as_extension = reqwest::Client::new()
+        .get(format!("{}/api/extension", new.address()))
+        .bearer_auth(ai_client)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(as_extension.status(), 401);
     // A Member signs in as before too.
     assert_eq!(new.visitor().sign_in("Sam", PASSWORD).await.status(), 200);
 

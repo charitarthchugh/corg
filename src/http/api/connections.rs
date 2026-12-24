@@ -1,7 +1,7 @@
 use axum::{
     Json, Router,
     extract::{FromRequestParts, Path, State},
-    http::{StatusCode, header::AUTHORIZATION, request::Parts},
+    http::{StatusCode, request::Parts},
     routing::{delete, get},
 };
 use serde::Serialize;
@@ -10,17 +10,34 @@ use super::{ApiError, SignedIn};
 use crate::{
     app::{
         Corg, Error,
-        extension::{ConnectionDetails, NewConnection},
+        connections::{ConnectionDetails, Kind, NewConnection},
     },
     db::{extension_connection, membership, person},
-    http::{AppState, session::Session},
+    http::{
+        AppState,
+        session::{Session, connection_code},
+    },
 };
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/extension-connections", get(connections).post(connect))
-        .route("/extension-connections/{id}", delete(revoke))
+        .route(
+            "/extension-connections",
+            get(extension_connections).post(connect_extension),
+        )
+        .route(
+            "/extension-connections/{id}",
+            delete(revoke_extension_connection),
+        )
         .route("/extension", get(connected))
+        .route(
+            "/ai-client-connections",
+            get(ai_client_connections).post(connect_ai_client),
+        )
+        .route(
+            "/ai-client-connections/{id}",
+            delete(revoke_ai_client_connection),
+        )
 }
 
 /// The person a connected extension acts for: the request carries a
@@ -34,8 +51,10 @@ impl FromRequestParts<AppState> for Connected {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let code = connection_code(parts).ok_or(Error::NotConnected)?;
-        Ok(Self(state.corg.connected_person(code).await?))
+        let code = connection_code(&parts.headers).ok_or(Error::NotConnected(Kind::Extension))?;
+        Ok(Self(
+            state.corg.connected_person(Kind::Extension, code).await?,
+        ))
     }
 }
 
@@ -49,17 +68,13 @@ impl FromRequestParts<AppState> for Saving {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        match connection_code(parts) {
-            Some(code) => Ok(Self(state.corg.connected_person(code).await?)),
+        match connection_code(&parts.headers) {
+            Some(code) => Ok(Self(
+                state.corg.connected_person(Kind::Extension, code).await?,
+            )),
             None => Ok(Self(Session::from_parts(parts, state).await?.person)),
         }
     }
-}
-
-fn connection_code(parts: &Parts) -> Option<&str> {
-    let credential = parts.headers.get(AUTHORIZATION)?.to_str().ok()?;
-    let (scheme, code) = credential.split_once(' ')?;
-    scheme.eq_ignore_ascii_case("Bearer").then(|| code.trim())
 }
 
 #[derive(Serialize)]
@@ -67,7 +82,7 @@ struct Connection {
     id: i32,
     name: String,
     connected_at: String,
-    /// What to enter in the extension. Only a connection that was just
+    /// What to enter in the extension or the AI client. Only a connection that was just
     /// made has it.
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<String>,
@@ -95,33 +110,74 @@ struct ConnectedTo {
 }
 
 async fn connections(
-    State(corg): State<Corg>,
-    SignedIn(session): SignedIn,
+    corg: &Corg,
+    person: &person::Model,
+    kind: Kind,
 ) -> Result<Json<Vec<Connection>>, ApiError> {
-    let connections = corg.extension_connections(&session.person).await?;
+    let connections = corg.connections(person, kind).await?;
     let connections = connections.into_iter().map(|c| Connection::new(c, None));
     Ok(Json(connections.collect()))
 }
 
 async fn connect(
-    State(corg): State<Corg>,
-    SignedIn(session): SignedIn,
-    Json(details): Json<ConnectionDetails>,
+    corg: &Corg,
+    person: &person::Model,
+    kind: Kind,
+    details: ConnectionDetails,
 ) -> Result<(StatusCode, Json<Connection>), ApiError> {
-    let NewConnection { connection, code } =
-        corg.connect_extension(&session.person, details).await?;
+    let NewConnection { connection, code } = corg.connect(person, kind, details).await?;
     Ok((
         StatusCode::CREATED,
         Json(Connection::new(connection, Some(code))),
     ))
 }
 
-async fn revoke(
+async fn extension_connections(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Json<Vec<Connection>>, ApiError> {
+    connections(&corg, &session.person, Kind::Extension).await
+}
+
+async fn connect_extension(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Json(details): Json<ConnectionDetails>,
+) -> Result<(StatusCode, Json<Connection>), ApiError> {
+    connect(&corg, &session.person, Kind::Extension, details).await
+}
+
+async fn revoke_extension_connection(
     State(corg): State<Corg>,
     SignedIn(session): SignedIn,
     Path(id): Path<i32>,
 ) -> Result<StatusCode, ApiError> {
-    corg.revoke_extension_connection(&session.person, id)
+    corg.revoke_connection(&session.person, Kind::Extension, id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn ai_client_connections(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+) -> Result<Json<Vec<Connection>>, ApiError> {
+    connections(&corg, &session.person, Kind::AiClient).await
+}
+
+async fn connect_ai_client(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Json(details): Json<ConnectionDetails>,
+) -> Result<(StatusCode, Json<Connection>), ApiError> {
+    connect(&corg, &session.person, Kind::AiClient, details).await
+}
+
+async fn revoke_ai_client_connection(
+    State(corg): State<Corg>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<i32>,
+) -> Result<StatusCode, ApiError> {
+    corg.revoke_connection(&session.person, Kind::AiClient, id)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

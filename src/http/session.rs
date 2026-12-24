@@ -1,4 +1,4 @@
-use axum::http::request::Parts;
+use axum::http::{HeaderMap, header::AUTHORIZATION, request::Parts};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 
 use super::AppState;
@@ -26,6 +26,14 @@ impl Session {
         let person = state.corg.signed_in_person(&token).await?;
         Ok(Self { person, token })
     }
+}
+
+/// The connection code that a request carries as a Bearer credential, if it
+/// carries one.
+pub fn connection_code(headers: &HeaderMap) -> Option<&str> {
+    let credential = headers.get(AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, code) = credential.split_once(' ')?;
+    scheme.eq_ignore_ascii_case("Bearer").then(|| code.trim())
 }
 
 /// Browsers do not send a `SameSite=Lax` cookie with another site's POST or

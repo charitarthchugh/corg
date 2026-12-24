@@ -6,8 +6,9 @@ use super::{Corg, Error, locks::lock_membership};
 use crate::db::{cardholder, membership, person};
 
 /// What a person enters about a Costco membership.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, schemars::JsonSchema)]
 pub struct MembershipDetails {
+    /// What the household calls the membership.
     pub name: String,
 }
 

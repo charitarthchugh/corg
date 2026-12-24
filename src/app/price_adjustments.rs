@@ -13,11 +13,11 @@ use crate::db::{price_adjustment, purchase_line};
 use crate::money;
 
 /// What a person enters about a Price Adjustment, to record or correct it.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct PriceAdjustmentDetails {
     /// The date Costco gave the money back, as `2026-01-29`.
     pub adjusted_on: String,
-    /// The money given back on the purchase line.
+    /// The money given back on the purchase line, in cents.
     pub amount_cents: i64,
 }
 

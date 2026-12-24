@@ -1,9 +1,9 @@
 mod backups;
 mod categories;
+mod connections;
 mod dashboard;
 mod documents;
-mod extension;
-mod imports;
+pub(super) mod imports;
 mod kept;
 mod memberships;
 mod online_orders;
@@ -22,7 +22,7 @@ use axum::{
 };
 use axum_extra::extract::cookie::CookieJar;
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{
     AppState,
@@ -46,9 +46,9 @@ pub fn router() -> Router<AppState> {
         .route("/photo-models/download", post(download_photo_models))
         .merge(backups::router())
         .merge(categories::router())
+        .merge(connections::router())
         .merge(dashboard::router())
         .merge(documents::router())
-        .merge(extension::router())
         .merge(imports::router())
         .merge(kept::router())
         .merge(memberships::router())
@@ -210,7 +210,7 @@ async fn download_photo_models(
     Ok((StatusCode::ACCEPTED, Json(status)))
 }
 
-struct ApiError(Error);
+pub(super) struct ApiError(Error);
 
 impl From<Error> for ApiError {
     fn from(error: Error) -> Self {
@@ -220,37 +220,45 @@ impl From<Error> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let (status, message) = super::describe(&self.0);
-        let mut body = json!({ "error": message });
-        if let Error::OrderAlreadyRecorded { purchase_id, .. } = self.0 {
-            // Where to find the purchase that already has the order number.
-            body["purchase"] = json!({ "id": purchase_id });
-        }
-        if let Error::ConfirmedMatches { return_lines } = self.0 {
-            // How many return lines become Unmatched, and how to go on.
-            body["confirmed_return_lines"] = json!(return_lines);
-            body["delete_anyway"] = json!("?unmatch=true");
-        }
-        if let Error::ReadAgainNotAccepted {
-            confirmed_matches,
-            price_adjustments,
-            ..
-        } = self.0
-        {
-            // What will go, and how to accept that.
-            body["confirmed_matches"] = json!(confirmed_matches);
-            if let Some(price_adjustments) = price_adjustments {
-                body["price_adjustments"] = json!(price_adjustments);
-            }
-            body["read_again_anyway"] = json!("?accept=true");
-        }
-        if let Error::OrderInTrash { purchase_id, .. } = self.0 {
-            body["restore"] = json!(format!("/api/trash/purchases/{purchase_id}/restore"));
-        }
-        if let Error::Unreadable(_) = self.0 {
-            // The page where the purchase can be entered by hand.
-            body["enter_by_hand"] = json!("/purchases/new");
-        }
+        let (status, body) = refusal(&self.0);
         (status, Json(body)).into_response()
     }
+}
+
+/// The status and the body that tell a client what went wrong, and how to
+/// go on where there is a way. A tool of the MCP server refuses with the
+/// same body.
+pub(super) fn refusal(error: &Error) -> (StatusCode, Value) {
+    let (status, message) = super::describe(error);
+    let mut body = json!({ "error": message });
+    if let Error::OrderAlreadyRecorded { purchase_id, .. } = error {
+        // Where to find the purchase that already has the order number.
+        body["purchase"] = json!({ "id": purchase_id });
+    }
+    if let Error::ConfirmedMatches { return_lines } = error {
+        // How many return lines become Unmatched, and how to go on.
+        body["confirmed_return_lines"] = json!(return_lines);
+        body["delete_anyway"] = json!("?unmatch=true");
+    }
+    if let Error::ReadAgainNotAccepted {
+        confirmed_matches,
+        price_adjustments,
+        ..
+    } = error
+    {
+        // What will go, and how to accept that.
+        body["confirmed_matches"] = json!(confirmed_matches);
+        if let Some(price_adjustments) = price_adjustments {
+            body["price_adjustments"] = json!(price_adjustments);
+        }
+        body["read_again_anyway"] = json!("?accept=true");
+    }
+    if let Error::OrderInTrash { purchase_id, .. } = error {
+        body["restore"] = json!(format!("/api/trash/purchases/{purchase_id}/restore"));
+    }
+    if let Error::Unreadable(_) = error {
+        // The page where the purchase can be entered by hand.
+        body["enter_by_hand"] = json!("/purchases/new");
+    }
+    (status, body)
 }

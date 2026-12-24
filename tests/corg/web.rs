@@ -266,6 +266,7 @@ async fn only_the_owner_has_people_and_settings_among_the_destinations() {
         "/returns/unmatched",
         "/import",
         "/extension",
+        "/ai-clients",
         "/memberships",
         "/categories",
         "/trash",

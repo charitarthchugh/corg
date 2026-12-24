@@ -1,7 +1,7 @@
 pub mod backups;
+pub mod connections;
 pub mod dashboard;
 pub mod documents;
-pub mod extension;
 pub mod imports;
 pub mod kept;
 mod locks;
@@ -96,11 +96,12 @@ pub enum Error {
     HouseholdNameTooLong,
     #[error("Sign in first.")]
     NotSignedIn,
-    /// The extension sent a connection code that no connection has.
+    /// A program sent a connection code that no connection of its kind has.
     #[error(
-        "This connection code does not work. It is possible that a person revoked it. Make a new one in Corg, in Browser Extension."
+        "This connection code does not work. It is possible that a person revoked it. Make a new one in Corg, in {}.",
+        .0.page()
     )]
-    NotConnected,
+    NotConnected(connections::Kind),
     #[error("Only the Owner can do this.")]
     OwnerOnly,
     #[error("A person already has that name.")]
@@ -369,8 +370,8 @@ impl Corg {
             })
     }
 
-    /// Takes away a person's access. Their sessions and their extension
-    /// connections end with it, and they are taken off their memberships.
+    /// Takes away a person's access. Their sessions and their connections,
+    /// of the extension and of AI clients, end with it, and they are taken off their memberships.
     pub async fn remove_person(&self, actor: &person::Model, id: i32) -> Result<(), Error> {
         owner_only(actor)?;
         if id == actor.id {

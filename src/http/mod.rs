@@ -1,6 +1,7 @@
 mod api;
 mod backups;
 mod documents;
+mod mcp;
 mod session;
 mod web;
 
@@ -25,6 +26,7 @@ pub fn router(corg: Corg, secure_cookies: bool) -> Router {
     Router::new()
         .nest("/api", api::router())
         .merge(web::router())
+        .merge(mcp::router(corg.clone()))
         .layer(map_response(do_not_store))
         .merge(web::assets())
         .with_state(AppState {
@@ -66,7 +68,7 @@ fn describe(error: &Error) -> (StatusCode, String) {
         | Error::NotReadAgain(_)
         | Error::UnsupportedBackup { .. }
         | Error::DamagedBackup(_) => StatusCode::UNPROCESSABLE_ENTITY,
-        Error::WrongCredentials | Error::NotSignedIn | Error::NotConnected => {
+        Error::WrongCredentials | Error::NotSignedIn | Error::NotConnected(_) => {
             StatusCode::UNAUTHORIZED
         }
         Error::DocumentTooLarge | Error::BackupTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,

@@ -21,29 +21,34 @@ use crate::db::{
 };
 
 /// What a person enters about a return, to record or correct it.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct ReturnDetails {
     /// The date on the return receipt, as `2026-01-15`.
     pub returned_on: String,
+    /// The membership the return was made on.
     pub membership_id: i32,
+    /// The return lines, at least one.
     pub lines: Vec<ReturnLineDetails>,
-    /// What Costco gave back for the whole return, tax included.
+    /// What Costco gave back for the whole return in cents, tax included.
     pub refund_total_cents: i64,
 }
 
-#[derive(Deserialize)]
+/// What a person enters about one return line.
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct ReturnLineDetails {
-    /// The return line to correct. Without it, the line is new.
+    /// The return line to correct. Without it, the line is new. A line of
+    /// the return that is left out of a correction is taken off it.
     #[serde(default)]
     pub id: Option<i32>,
+    /// The item number that Costco sells the product under.
     pub item_number: String,
     /// Names the product the first time its item number is recorded.
     #[serde(default)]
     pub name: String,
-    /// Left out, it is [`super::purchases::QUANTITY_WHEN_LEFT_OUT`].
+    /// How many went back. Left out, it is 1.
     #[serde(default = "quantity_when_left_out")]
     pub quantity: i32,
-    /// What Costco gave back for the whole quantity.
+    /// What Costco gave back for the whole quantity, in cents.
     pub refund_cents: i64,
 }
 
@@ -120,8 +125,9 @@ pub struct UnmatchedReturnLine {
 }
 
 /// The purchase line a person chooses for a return line.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct ChosenPurchaseLine {
+    /// The purchase line that the goods on the return line came from.
     pub purchase_line_id: i32,
 }
 

@@ -24,17 +24,22 @@ use crate::money;
 use crate::warehouses::{self, Warehouse};
 
 /// What a person enters about a Warehouse Purchase, to record or correct it.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct WarehousePurchaseDetails {
     /// The date on the receipt, as `2026-01-15`.
     pub purchased_on: String,
+    /// The Costco warehouse the purchase was made at, by its name.
     pub warehouse: String,
+    /// The membership the purchase was made on.
     pub membership_id: i32,
+    /// The purchase lines, at least one.
     pub lines: Vec<PurchaseLineDetails>,
-    /// A discount on the purchase as a whole. Its lines share it.
+    /// A discount on the purchase as a whole, in cents. Its lines share it.
     #[serde(default)]
     pub order_discount_cents: i64,
+    /// The tax on the receipt, in cents.
     pub tax_cents: i64,
+    /// The total printed on the receipt, in cents.
     pub total_cents: i64,
 }
 
@@ -46,21 +51,25 @@ pub(super) fn quantity_when_left_out() -> i32 {
     QUANTITY_WHEN_LEFT_OUT
 }
 
-#[derive(Deserialize)]
+/// What a person enters about one purchase line.
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct PurchaseLineDetails {
-    /// The purchase line to correct. Without it, the line is new.
+    /// The purchase line to correct. Without it, the line is new. A line
+    /// of the purchase that is left out of a correction is taken off it.
     #[serde(default)]
     pub id: Option<i32>,
+    /// The item number that Costco sells the product under.
     pub item_number: String,
     /// Names the product the first time its item number is recorded.
     #[serde(default)]
     pub name: String,
-    /// Left out, it is [`QUANTITY_WHEN_LEFT_OUT`].
+    /// How many were bought. Left out, it is 1.
     #[serde(default = "quantity_when_left_out")]
     pub quantity: i32,
-    /// The price of the whole quantity, before its discounts and tax.
+    /// The price of the whole quantity in cents, before its discounts and
+    /// tax.
     pub price_cents: i64,
-    /// What the line's own discounts take off its price, in all.
+    /// What the line's own discounts take off its price in cents, in all.
     #[serde(default)]
     pub discount_cents: i64,
 }

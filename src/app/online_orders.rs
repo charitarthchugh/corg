@@ -21,31 +21,44 @@ use crate::db::{
 };
 
 /// What a person enters about an Online Order, to record or correct it.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct OnlineOrderDetails {
+    /// The order number that costco.com gave the order.
     pub order_number: String,
     /// The date the order was placed, as `2026-01-15`.
     pub purchased_on: String,
+    /// The membership the order was placed on.
     pub membership_id: i32,
+    /// The purchase lines, at least one.
     pub lines: Vec<PurchaseLineDetails>,
-    /// A discount on the order as a whole. Its lines share it.
+    /// A discount on the order as a whole, in cents. Its lines share it.
     #[serde(default)]
     pub order_discount_cents: i64,
+    /// What shipping came to, in cents.
     pub shipping_cents: i64,
+    /// What the fees came to, in cents.
     pub fees_cents: i64,
+    /// The tax on the order, in cents.
     pub tax_cents: i64,
+    /// The total of the order, in cents.
     pub total_cents: i64,
 }
 
 /// How much of a purchase line's quantity is Ordered, Shipped, Delivered and
 /// Cancelled. The four add up to the quantity, so a split shipment is a line
 /// with its quantity at more than one stage.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(default)]
 pub struct Progress {
+    /// How many are Ordered: placed on costco.com but not yet shipped.
     pub ordered: i32,
+    /// How many are Shipped: on their way to the household.
     pub shipped: i32,
+    /// How many are Delivered: received by the household, and so Kept.
     pub delivered: i32,
+    /// How many are Cancelled: called off before delivery.
     pub cancelled: i32,
 }
 

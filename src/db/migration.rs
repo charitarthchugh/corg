@@ -1,4 +1,5 @@
 mod cardholders;
+mod connection_kinds;
 mod discounts;
 mod extension_connections;
 mod import_returns;
@@ -37,6 +38,7 @@ impl MigratorTrait for Migrator {
             Box::new(extension_connections::ConnectExtensions),
             Box::new(cardholders::PutPeopleOnMemberships),
             Box::new(read_from_documents::RememberDocumentsReadFrom),
+            Box::new(connection_kinds::GiveConnectionsAKind),
         ]
     }
 }

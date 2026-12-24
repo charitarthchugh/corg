@@ -1,3 +1,4 @@
+mod ai_clients_web;
 mod backups;
 mod dashboard;
 mod documents;
@@ -6,6 +7,7 @@ mod extension_web;
 mod imports;
 mod imports_web;
 mod kept;
+mod mcp;
 mod memberships;
 mod migrations;
 mod online_orders;

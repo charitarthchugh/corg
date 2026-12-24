@@ -10,11 +10,11 @@ use axum::{
 
 use serde_json::{Value, json};
 
-use super::{ApiError, SignedIn, extension::Saving};
+use super::{ApiError, SignedIn, connections::Saving};
 use crate::{
     app::{
         Corg,
-        imports::{Imported, NeedsReview, Outcome},
+        imports::{Import, Imported, NeedsReview, Outcome},
         purchases::Purchase,
         returns::Return,
     },
@@ -43,6 +43,13 @@ async fn import(
     let import = corg
         .import_document(&person, membership, &upload.name, upload.contents)
         .await?;
+    let (status, body) = imported(&import);
+    Ok((status, Json(body)))
+}
+
+/// The status and the body that say what an import did. The tool of the
+/// MCP server that imports answers with the same body.
+pub(in crate::http) fn imported(import: &Import) -> (StatusCode, Value) {
     let status = match import.outcome {
         Outcome::Imported => StatusCode::CREATED,
         Outcome::AlreadyImported | Outcome::InTrash | Outcome::Updated => StatusCode::OK,
@@ -57,7 +64,7 @@ async fn import(
         };
         body["restore"] = json!(restore);
     }
-    Ok((status, Json(body)))
+    (status, body)
 }
 
 async fn needs_review(
