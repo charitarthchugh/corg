@@ -14,35 +14,49 @@
   --headerbar-bg: light-dark(#ffffff, #2e2e32);
   --headerbar-shade: light-dark(rgb(0 0 6 / 12%), rgb(0 0 6 / 36%));
   --sidebar-bg: light-dark(#ebebed, #2e2e32);
-  --sidebar-shade: light-dark(rgb(0 0 6 / 7%), rgb(0 0 6 / 25%));
+  --sidebar-border: light-dark(rgb(0 0 6 / 7%), rgb(0 0 6 / 36%));
   --card-bg: light-dark(#ffffff, rgb(255 255 255 / 8%));
-  --card-shade: light-dark(rgb(0 0 6 / 7%), rgb(0 0 6 / 36%));
   --dialog-bg: light-dark(#fafafb, #36363a);
   --accent-bg: #3584e4;
   --accent-fg: #ffffff;
   --accent: light-dark(#0461be, #81d0ff);
-  /* A suggested button is a step darker than the accent, so that its
-     white label meets AA contrast. */
-  --suggested-bg: #1c71d8;
-  --destructive-bg: #e01b24;
+  --destructive-bg: light-dark(#e01b24, #c01c28);
   --destructive-fg: #ffffff;
   --destructive: light-dark(#c30000, #ff938c);
-  --success-bg: #2ec27e;
+  --success-bg: light-dark(#2ec27e, #26a269);
   --success: light-dark(#007c3d, #78e9ab);
-  --warning-bg: #e5a50a;
+  --warning-bg: light-dark(#e5a50a, #cd9309);
   --warning: light-dark(#905400, #ffc252);
-  --error-bg: #e01b24;
+  --error-bg: light-dark(#e01b24, #c01c28);
   --error: light-dark(#c30000, #ff938c);
 
-  /* What the named colours are mixed into. */
-  --dim: light-dark(rgb(0 0 6 / 62%), rgb(255 255 255 / 70%));
-  --border: light-dark(rgb(0 0 6 / 15%), rgb(255 255 255 / 15%));
-  --control-bg: light-dark(rgb(0 0 6 / 8%), rgb(255 255 255 / 10%));
-  --control-hover-bg: light-dark(rgb(0 0 6 / 12%), rgb(255 255 255 / 15%));
-  --control-active-bg: light-dark(rgb(0 0 6 / 20%), rgb(255 255 255 / 22%));
-  --row-hover-bg: light-dark(rgb(0 0 6 / 4%), rgb(255 255 255 / 5%));
+  /* What libadwaita mixes from the named colours. Those made from
+     currentColor take the colour of the text where they are used. */
+  --dim-opacity: 55%;
+  --border-opacity: 15%;
+  --focus-opacity: 50%;
+  --dim: color-mix(in srgb, var(--window-fg) var(--dim-opacity), transparent);
+  --border: color-mix(in srgb, currentColor var(--border-opacity), transparent);
+  --control-bg: color-mix(in srgb, currentColor 10%, transparent);
+  --control-hover-bg: color-mix(in srgb, currentColor 15%, transparent);
+  --control-active-bg: color-mix(in srgb, currentColor 30%, transparent);
+  --hover-bg: color-mix(in srgb, currentColor 7%, transparent);
+  --active-bg: color-mix(in srgb, currentColor 16%, transparent);
+  --selected-bg: color-mix(in srgb, currentColor 10%, transparent);
+  --row-hover-bg: color-mix(in srgb, currentColor 4%, transparent);
+  --row-active-bg: color-mix(in srgb, currentColor 8%, transparent);
+  --active-toggle-bg: light-dark(#ffffff, rgb(255 255 255 / 20%));
+  --active-toggle-fg: light-dark(rgb(0 0 6 / 80%), #ffffff);
   --scrim: rgb(0 0 6 / 45%);
-  --focus: light-dark(#1c71d8, #78aeed);
+  --focus: color-mix(in srgb, var(--accent) var(--focus-opacity), transparent);
+
+  /* Shadows are for light only. In dark, a surface is told from the one
+     under it by its colour. */
+  --shadow-faint: light-dark(rgb(0 0 6 / 3%), transparent);
+  --shadow: light-dark(rgb(0 0 6 / 7%), transparent);
+  --card-shadow: 0 0 0 1px var(--shadow-faint), 0 1px 3px 1px var(--shadow), 0 2px 6px 2px var(--shadow-faint);
+  --raised-shadow: 0 1px 3px 1px var(--shadow), 0 2px 6px 2px var(--shadow-faint);
+  --ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
 
   /* Spacing in steps of 6px. */
   --s1: 6px;
@@ -52,16 +66,25 @@
   --s6: 36px;
   --s8: 48px;
   --radius-card: 12px;
-  --radius-control: 6px;
+  --radius-control: 9px;
+  --radius-inner: 6px;
   --sidebar-width: 252px;
-  --headerbar-height: 48px;
+  --headerbar-height: 47px;
 
   --font: "Adwaita Sans", Inter, Cantarell, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   --font-mono: "Adwaita Mono", "Source Code Pro", ui-monospace, "DejaVu Sans Mono", monospace;
 
   font-family: var(--font);
-  font-size: 15px;
-  line-height: 1.45;
+  font-size: 11pt;
+  line-height: 1.4;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --dim-opacity: 90%;
+    --border-opacity: 50%;
+    --focus-opacity: 80%;
+  }
 }
 
 :root[data-theme="light"] {
@@ -114,9 +137,30 @@ a:hover {
   text-decoration-thickness: 2px;
 }
 
+/* The focus ring is inside a control, as in libadwaita. It is outside
+   what has a solid fill or no room of its own. */
 :focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+
+a:focus-visible,
+input[type="checkbox"]:focus-visible,
+.btn.suggested:focus-visible,
+button.suggested:focus-visible,
+.theme-switch button:focus-visible {
+  outline-offset: 1px;
+}
+
+a {
+  border-radius: 3px;
+}
+
+button:disabled,
+input:disabled,
+select:disabled {
+  cursor: default;
+  filter: opacity(50%);
 }
 
 code {
@@ -136,7 +180,7 @@ code {
   .sidebar-nav a,
   .card.activatable,
   .boxed-list a.row {
-    transition: background-color 150ms ease-out, box-shadow 150ms ease-out;
+    transition: background-color 200ms var(--ease), box-shadow 200ms var(--ease), outline-color 200ms var(--ease);
   }
 }
 
@@ -150,7 +194,7 @@ code {
 }
 
 .skip {
-  background: var(--suggested-bg);
+  background: var(--accent-bg);
   border-radius: var(--radius-control);
   color: var(--accent-fg);
   left: var(--s2);
@@ -166,7 +210,7 @@ code {
 
 .sidebar {
   background: var(--sidebar-bg);
-  border-right: 1px solid var(--sidebar-shade);
+  border-right: 1px solid var(--sidebar-border);
 }
 
 /* The sidebar's column is as tall as the page. What is in it stays in view. */
@@ -198,7 +242,7 @@ code {
 
 .sidebar-nav {
   flex: 1;
-  padding: 0 var(--s1) var(--s2);
+  padding: var(--s1) var(--s1) var(--s2);
 }
 
 .sidebar-nav ul {
@@ -217,19 +261,22 @@ code {
   color: inherit;
   display: flex;
   gap: var(--s2);
-  margin: 2px 0;
-  min-height: 34px;
-  padding: var(--s1) var(--s2);
+  margin: 0 0 2px;
+  min-height: 36px;
+  padding: 3px 14px;
   text-decoration: none;
 }
 
 .sidebar-nav a:hover {
-  background: var(--row-hover-bg);
+  background: var(--hover-bg);
+}
+
+.sidebar-nav a:active {
+  background: var(--active-bg);
 }
 
 .sidebar-nav a[aria-current="page"] {
-  background: var(--control-bg);
-  font-weight: 700;
+  background: var(--selected-bg);
 }
 
 .sidebar-nav a:focus-visible,
@@ -254,7 +301,7 @@ code {
 
 .sidebar-footer .person span {
   color: var(--dim);
-  font-size: 0.87rem;
+  font-size: 0.82rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -271,20 +318,23 @@ code {
 
 .theme-switch button {
   background: none;
-  font-size: 0.87rem;
-  font-weight: 400;
+  border-radius: var(--radius-inner);
   min-height: 28px;
-  padding: 0 var(--s1);
+  padding: 0 8px;
 }
 
 .theme-switch button:hover {
-  background: var(--row-hover-bg);
+  background: var(--hover-bg);
+}
+
+.theme-switch button:active {
+  background: var(--active-bg);
 }
 
 .theme-switch button[aria-pressed="true"] {
-  background: var(--card-bg);
-  box-shadow: 0 1px 3px 1px var(--card-shade), 0 0 0 1px var(--card-shade);
-  font-weight: 700;
+  background: var(--active-toggle-bg);
+  box-shadow: var(--raised-shadow);
+  color: var(--active-toggle-fg);
 }
 
 /* Without the script nothing is remembered, so the switch is not shown. */
@@ -302,7 +352,7 @@ html:not(.js) .sidebar-toggle {
 .headerbar {
   align-items: center;
   background: var(--headerbar-bg);
-  box-shadow: 0 1px var(--headerbar-shade);
+  box-shadow: 0 1px color-mix(in srgb, var(--headerbar-shade) 50%, transparent), 0 2px 4px light-dark(rgb(0 0 6 / 6%), transparent);
   display: grid;
   gap: var(--s1);
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -378,7 +428,7 @@ main {
 
   html.js .sidebar {
     bottom: 0;
-    box-shadow: 0 0 24px rgb(0 0 6 / 30%);
+    box-shadow: 0 0 24px light-dark(rgb(0 0 6 / 30%), transparent);
     left: 0;
     max-width: 85vw;
     position: fixed;
@@ -431,7 +481,7 @@ main {
 
 @media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
   html.js .sidebar {
-    transition: transform 200ms ease-out, visibility 200ms;
+    transition: transform 200ms var(--ease), visibility 200ms;
   }
 }
 
@@ -472,7 +522,7 @@ main {
 }
 
 .lone-header h1 {
-  font-size: 1.6rem;
+  font-size: 1.81rem;
   font-weight: 800;
   line-height: 1.2;
 }
@@ -499,7 +549,7 @@ h3 {
 }
 
 .title-1 {
-  font-size: 1.6rem;
+  font-size: 1.81rem;
   font-weight: 800;
   line-height: 1.2;
   overflow-wrap: anywhere;
@@ -511,7 +561,7 @@ h3 {
 }
 
 .caption {
-  font-size: 0.87rem;
+  font-size: 0.82rem;
 }
 
 .numeric,
@@ -546,7 +596,7 @@ h3 {
 
 .group-header p {
   color: var(--dim);
-  font-size: 0.87rem;
+  font-size: 0.82rem;
 }
 
 .group-header > div {
@@ -557,7 +607,7 @@ h3 {
 .group > p,
 .note {
   color: var(--dim);
-  font-size: 0.87rem;
+  font-size: 0.82rem;
   padding: 0 var(--s1);
 }
 
@@ -589,7 +639,7 @@ button,
   gap: var(--s1);
   justify-content: center;
   min-height: 34px;
-  padding: 3px var(--s3);
+  padding: 5px 17px;
   text-align: center;
   text-decoration: none;
 }
@@ -606,28 +656,35 @@ button:active,
 
 .btn.suggested,
 button.suggested {
-  background: var(--suggested-bg);
+  background: var(--accent-bg);
   color: var(--accent-fg);
 }
 
-.btn.destructive,
-button.destructive {
-  background: var(--destructive-bg);
-  color: var(--destructive-fg);
-}
-
 .btn.suggested:hover,
-button.suggested:hover,
-.btn.destructive:hover,
-button.destructive:hover {
-  background-image: linear-gradient(rgb(255 255 255 / 12%), rgb(255 255 255 / 12%));
+button.suggested:hover {
+  background-image: linear-gradient(rgb(255 255 255 / 10%), rgb(255 255 255 / 10%));
 }
 
 .btn.suggested:active,
-button.suggested:active,
+button.suggested:active {
+  background-image: linear-gradient(rgb(0 0 6 / 20%), rgb(0 0 6 / 20%));
+}
+
+/* A destructive button is the destructive colour on a tint of itself. */
+.btn.destructive,
+button.destructive {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+  color: var(--destructive);
+}
+
+.btn.destructive:hover,
+button.destructive:hover {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
 .btn.destructive:active,
 button.destructive:active {
-  background-image: linear-gradient(rgb(0 0 6 / 20%), rgb(0 0 6 / 20%));
+  background: color-mix(in srgb, currentColor 35%, transparent);
 }
 
 .btn.flat,
@@ -637,31 +694,25 @@ button.flat {
 
 .btn.flat:hover,
 button.flat:hover {
-  background: var(--control-bg);
+  background: var(--hover-bg);
 }
 
-button.flat.destructive,
-.btn.flat.destructive {
-  background: none;
-  color: var(--destructive);
-}
-
-button.flat.destructive:hover,
-.btn.flat.destructive:hover {
-  background: color-mix(in srgb, var(--destructive-bg) 15%, transparent);
+.btn.flat:active,
+button.flat:active {
+  background: var(--active-bg);
 }
 
 .btn.pill,
 button.pill {
-  border-radius: 999px;
+  border-radius: 9999px;
   min-height: 44px;
-  padding: var(--s1) var(--s6);
+  padding: 10px 32px;
 }
 
 .btn.icon-only,
 button.icon-only {
   min-width: 34px;
-  padding: 3px;
+  padding: 5px;
 }
 
 .actions {
@@ -691,12 +742,7 @@ textarea {
   font: inherit;
   max-width: 100%;
   min-height: 34px;
-  padding: 3px 9px;
-}
-
-input:focus-visible,
-select:focus-visible {
-  outline-offset: 0;
+  padding: 0 9px;
 }
 
 input::placeholder {
@@ -731,9 +777,27 @@ input[type="file"]::file-selector-button {
 }
 
 progress {
-  accent-color: var(--accent-bg);
+  appearance: none;
+  background: var(--border);
+  border: 0;
+  border-radius: 99px;
   height: 8px;
+  overflow: hidden;
   width: 100%;
+}
+
+progress::-webkit-progress-bar {
+  background: none;
+}
+
+progress::-webkit-progress-value {
+  background: var(--accent-bg);
+  border-radius: 99px;
+}
+
+progress::-moz-progress-bar {
+  background: var(--accent-bg);
+  border-radius: 99px;
 }
 
 /* ---------- Cards, boxed lists and rows ---------- */
@@ -744,7 +808,7 @@ progress {
 .table-card {
   background: var(--card-bg);
   border-radius: var(--radius-card);
-  box-shadow: 0 0 0 1px var(--card-shade), 0 1px 3px 1px var(--card-shade), 0 2px 6px 2px var(--card-shade);
+  box-shadow: var(--card-shadow);
 }
 
 .card {
@@ -759,7 +823,15 @@ progress {
 }
 
 .card.activatable:hover {
-  background-image: linear-gradient(var(--row-hover-bg), var(--row-hover-bg));
+  background-image: linear-gradient(color-mix(in srgb, currentColor 3%, transparent), color-mix(in srgb, currentColor 3%, transparent));
+}
+
+.card.activatable:active {
+  background-image: linear-gradient(var(--row-active-bg), var(--row-active-bg));
+}
+
+.card.activatable:focus-visible {
+  outline-offset: -1px;
 }
 
 .boxed-list {
@@ -802,6 +874,10 @@ progress {
   background: var(--row-hover-bg);
 }
 
+.boxed-list a.row:active {
+  background: var(--row-active-bg);
+}
+
 .boxed-list a.row:focus-visible {
   outline-offset: -2px;
 }
@@ -815,7 +891,7 @@ progress {
 .row-text > small {
   color: var(--dim);
   display: block;
-  font-size: 0.87rem;
+  font-size: 0.82rem;
   margin-top: 1px;
 }
 
@@ -885,7 +961,7 @@ datalist {
 
 .rows > p {
   color: var(--dim);
-  font-size: 0.87rem;
+  font-size: 0.82rem;
   min-height: 0;
 }
 
@@ -909,7 +985,7 @@ datalist {
 .inline-form label {
   color: var(--dim);
   display: grid;
-  font-size: 0.87rem;
+  font-size: 0.82rem;
   gap: 3px;
 }
 
@@ -962,7 +1038,7 @@ legend {
 dl.properties {
   background: var(--card-bg);
   border-radius: var(--radius-card);
-  box-shadow: 0 0 0 1px var(--card-shade), 0 1px 3px 1px var(--card-shade), 0 2px 6px 2px var(--card-shade);
+  box-shadow: var(--card-shadow);
   display: grid;
   grid-template-columns: minmax(0, auto) minmax(0, 1fr);
 }
@@ -1003,7 +1079,7 @@ table {
 
 caption {
   color: var(--dim);
-  font-size: 0.87rem;
+  font-size: 0.82rem;
   padding: var(--s2) var(--s2) var(--s1);
   text-align: left;
 }
@@ -1028,7 +1104,7 @@ td.wrap.long {
 
 thead th {
   color: var(--dim);
-  font-size: 0.87rem;
+  font-size: 0.82rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1107,7 +1183,7 @@ table.entries tbody tr:hover {
   background: var(--control-bg);
   border-radius: 999px;
   display: inline-block;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 700;
   line-height: 1.5;
   padding: 0 9px;
@@ -1201,14 +1277,13 @@ ul.left-alone {
 
 .status-page > .icon {
   color: var(--dim);
-  height: 96px;
-  margin-bottom: var(--s2);
-  opacity: 0.7;
-  width: 96px;
+  height: 128px;
+  margin-bottom: var(--s4);
+  width: 128px;
 }
 
 .status-page .status-title {
-  font-size: 1.6rem;
+  font-size: 1.81rem;
   font-weight: 800;
   line-height: 1.2;
 }
@@ -1219,7 +1294,28 @@ ul.left-alone {
 }
 
 .status-page .actions {
-  margin-top: var(--s2);
+  margin-top: var(--s4);
+}
+
+/* The compact status page, where there is little room. */
+@media (max-width: 700px) {
+  .status-page {
+    padding: var(--s4) var(--s2);
+  }
+
+  .status-page > .icon {
+    height: 96px;
+    margin-bottom: var(--s2);
+    width: 96px;
+  }
+
+  .status-page .status-title {
+    font-size: 1.36rem;
+  }
+
+  .status-page .actions {
+    margin-top: var(--s2);
+  }
 }
 
 /* ---------- Touch ---------- */
@@ -1302,14 +1398,14 @@ ul.left-alone {
   align-items: center;
   color: var(--dim);
   display: flex;
-  font-size: 0.87rem;
+  font-size: 0.82rem;
   font-weight: 700;
   gap: var(--s1);
   justify-content: space-between;
 }
 
 .tile .tile-figure {
-  font-size: 1.6rem;
+  font-size: 1.81rem;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   line-height: 1.25;
@@ -1318,7 +1414,7 @@ ul.left-alone {
 
 .tile .tile-note {
   color: var(--dim);
-  font-size: 0.87rem;
+  font-size: 0.82rem;
 }
 
 .tile.attention .tile-figure {
@@ -1390,7 +1486,7 @@ ul.left-alone {
 
 .documents li > span {
   color: var(--dim);
-  font-size: 0.87rem;
+  font-size: 0.82rem;
 }
 
 .connection-code {
@@ -1404,5 +1500,5 @@ ul.left-alone {
 
 .suggested-match {
   color: var(--dim);
-  font-size: 0.87rem;
+  font-size: 0.82rem;
 }
