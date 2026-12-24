@@ -1,5 +1,6 @@
 // Corg's own script: the choice between following the system, light and
-// dark, and opening the sidebar on a narrow screen. It is loaded in the head
+// dark, opening the sidebar on a narrow screen, and putting a pasted or dropped
+// file into the page's file entry. It is loaded in the head
 // without "defer", so the choice is applied before the first paint.
 (function () {
   "use strict";
@@ -85,6 +86,105 @@
       }
     } else if (target.closest(".scrim")) {
       closeSidebar(shell);
+    }
+  });
+
+  // Whether a file entry takes the file, by its "accept" list of types and
+  // endings. An entry without a list takes every file.
+  function accepts(entry, pasted) {
+    var listed = (entry.getAttribute("accept") || "").toLowerCase().split(",");
+    var name = pasted.name.toLowerCase();
+    var type = pasted.type.toLowerCase();
+    var any = true;
+    for (var i = 0; i < listed.length; i++) {
+      var one = listed[i].trim();
+      if (!one) {
+        continue;
+      }
+      any = false;
+      if (one.charAt(0) === "." ? name.slice(-one.length) === one : one === type) {
+        return true;
+      }
+    }
+    return any;
+  }
+
+  // Puts the first of the files that the page's file entry takes into that
+  // entry, as if the person had selected it, and says whether one was taken.
+  // The person still presses the button. With several entries, the one in
+  // the form that has the focus takes it.
+  function take(given) {
+    if (!given || given.length === 0 || typeof DataTransfer !== "function") {
+      return false;
+    }
+    var entries = document.querySelectorAll('input[type="file"]');
+    if (entries.length === 0) {
+      return false;
+    }
+    var focused = document.activeElement ? document.activeElement.closest("form") : null;
+    var entry = (focused && focused.querySelector('input[type="file"]')) || entries[0];
+    var taken = null;
+    for (var i = 0; i < given.length && !taken; i++) {
+      if (accepts(entry, given[i])) {
+        taken = given[i];
+      }
+    }
+    if (!taken) {
+      return false;
+    }
+    var files = new DataTransfer();
+    files.items.add(taken);
+    entry.files = files.files;
+    entry.dispatchEvent(new Event("change", { bubbles: true }));
+    entry.scrollIntoView({ block: "center" });
+    entry.focus();
+    return true;
+  }
+
+  // A copied image or PDF that is pasted anywhere on a page goes into the
+  // page's file entry.
+  document.addEventListener("paste", function (event) {
+    if (event.clipboardData && take(event.clipboardData.files)) {
+      event.preventDefault();
+    }
+  });
+
+  // So does a file that is dropped anywhere on the page. While a file is
+  // over a page that has a file entry, the entry is marked as the place it
+  // goes to, and the browser does not open the file in place of the page.
+  function carriesFiles(event) {
+    var types = event.dataTransfer ? event.dataTransfer.types : null;
+    if (!types || !document.querySelector('input[type="file"]')) {
+      return false;
+    }
+    for (var i = 0; i < types.length; i++) {
+      if (types[i] === "Files") {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  document.addEventListener("dragover", function (event) {
+    if (carriesFiles(event)) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+      root.classList.add("dropping");
+    }
+  });
+
+  document.addEventListener("dragleave", function (event) {
+    // The pointer left the window, not only one part of the page.
+    if (!event.relatedTarget) {
+      root.classList.remove("dropping");
+    }
+  });
+
+  document.addEventListener("drop", function (event) {
+    root.classList.remove("dropping");
+    if (carriesFiles(event)) {
+      event.preventDefault();
+      take(event.dataTransfer.files);
     }
   });
 

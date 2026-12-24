@@ -113,14 +113,14 @@
     {% endfor %}
   </ul>
   {% endif %}
-  <form class="rows" method="post" action="/returns/{{ id }}/documents" enctype="multipart/form-data">
-    <label>Attach a PDF, a photo or a screenshot
-      <input type="file" name="file" accept="application/pdf,image/jpeg,image/png" required>
-    </label>
-    <div>
-      <span class="row-text caption">The file must be a PDF, a JPEG or a PNG of at most {{ max_document_megabytes }} MB.</span>
-      <button>Attach Document</button>
-    </div>
+  <form class="group" method="post" action="/returns/{{ id }}/documents" enctype="multipart/form-data">
+  <label class="dropzone">
+    <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5v8M5 6.5l3 3 3-3"/><path d="M2.5 10.5v2a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-2"/></svg>
+    <span class="dropzone-title"><span class="js-only">Drop an Image or PDF Here</span><span class="no-js">Select a File</span></span>
+    <span class="dropzone-description"><span class="js-only">You can also paste a copied file on this page, or select a file.</span> A PDF, a JPEG or a PNG of at most {{ max_document_megabytes }} MB.</span>
+    <input type="file" name="file" accept="application/pdf,image/jpeg,image/png" required>
+  </label>
+    <div class="actions end"><button>Attach Document</button></div>
   </form>
 </section>
 <section class="group">

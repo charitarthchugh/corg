@@ -23,10 +23,13 @@
 </div>
 {% else %}
 <form id="import" class="group" method="post" action="/import" enctype="multipart/form-data">
+  <label class="dropzone">
+    <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5v8M5 6.5l3 3 3-3"/><path d="M2.5 10.5v2a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-2"/></svg>
+    <span class="dropzone-title"><span class="js-only">Drop a File Here</span><span class="no-js">Select a File</span></span>
+    <span class="dropzone-description"><span class="js-only">You can also paste a copied file on this page, or select a file.</span> A saved page, a PDF or a photo of at most {{ max_document_megabytes }} MB.</span>
+    <input type="file" name="file" accept="application/pdf,text/html,image/jpeg,image/png,.pdf,.html,.htm,.jpg,.jpeg,.png" required>
+  </label>
   <div class="rows">
-    <label>The saved page, PDF or photo
-      <input type="file" name="file" accept="application/pdf,text/html,image/jpeg,image/png,.pdf,.html,.htm,.jpg,.jpeg,.png" required>
-    </label>
     <label>Membership
       <select name="membership_id">
         {% for membership in memberships %}
@@ -35,7 +38,7 @@
       </select>
     </label>
   </div>
-  <p>The file can be at most {{ max_document_megabytes }} MB. Corg keeps it as a document of the purchase or return. A saved page is kept without its scripts and without login tokens.</p>
+  <p>Corg keeps the file as a document of the purchase or return. Corg removes the scripts and login tokens from a saved page.</p>
 </form>
 <section class="group">
   <div class="group-header"><h2>What Corg Reads</h2></div>

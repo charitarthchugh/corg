@@ -337,9 +337,11 @@ code {
   color: var(--active-toggle-fg);
 }
 
-/* Without the script nothing is remembered, so the switch is not shown. */
+/* Without the script nothing is remembered, so the switch is not shown.
+   The same holds for a note about what only the script does. */
 html:not(.js) .theme-switch,
-html:not(.js) .sidebar-toggle {
+html:not(.js) .sidebar-toggle,
+html:not(.js) .js-only {
   display: none;
 }
 
@@ -773,7 +775,56 @@ input[type="file"]::file-selector-button {
   font-weight: 700;
   margin-right: var(--s2);
   min-height: 34px;
-  padding: 3px var(--s3);
+  padding: 5px 17px;
+}
+
+/* The box that a file is dropped on, pasted into or selected in. While a
+   file is held over the page, the box shows that the file goes there. */
+.dropzone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+  display: grid;
+  gap: var(--s1);
+  justify-items: center;
+  padding: var(--s6) var(--s3);
+  text-align: center;
+}
+
+.dropzone:hover {
+  background: var(--row-hover-bg);
+}
+
+.dropzone > .icon {
+  color: var(--dim);
+  height: 48px;
+  margin-bottom: var(--s1);
+  width: 48px;
+}
+
+.dropzone-title {
+  font-size: 1.36rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.dropzone-description {
+  color: var(--dim);
+  max-width: 46ch;
+}
+
+.dropzone input[type="file"] {
+  margin-top: var(--s2);
+}
+
+html.dropping .dropzone {
+  background: color-mix(in srgb, var(--accent-bg) 10%, transparent);
+  border-color: var(--accent-bg);
+  border-style: solid;
+}
+
+html.js .no-js {
+  display: none;
 }
 
 progress {
