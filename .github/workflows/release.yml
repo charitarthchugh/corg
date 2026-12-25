@@ -49,9 +49,17 @@ jobs:
           repository=${{ github.repository }}
           image=ghcr.io/${repository,,}
           echo "$GITHUB_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
-          docker tag corg "$image:${TAG#v}"
-          docker push "$image:${TAG#v}"
+          # ghcr.io sometimes refuses the first push of a new package, so try
+          # three times before the release fails.
+          publish() {
+            docker tag corg "$1"
+            for attempt in 1 2 3; do
+              if docker push "$1"; then return 0; fi
+              sleep 15
+            done
+            return 1
+          }
+          publish "$image:${TAG#v}"
           if [[ $LATEST == true ]]; then
-            docker tag corg "$image:latest"
-            docker push "$image:latest"
+            publish "$image:latest"
           fi
