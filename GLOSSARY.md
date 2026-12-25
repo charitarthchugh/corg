@@ -11,7 +11,7 @@ The group of people who share one purchase history. Everyone in a household sees
 _Avoid_: Account, family, group
 
 **Membership**:
-A Costco membership that a purchase or return was made on. A household can have several.
+A Costco membership that a purchase or return was made on. A household can have several, and each has at most two Cardholders.
 _Avoid_: Account, card
 
 **Owner**:
@@ -19,8 +19,16 @@ The person who runs the installation: they manage people, settings and backups. 
 _Avoid_: Admin
 
 **Member**:
-A person in the household who can see and change purchases and returns but not manage the installation. Unrelated to holding a Costco membership.
+A person in the household who can see and change purchases and returns but not manage the installation. Unrelated to being a Cardholder: an Owner or a Member can be one, or neither.
 _Avoid_: User, Costco member
+
+**Cardholder**:
+A person in the household whose name is on a Costco membership. A membership has at most two, and a person can be one on several memberships.
+_Avoid_: Primary member, household member
+
+**AI Client**:
+A program that works with the household's purchases and returns for a person, through the tools of Corg's MCP server. It acts as the person who connected it.
+_Avoid_: Agent, bot, chatbot
 
 ### Buying
 
@@ -103,8 +111,8 @@ _Avoid_: Refund, partial return
 ### Evidence
 
 **Document**:
-A saved PDF, photo or screenshot that is evidence of a purchase or return. One purchase or return can have several, or none.
-_Avoid_: Attachment, file
+A file a person gave Corg, kept as it was given: the receipt, order page or photo that a purchase or return was read from, or evidence added later. One purchase or return can have several, or none.
+_Avoid_: Attachment, file, original
 
 **Receipt**:
 A document issued by Costco for a purchase or return. Never the purchase or return itself.

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{# The shell of every signed-in page: the sidebar of destinations, the header
+   bar with the page's title and primary action, and the content in a clamp.
+   A page marks its destination with a nav_ block. #}
+{% block body %}
+<div class="shell" id="shell">
+  <a class="skip" href="#content">Skip to the content</a>
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-inner">
+    <div class="sidebar-header"><a href="/">Corg</a></div>
+    <nav class="sidebar-nav" aria-label="Destinations">
+      <ul>
+        <li><a href="/"{% block nav_dashboard %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7.5 8 2.5l6 5"/><path d="M3.5 6.5v7h9v-7"/><path d="M6.5 13.5v-4h3v4"/></svg><span>Dashboard</span></a></li>
+      </ul>
+      <ul>
+        <li><a href="/purchases"{% block nav_purchases %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 1.5h9v13l-1.5-1-1.5 1-1.5-1-1.5 1-1.5-1-1.5 1z"/><path d="M6 5h4M6 8h4"/></svg><span>Purchases</span></a></li>
+        <li><a href="/returns"{% block nav_returns %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10"/><path d="M2.5 6.5h7a4 4 0 0 1 0 8H7"/></svg><span>Returns</span></a></li>
+        <li><a href="/kept"{% block nav_kept %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5 8 2l6 3v6l-6 3-6-3z"/><path d="M2 5l6 3 6-3M8 8v6"/></svg><span>Kept</span></a></li>
+      </ul>
+      <ul>
+        <li><a href="/needs-review"{% block nav_needs_review %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg><span>Needs Review</span></a></li>
+        <li><a href="/returns/unmatched"{% block nav_unmatched %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l3-3"/><path d="M7 4.5l1-1A3.2 3.2 0 0 1 12.5 8l-1 1"/><path d="M9 11.5l-1 1A3.2 3.2 0 0 1 3.5 8l1-1"/></svg><span>Unmatched</span></a></li>
+      </ul>
+      <ul>
+        <li><a href="/import"{% block nav_import %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8M4.5 7 8 10.5 11.5 7"/><path d="M2.5 10.5v3h11v-3"/></svg><span>Import</span></a></li>
+        <li><a href="/extension"{% block nav_extension %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M1.5 6h13M4 4.3h.01M6 4.3h.01"/></svg><span>Browser Extension</span></a></li>
+        <li><a href="/ai-clients"{% block nav_ai_clients %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/><path d="M6 7h.01M8 7h.01M10 7h.01"/></svg><span>AI Clients</span></a></li>
+      </ul>
+      <ul>
+        <li><a href="/memberships"{% block nav_memberships %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M1.5 6.5h13M4 10h3"/></svg><span>Memberships</span></a></li>
+        <li><a href="/categories"{% block nav_categories %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2.5h5L14 9l-4.5 4.5-7-7z"/><circle cx="5.5" cy="5.5" r="1"/></svg><span>Categories</span></a></li>
+        <li><a href="/trash"{% block nav_trash %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/></svg><span>Trash</span></a></li>
+      </ul>
+      {% if shell.owner %}
+      <ul>
+        <li><a href="/people"{% block nav_people %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4"/><path d="M10.5 3.2a2.5 2.5 0 0 1 0 4.6M12.5 10c1.3.6 2 1.8 2 3.5"/></svg><span>People</span></a></li>
+        <li><a href="/settings"{% block nav_settings %}{% endblock %}><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h6M12 4.5h2M2 11.5h2M8 11.5h6"/><circle cx="10" cy="4.5" r="2"/><circle cx="6" cy="11.5" r="2"/></svg><span>Settings</span></a></li>
+      </ul>
+      {% endif %}
+    </nav>
+    <div class="sidebar-footer">
+      <div class="theme-switch" role="group" aria-label="Style">
+        <button type="button" data-theme-choice="system" aria-pressed="true" title="Follow system">System</button>
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+      </div>
+      <div class="person">
+        <span>Signed in as {{ shell.signed_in_as }}</span>
+        <form method="post" action="/sign-out"><button class="flat">Sign Out</button></form>
+      </div>
+    </div>
+    </div>
+  </aside>
+  <div class="scrim"></div>
+  <div class="page">
+    <header class="headerbar">
+      <div class="headerbar-start">
+        <button type="button" class="flat icon-only sidebar-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="Destinations" title="Destinations"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
+      </div>
+      <h1>{% block heading %}{% endblock %}</h1>
+      <div class="headerbar-end">{% block action %}{% endblock %}</div>
+    </header>
+    <main id="content">
+      <div class="clamp{% block width %}{% endblock %}">
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+</div>
+{% endblock %}

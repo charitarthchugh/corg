@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Corg</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <h1>Corg</h1>
+
+    <section id="notice" hidden>
+      <h2>Before You Use This</h2>
+      <p>This extension reads the receipt or order on a costco.com page and sends it to your own Corg installation.</p>
+      <p><strong>It is possible that it does not comply with Costco's terms of use.</strong> These terms restrict software that reads the site. You decide if you use it. Without it, you can save a page or a PDF and upload it in Corg, in Import.</p>
+      <p>It reads a page only when you press Save, and sends only the receipt or order. It never reads or sends your Costco login, cookies or the scripts of the page. It does not send requests to Costco.</p>
+      <button id="accept" class="suggested">Accept and Continue</button>
+    </section>
+
+    <section id="connect" hidden>
+      <h2>Connect to Your Installation</h2>
+      <p>In Corg, open Browser Extension. Make a connection and copy its code.</p>
+      <form id="connect-form">
+        <label>Corg's address
+          <input id="address" placeholder="http://localhost:3000" autocomplete="off" required>
+        </label>
+        <label>Connection code
+          <input id="code" type="password" autocomplete="off" required>
+        </label>
+        <button class="suggested">Connect</button>
+      </form>
+      <p>Your browser will ask for permission for the extension to connect to that address. It is the only site that the extension can connect to.</p>
+    </section>
+
+    <section id="main" hidden>
+      <p id="connected-to"></p>
+      <label id="membership-choice" hidden>Membership of the purchase
+        <select id="membership"></select>
+      </label>
+      <button id="save" class="suggested">Save This Page</button>
+      <button id="several">Save Several Purchases</button>
+      <h2>Saved From This Browser</h2>
+      <p id="no-saves">Nothing yet</p>
+      <ol id="saves"></ol>
+      <button id="disconnect" class="quiet">Disconnect This Browser</button>
+      <p class="small">To revoke the access of this browser, open Browser Extension in Corg</p>
+    </section>
+
+    <p id="message" role="alert" hidden></p>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

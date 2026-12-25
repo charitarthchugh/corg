@@ -1,0 +1,50 @@
+{
+  "kind": "online_order",
+  "adds_up": true,
+  "order_number": "1000000003",
+  "date": "2026-11-09",
+  "lines": [
+    {
+      "item_number": "9000201",
+      "name": "Kirkland Signature Bath Tissue, 2-Ply, 380 Sheets, 30 Rolls",
+      "quantity": 1,
+      "unit_price_cents": 2799,
+      "price_cents": 2799,
+      "discount_cents": 0,
+      "progress": "delivered"
+    },
+    {
+      "item_number": "9100002",
+      "name": "Synthetic Stainless Steel Water Bottle, 2-pack",
+      "quantity": 2,
+      "unit_price_cents": 1999,
+      "price_cents": 3998,
+      "discount_cents": 0,
+      "progress": "shipped"
+    },
+    {
+      "item_number": "9100003",
+      "name": "Synthetic LED Desk Lamp",
+      "quantity": 1,
+      "unit_price_cents": 3499,
+      "price_cents": 3499,
+      "discount_cents": 0,
+      "progress": "ordered"
+    },
+    {
+      "item_number": "9100001",
+      "name": "Synthetic Cordless Glue Gun",
+      "quantity": 1,
+      "unit_price_cents": 3799,
+      "price_cents": 3799,
+      "discount_cents": 0,
+      "progress": "cancelled"
+    }
+  ],
+  "subtotal_cents": 10296,
+  "order_discount_cents": 1000,
+  "shipping_cents": 499,
+  "fees_cents": 0,
+  "tax_cents": 767,
+  "total_cents": 10562
+}

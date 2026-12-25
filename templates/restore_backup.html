@@ -1,0 +1,17 @@
+{% extends "lone.html" %}
+{% block title %}Restore a Backup{% endblock %}
+{% block heading %}Restore a Backup{% endblock %}
+{% block lead %}<p>Select a backup from a Corg installation. Corg puts all its records, documents and people into this new installation. Each person signs in with the same name and password.</p>{% endblock %}
+{% block content %}
+<p class="dim">A backup does not contain the photo-reading models. After the restore, the Owner can download them again in Settings.</p>
+{% include "error.html" %}
+<form class="group" method="post" action="/setup/restore" enctype="multipart/form-data">
+  <div class="rows stacked">
+    <label>Backup
+      <input name="file" type="file" accept=".zip,application/zip" required>
+    </label>
+  </div>
+  <button class="suggested pill">Restore Backup</button>
+</form>
+<p class="lone-footer"><a href="/setup">Set up without a backup</a></p>
+{% endblock %}

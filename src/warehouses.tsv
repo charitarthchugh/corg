@@ -1,0 +1,661 @@
+number	name	city	state
+1	Seattle	Seattle	WA
+2	Portland	Portland	OR
+6	Tukwila	Tukwila	WA
+8	Kirkland	Kirkland	WA
+9	Aloha	Aloha	OR
+10	Anchorage	Anchorage	AK
+13	Silverdale	Silverdale	WA
+17	Eugene	Eugene	OR
+21	Danville	Danville	CA
+25	Reno	Reno	NV
+28	Laguna Niguel	Laguna Niguel	CA
+29	Roseville CA	Roseville	CA
+31	Fresno	Fresno	CA
+38	Stockton	Stockton	CA
+41	Santa Rosa	Santa Rosa	CA
+48	Van Nuys	Van Nuys	CA
+61	Federal Way	Federal Way	WA
+63	NE Anchorage	Anchorage	AK
+64	Tumwater	Tumwater	WA
+67	Missoula	Missoula	MT
+88	Pompano	Pompano Beach	FL
+91	Davie	Davie	FL
+93	Palm Beach Gardens	Palm Beach Gardens	FL
+95	Tacoma	Tacoma	WA
+96	Bozeman	Bozeman	MT
+97	Clackamas	Clackamas	OR
+103	Clarkston	Clarkston	WA
+106	Aurora Village	Shoreline	WA
+107	Juneau	Juneau	AK
+110	Issaquah	Issaquah	WA
+111	Tigard	Tigard	OR
+112	Wenatchee	East Wenatchee	WA
+113	Salt Lake City	Salt Lake City	UT
+114	Everett WA	Everett	WA
+115	Lynnwood Business Center	Lynnwood	WA
+116	Albuquerque	Albuquerque	NM
+117	Westlake Village	Westlake Village	CA
+118	San Leandro	San Leandro	CA
+119	Maui	Kahului	HI
+120	Hawaii Kai	Honolulu	HI
+121	El Centro	El Centro	CA
+122	Tustin Ranch	Tustin	CA
+124	Vista	Vista	CA
+125	Eureka	Eureka	CA
+126	Garden Grove	Garden Grove	CA
+127	Carson City	Carson City	NV
+128	Simi Valley	Simi Valley	CA
+129	Santa Clara	Santa Clara	CA
+130	Los Feliz	Los Angeles	CA
+131	Sand City	Sand City	CA
+140	Kona	Kailua Kona	HI
+141	Novato	Novato	CA
+142	Merced	Merced	CA
+143	Mountain View	Mountain View	CA
+144	San Francisco	San Francisco	CA
+145	Twin Falls	Twin Falls	ID
+146	Livermore	Livermore	CA
+147	Foster City	Foster City	CA
+148	San Jose	San Jose	CA
+149	Santa Cruz	Santa Cruz	CA
+180	Lantana	Lantana	FL
+181	Miami Lakes	Miami Lakes	FL
+183	Altamonte Springs	Altamonte Springs	FL
+185	E Orlando	Winter Park	FL
+187	Gwinnett	Duluth	GA
+188	Perimeter	Atlanta	GA
+189	Town Center	Kennesaw	GA
+202	Norfolk	Norfolk	VA
+203	Glen Burnie	Glen Burnie	MD
+204	Fairfax	Fairfax	VA
+205	W Henrico	Glen Allen	VA
+206	Nesconset	Nesconset	NY
+208	White Marsh	Baltimore	MD
+213	Gaithersburg	Gaithersburg	MD
+214	Beltsville	Beltsville	MD
+218	Sterling	Sterling	VA
+222	Hazlet	Hazlet	NJ
+225	Manassas	Manassas	VA
+226	Westbury	Westbury	NY
+227	Newington	Springfield	VA
+230	Holbrook	Holbrook	NY
+233	Pentagon City	Arlington	VA
+237	Melville	Melville	NY
+238	Harrisonburg	Harrisonburg	VA
+239	Winchester	Winchester	VA
+240	Commack	Commack	NY
+241	New Rochelle	New Rochelle	NY
+243	Queens	Long Island City	NY
+244	East Hanover	East Hanover	NJ
+245	King Of Prussia	King Of Prussia	PA
+246	Christiana	Newark	DE
+247	Newport News	Newport News	VA
+248	Montgomeryville	North Wales	PA
+249	Durham	Durham	NC
+301	Danvers	Danvers	MA
+302	West Springfield	West Springfield	MA
+303	Avon MA	Avon	MA
+304	Brookfield	Brookfield	CT
+305	Nanuet	Nanuet	NY
+306	Clifton	Clifton	NJ
+307	Nashua	Nashua	NH
+308	Waltham	Waltham	MA
+310	Lawrence NY	Lawrence	NY
+312	Milford	Milford	CT
+313	Waterbury	Waterbury	CT
+314	Colchester	Colchester	VT
+315	Wharton	Wharton	NJ
+316	Staten Island	Staten Island	NY
+317	Lancaster PA	Lancaster	PA
+318	Brooklyn	Brooklyn	NY
+319	Dedham	Dedham	MA
+320	Union	Union	NJ
+321	Yonkers	Yonkers	NY
+322	Bridgewater	Bridgewater	NJ
+323	Edison	Edison	NJ
+324	Norwalk CT	Norwalk	CT
+325	Arundel Mills	Hanover	MD
+326	Port Chester	Port Chester	NY
+327	Harrisburg	Harrisburg	PA
+328	Cranberry Township	Cranberry Township	PA
+329	Ocean Township	Ocean	NJ
+330	Frederick	Frederick	MD
+332	Robinson	Pittsburgh	PA
+333	Everett MA	Everett	MA
+334	Chantilly	Chantilly	VA
+335	Carolina	San Juan	PR
+336	Clearwater	Clearwater	FL
+337	Leesburg	Leesburg	VA
+338	Myrtle Beach	Myrtle Beach	SC
+339	Greensboro	Greensboro	NC
+340	Fredericksburg	Fredericksburg	VA
+341	Commerce Township	Commerce Township	MI
+342	Naperville	Naperville	IL
+343	Avon OH	Avon	OH
+344	Mayfield Heights	Cleveland	OH
+345	Boca Raton	Boca Raton	FL
+346	Castleton	Indianapolis	IN
+347	Fortune Park	Indianapolis	IN
+348	Glenview	Glenview	IL
+349	Lenexa	Lenexa	KS
+351	Fort Myers	Fort Myers	FL
+352	NE Memphis	Cordova	TN
+353	SE Memphis	Memphis	TN
+354	Naples	Naples	FL
+356	Huntsville	Huntsville	AL
+357	E Jacksonville	Jacksonville	FL
+358	Brandon	Brandon	FL
+359	Charlotte	Charlotte	NC
+360	Charleston	Charleston	SC
+361	Winston Salem	Winston Salem	NC
+362	Hoover	Hoover	AL
+363	E Bayamon	Bayamon	PR
+364	W Bayamon	Bayamon	PR
+365	Caguas	Caguas Bairoa Ward	PR
+366	Mall Of Georgia	Buford	GA
+367	Matthews	Matthews	NC
+368	S St Louis	Saint Louis	MO
+369	Overland Park	Overland Park	KS
+370	Merrillville	Merrillville	IN
+371	Bloomingdale	Bloomingdale	IL
+372	Coon Rapids	Minneapolis	MN
+373	Independence	Independence	MO
+374	Lakeside	Shelby Township	MI
+376	Auburn Hills	Auburn Hills	MI
+377	St Louis Park	Saint Louis Park	MN
+378	Lake Zurich	Lake Zurich	IL
+380	Lincoln Park	Chicago	IL
+382	St Peters	Saint Peters	MO
+383	Niles	Niles	IL
+384	Deerfield	Cincinnati	OH
+386	Brentwood TN	Brentwood	TN
+387	Schaumburg	Schaumburg	IL
+388	Oak Brook	Oak Brook	IL
+390	Middlebelt	Livonia	MI
+391	Haggerty	Livonia	MI
+393	Madison Heights	Madison Heights	MI
+394	Roseville MI	Roseville	MI
+401	Morena	San Diego	CA
+403	Santee	Santee	CA
+407	Tucson	Tucson	AZ
+410	Norwalk CA	Norwalk	CA
+411	Fountain Valley	Fountain Valley	CA
+412	Azusa	Azusa	CA
+418	Fullerton	Fullerton	CA
+420	Oxnard	Oxnard	CA
+422	S San Francisco	South San Francisco	CA
+423	Sunnyvale	Sunnyvale	CA
+424	Signal Hill	Signal Hill	CA
+427	Scottsdale	Scottsdale	AZ
+428	Alhambra	Alhambra	CA
+429	San Juan Capistrano	San Juan Capistrano	CA
+431	NW Tucson	Tucson	AZ
+432	Corona	Corona	CA
+436	Tempe	Tempe	AZ
+437	Northridge	Northridge	CA
+438	Rancho Cordova	Rancho Cordova	CA
+439	Aurora	Aurora	CO
+440	Westminster CO	Westminster	CO
+441	Palm Desert	Palm Desert	CA
+443	SW Denver	Littleton	CO
+445	Yorba Linda	Yorba Linda	CA
+447	Santa Clarita	Santa Clarita	CA
+452	Carmel Mountain	San Diego	CA
+453	Fairfield	Fairfield	CA
+454	Irvine	Irvine	CA
+455	Moreno Valley	Moreno Valley	CA
+460	Rancho Del Rey	Chula Vista	CA
+462	Carlsbad	Carlsbad	CA
+464	Sacramento	Sacramento	CA
+465	Thomas Road	Phoenix	AZ
+466	Prescott	Prescott	AZ
+468	Douglas County	Littleton	CO
+469	La Mesa	La Mesa	CA
+470	Almaden	San Jose	CA
+471	Cal Expo	Sacramento	CA
+472	Salinas	Salinas	CA
+473	Chino Hills	Chino Hills	CA
+474	Goleta	Goleta	CA
+475	El Camino	South San Francisco	CA
+478	San Bernardino	San Bernardino	CA
+479	Culver City	Marina Del Rey	CA
+480	Superior	Superior	CO
+481	Gilbert	Gilbert	AZ
+482	Richmond CA	Richmond	CA
+483	SE San Diego	San Diego	CA
+484	Orem	Orem	UT
+485	Waipio	Waipahu	HI
+486	Kennewick	Kennewick	WA
+487	Sandy	Sandy	UT
+488	Mission Valley	San Diego	CA
+489	Fort Worth	Fort Worth	TX
+490	N Phoenix	Phoenix	AZ
+491	Temecula	Temecula	CA
+563	Las Vegas Business Center	Las Vegas	NV
+564	Hawthorne Business Center	Hawthorne	CA
+569	Commerce Business Center	Commerce	CA
+578	San Diego Business Center	San Diego	CA
+579	Morrow Business Center	Morrow	GA
+580	Bedford Park Business Center	Chicago	IL
+621	Estero	Fort Myers	FL
+622	West Valley	Salt Lake City	UT
+623	Royal Palm Beach	Royal Palm Beach	FL
+624	Gig Harbor	Gig Harbor	WA
+625	Strongsville	Strongsville	OH
+626	Potomac Mills	Woodbridge	VA
+627	Fontana	Fontana	CA
+628	Grafton	Grafton	WI
+629	Thornton	Thornton	CO
+630	W Nashville	Nashville	TN
+631	Cumberland Mall	Atlanta	GA
+632	Columbus	Columbus	OH
+633	Helena	Helena	MT
+634	NE Louisville	Louisville	KY
+635	Wilmington	Wilmington	NC
+636	Duncanville	Duncanville	TX
+637	Gypsum	Gypsum	CO
+638	La Quinta	La Quinta	CA
+639	Sequim	Sequim	WA
+640	Kauai	Lihue	HI
+641	S Austin	Austin	TX
+642	Marysville WA	Marysville	WA
+643	SW Bakersfield	Bakersfield	CA
+644	SE Gilbert	Gilbert	AZ
+645	Raleigh	Raleigh	NC
+646	Sparks	Sparks	NV
+647	Orland Park	Orland Park	IL
+648	Maple Grove	Maple Grove	MN
+649	Homestead	Homestead	PA
+650	Denver Business Center	Denver	CO
+651	Orlando Business Center	Orlando	FL
+652	Minneapolis Business Center	Minneapolis	MN
+653	Burbank Business Center	North Hollywood	CA
+654	S San Francisco Business Center	South San Francisco	CA
+655	Dallas Business Center	Dallas	TX
+657	N Fresno	Fresno	CA
+658	Tracy	Tracy	CA
+659	Rohnert Park	Rohnert Park	CA
+660	Puyallup	Puyallup	WA
+661	Modesto	Modesto	CA
+662	Burlington WA	Burlington	WA
+663	Concord	Concord	CA
+664	E Plano	Plano	TX
+667	SE Albuquerque	Albuquerque	NM
+668	Arlington	Arlington	TX
+669	Southlake	Southlake	TX
+670	Spokane	Spokane	WA
+671	Hawthorne	Hawthorne	CA
+672	St George	Saint George	UT
+673	Henderson	Henderson	NV
+674	Glendale	Glendale	AZ
+675	Willowbrook	Houston	TX
+676	Arvada	Arvada	CO
+677	Burbank	Burbank	CA
+678	Rancho Cucamonga	Rancho Cucamonga	CA
+679	City Of Industry	City Of Industry	CA
+680	Bunker Hill	Houston	TX
+681	Austin	Austin	TX
+682	Albany OR	Albany	OR
+683	Lewisville	Lewisville	TX
+684	W Plano	Plano	TX
+685	Summerlin	Las Vegas	NV
+686	Montclair	Montclair	CA
+687	Iwilei	Honolulu	HI
+688	Bakersfield	Bakersfield	CA
+689	NW San Antonio	San Antonio	TX
+690	Laguna Marketplace	Laguna Niguel	CA
+691	Avondale	Avondale	AZ
+692	Hillsboro	Hillsboro	OR
+693	Sonterra Park	San Antonio	TX
+694	Vacaville	Vacaville	CA
+729	Hackensack Business Center	Hackensack	NJ
+733	Lehi	Lehi	UT
+734	Nampa	Nampa	ID
+735	Bountiful	West Bountiful	UT
+736	Chandler	Chandler	AZ
+737	Centennial	Las Vegas	NV
+738	Cave Creek	Phoenix	AZ
+739	Brick Township	Brick	NJ
+740	Lacey	Lacey	WA
+741	San Luis Obispo	San Luis Obispo	CA
+742	Pembroke Pines	Pembroke Pines	FL
+743	Alpharetta	Alpharetta	GA
+744	Wyoming	Wyoming	MI
+746	Lake Elsinore	Lake Elsinore	CA
+747	Woodinville	Woodinville	WA
+748	Cypress CA	Cypress	CA
+749	Mt Laurel	Mount Laurel	NJ
+760	Gilroy	Gilroy	CA
+761	Boise	Boise	ID
+762	Lancaster CA	Lancaster	CA
+764	Murray	Murray	UT
+765	Folsom	Folsom	CA
+766	Wilsonville	Wilsonville	OR
+767	Fife Business Center	Fife	WA
+768	El Paso	El Paso	TX
+769	Inglewood	Inglewood	CA
+770	South Ogden	Ogden	UT
+771	Citrus Heights	Citrus Heights	CA
+772	Vancouver WA	Vancouver	WA
+773	Coeur d Alene	Coeur D' Alene	ID
+774	Lake In The Hills	Lake In The Hills	IL
+775	Poway	Poway	CA
+777	La Habra	La Habra	CA
+778	Fremont	Fremont	CA
+779	Mt Prospect	Mount Prospect	IL
+780	Enfield	Enfield	CT
+781	Chula Vista	Chula Vista	CA
+782	Turlock	Turlock	CA
+783	Eden Prairie	Eden Prairie	MN
+784	Grand Rapids	Grand Rapids	MI
+785	Riverhead	Riverhead	NY
+786	Green Oak Township	Brighton	MI
+788	West Des Moines	West Des Moines	IA
+823	Hayward Business Center	Hayward	CA
+827	Phoenix Business Center	Phoenix	AZ
+848	San Jose Business Center	San Jose	CA
+893	Sacramento Business Center	Sacramento	CA
+943	Westminster Business Center	Westminster	CA
+947	Ontario Business Center	Ontario	CA
+1000	Columbia MD	Elkridge	MD
+1001	Tustin	Tustin	CA
+1002	Antioch	Antioch	CA
+1003	Woodland	Woodland	CA
+1004	NE San Jose	San Jose	CA
+1005	Greenville	Greenville	SC
+1006	Selma	Selma	TX
+1007	Toledo	Toledo	OH
+1008	Spartanburg	Spartanburg	SC
+1009	Montgomery	Montgomery	AL
+1010	Victorville	Victorville	CA
+1011	Chico	Chico	CA
+1012	Omaha	Omaha	NE
+1013	Union Gap	Union Gap	WA
+1014	E Colorado Springs	Colorado Springs	CO
+1015	San Dimas	San Dimas	CA
+1016	NW Albuquerque	Albuquerque	NM
+1017	Visalia	Visalia	CA
+1018	Galleria	Houston	TX
+1019	South Jordan	South Jordan	UT
+1020	Middleton	Middleton	WI
+1021	Maplewood	Maplewood	MN
+1022	Parker	Parker	CO
+1023	Kendall	Miami	FL
+1025	Manahawkin	Stafford Township	NJ
+1026	Tallahassee	Tallahassee	FL
+1027	Sheridan	Sheridan	CO
+1028	Mesa	Mesa	AZ
+1029	Covington WA	Covington	WA
+1030	W Colorado Springs	Colorado Springs	CO
+1031	Manteca	Manteca	CA
+1033	Pocatello	Pocatello	ID
+1037	Bloomfield	Bloomfield	MI
+1038	Kapolei	Kapolei	HI
+1039	Brandywine	Brandywine	MD
+1040	St Charles	Saint Charles	IL
+1042	Redwood City	Redwood City	CA
+1049	Rockwall	Rockwall	TX
+1050	Lakewood	Lakewood	CA
+1058	Paradise Valley	Phoenix	AZ
+1059	Warrenton	Warrenton	OR
+1060	Manchester MO	Manchester	MO
+1061	Hayward	Hayward	CA
+1062	Manhattan	New York	NY
+1070	Rego Park	Rego Park	NY
+1071	Pacoima	Pacoima	CA
+1073	Roseburg	Roseburg	OR
+1074	Mettawa	Mettawa	IL
+1078	Woodmore Towne Centre	Glenarden	MD
+1079	SW Tucson	Tucson	AZ
+1080	San Marcos	San Marcos	CA
+1081	Sanatoga	Pottstown	PA
+1083	Fort Oglethorpe	Ringgold	GA
+1084	Brookhaven	Atlanta	GA
+1085	Melrose Park	Melrose Park	IL
+1086	E Vancouver WA	Camas	WA
+1087	Burnsville	Burnsville	MN
+1088	Bolingbrook	Bolingbrook	IL
+1089	Chesterfield	North Chesterfield	VA
+1091	Lodi	Lodi	CA
+1093	Marlboro	Morganville	NJ
+1097	Frisco	Frisco	TX
+1101	Pewaukee	Pewaukee	WI
+1102	Augusta	Augusta	GA
+1103	Bucks County	Warminster	PA
+1106	Pittsfield Township	Ann Arbor	MI
+1107	Chicago South Loop	Chicago	IL
+1108	Pharr	Pharr	TX
+1110	Huntington Beach	Huntington Beach	CA
+1111	Coralville	Coralville	IA
+1114	Concordville	Glen Mills	PA
+1115	Mt Vernon	Alexandria	VA
+1116	Farragut	Knoxville	TN
+1118	Spanish Fork	Spanish Fork	UT
+1119	West Fargo ND	West Fargo	ND
+1120	Washington DC	Washington	DC
+1121	Sun Prairie	Sun Prairie	WI
+1122	Baxter	Baxter	MN
+1123	Sarasota Mall	Sarasota	FL
+1124	Wheaton	Wheaton	MD
+1125	Rochester MN	Rochester	MN
+1126	East Peoria	East Peoria	IL
+1146	Sugar Land	Sugar Land	TX
+1147	New Orleans	New Orleans	LA
+1152	Cedar Park TX	Cedar Park	TX
+1153	North Riverside IL	North Riverside	IL
+1156	Lexington	Lexington	KY
+1159	Sioux Falls	Sioux Falls	SD
+1160	Easton OH	Columbus	OH
+1161	Fort Wayne	Fort Wayne	IN
+1162	Bellevue	Bellevue	WI
+1163	Lubbock TX	Lubbock	TX
+1166	North Plainfield	North Plainfield	NJ
+1167	W Katy	Katy	TX
+1172	Baton Rouge	Baton Rouge	LA
+1173	N Fort Worth	Fort Worth	TX
+1174	North Brunswick	North Brunswick	NJ
+1175	Cumming	Cumming	GA
+1176	Syracuse	Camillus	NY
+1177	Wayne	Wayne	NJ
+1178	Timnath	Timnath	CO
+1183	Mishawaka	Granger	IN
+1184	Charlottesville	Charlottesville	VA
+1185	Centerville	Centerville	OH
+1189	The Woodlands	Conroe	TX
+1190	Lynnwood	Lynnwood	WA
+1191	Kalamazoo	Kalamazoo	MI
+1192	Mobile	Mobile	AL
+1194	Perrysburg	Perrysburg	OH
+1195	Rochester NY	Rochester	NY
+1196	New Britain	New Britain	CT
+1197	Florence	Florence	KY
+1198	Pleasant Prairie	Pleasant Prairie	WI
+1199	Princeton	Lawrence Township	NJ
+1200	Wichita	Wichita	KS
+1201	Lafayette	Lafayette	LA
+1202	Torrance	Torrance	CA
+1205	Woodland Hills	Woodland Hills	CA
+1206	Apex	Apex	NC
+1207	Tulsa	Tulsa	OK
+1208	Cypress TX	Cypress	TX
+1209	Menomonee Falls	Menomonee Falls	WI
+1211	Allentown	Allentown	PA
+1212	New Berlin	New Berlin	WI
+1214	Teterboro	Teterboro	NJ
+1215	Oceanside	Oceanside	NY
+1216	Bellingham	Bellingham	WA
+1221	Pearland	Pearland	TX
+1222	Grand Chute	Grand Chute	WI
+1225	Redmond	Redmond	WA
+1226	Boston Heights	Boston Heights	OH
+1227	S Indianapolis	Indianapolis	IN
+1228	Humble	Humble	TX
+1229	Miami	Miami	FL
+1232	Columbia SC	Columbia	SC
+1235	S Orlando	Orlando	FL
+1236	Flemington	Flemington	NJ
+1237	La Vista	La Vista	NE
+1238	Louisville	Louisville	KY
+1243	NW Columbus	Plain City	OH
+1244	Hanford	Hanford	CA
+1249	Wesley Chapel	Lutz	FL
+1262	W Tampa	Tampa	FL
+1266	Dallas	Dallas	TX
+1267	Great Oaks	San Jose	CA
+1268	N Kansas City	Kansas City	MO
+1272	Woodbury	Woodbury	MN
+1274	Elk Grove	Elk Grove	CA
+1275	Santa Maria	Santa Maria	CA
+1277	East Lansing	East Lansing	MI
+1278	Bonney Lake	Bonney Lake	WA
+1279	Traverse City	Traverse City	MI
+1284	McKinney	Mckinney	TX
+1285	Lincoln	Lincoln	NE
+1287	Central Point	Central Point	OR
+1294	W Jacksonville	Jacksonville	FL
+1295	Woodstock	Woodstock	GA
+1297	Ukiah	Ukiah	CA
+1298	N Spokane	Spokane	WA
+1317	Eastvale	Eastvale	CA
+1318	Monterey Park	Monterey Park	CA
+1319	Mt Pleasant	Mount Pleasant	SC
+1320	SW Henderson	Henderson	NV
+1322	Pflugerville	Pflugerville	TX
+1323	Coral Springs	Coral Springs	FL
+1325	Davenport	Davenport	IA
+1326	Owings Mills	Owings Mills	MD
+1330	Webster	Webster	TX
+1331	Evansville	Evansville	IN
+1332	N Miami	North Miami	FL
+1333	Mooresville	Mooresville	NC
+1334	Bayonne	Bayonne	NJ
+1341	Pleasanton	Pleasanton	CA
+1342	Fairbanks	Fairbanks	AK
+1343	Meridian	Meridian	ID
+1344	St Cloud	Saint Cloud	MN
+1350	Oklahoma City	Oklahoma City	OK
+1353	Loves Park	Loves Park	IL
+1360	Clovis	Clovis	CA
+1361	Sharpsburg	Sharpsburg	GA
+1363	Eagan	Eagan	MN
+1364	Bradenton	Bradenton	FL
+1366	Ridgeland	Ridgeland	MS
+1371	Loomis	Loomis	CA
+1372	E Lyme	East Lyme	CT
+1375	Surprise	Surprise	AZ
+1379	Idaho Falls	Idaho Falls	ID
+1380	Bismarck	Bismarck	ND
+1383	Saratoga Springs	Saratoga Springs	UT
+1384	Champaign	Champaign	IL
+1385	Georgetown	Georgetown	TX
+1388	Plainfield	Plainfield	IL
+1389	Dallas GA	Dallas	GA
+1390	Murrieta	Murrieta	CA
+1415	Cherry Hill	Cherry Hill	NJ
+1420	Midland	Midland	MI
+1422	Duluth	Duluth	MN
+1441	Riverton	Riverton	UT
+1442	Little Rock	Little Rock	AR
+1443	NE Naperville	Naperville	IL
+1444	Moore	Moore	OK
+1445	Redding	Redding	CA
+1448	Murfreesboro	Murfreesboro	TN
+1449	W San Antonio	San Antonio	TX
+1450	Melbourne	Melbourne	FL
+1485	Pooler	Pooler	GA
+1486	Springfield	Springfield	MO
+1487	Stafford Business Center	Stafford	TX
+1488	University City	Saint Louis	MO
+1491	Verona	Verona	WI
+1492	Salem	Salem	OR
+1493	South Windsor	South Windsor	CT
+1577	Avon IN	Avon	IN
+1581	San Marcos Business Center	San Marcos	CA
+1587	Garner	Raleigh	NC
+1588	Lake Stevens	Lake Stevens	WA
+1614	College Station	College Station	TX
+1615	St Augustine	St. Augustine	FL
+1620	Queen Creek	Queen Creek	AZ
+1621	Athens	Athens	GA
+1622	Puerto Rico Home Showroom	San Juan	PR
+1628	Longmont	Longmont	CO
+1629	Kyle	Kyle	TX
+1630	Ankeny	Ankeny	IA
+1632	Liberty Township	Liberty Township	OH
+1633	Logan	Logan	UT
+1634	Albany NY	Albany	NY
+1635	North Canton	North Canton	OH
+1640	North Tulsa	Tulsa	OK
+1644	Billings	Billings	MT
+1645	Celina	Celina	TX
+1646	Chaska	Chaska	MN
+1649	Clermont	Clermont	FL
+1652	NE Denver	Denver	CO
+1653	Buckeye	Buckeye	AZ
+1657	Scarborough ME	Scarborough	ME
+1658	Marysville CA	Linda	CA
+1659	Hendersonville	Hendersonville	TN
+1660	Newark	Newark	CA
+1661	Anchorage Business Center	Anchorage	AK
+1662	Brentwood CA	Brentwood	CA
+1663	Southfield Business Center	Southfield	MI
+1664	Eau Claire	Eau Claire	WI
+1665	St John Business Center	St. Louis	MO
+1666	Noblesville	Noblesville	IN
+1670	Covington LA	Covington	LA
+1674	Natomas	Sacramento	CA
+1675	Stockbridge	Mcdonough	GA
+1679	Napa	Napa	CA
+1680	Camarillo	Camarillo	CA
+1681	Daytona	Daytona Beach	FL
+1682	North Port	North Port	FL
+1683	Riverbank	Riverbank	CA
+1684	Vallejo	Vallejo	CA
+1685	Amherst	Amherst	NY
+1686	Mt Juliet	Mt. Juliet	TN
+1687	Tomball	Tomball	TX
+1690	NW Omaha	Omaha	NE
+1694	Prosper	Prosper	TX
+1696	Bend	Bend	OR
+1697	Richmond TX	Richmond	TX
+1698	Pearl City Home Showroom	Pearl City	HI
+1699	Anchorage Home Showroom	Anchorage	AK
+1700	Ontario Home Showroom	Ontario	CA
+1702	W Roseville CA	Roseville	CA
+1703	Ridgefield	Ridgefield	WA
+1704	Sharon	Sharon	MA
+1709	Spring Valley	Las Vegas	NV
+1712	Madison	Madison	AL
+1714	Indian Land	Indian Land	SC
+1715	Highland	Highland	CA
+1716	Genesee County	Flint	MI
+1717	Stuart	Stuart	FL
+1718	Richland	Richland	WA
+1719	Mechanicsburg	Mechanicsburg	PA
+1735	Weatherford	Weatherford	TX
+1738	The Villages	The Villages	FL
+1739	Allen	Allen	TX
+1741	N Visalia	Visalia	CA
+1743	Otsego	Otsego	MN
+1744	Fruitport	Fruitport	MI
+1746	Kalispell	Kalispell	MT
+1756	Midland TX	Midland	TX
+1763	Yorkville	Yorkville	IL
+1764	S St George	St. George	UT
+1765	Chandler Business Center	Chandler	AZ
+1766	New Braunfels	New Braunfels	TX
+1767	Liberty Hill	Liberty Hill	TX
+1769	Stone Mountain	Stone Mountain	GA
+1771	Forney	Forney	TX
+1779	Pensacola	Pensacola	FL
+1785	Brentwood Home Showroom	Brentwood	TN
+1794	The Colony	The Colony	TX
+1796	Syracuse UT	Syracuse	UT
+1801	E Colorado Springs Home Showroom	Colorado Springs	CO
+1803	Oconomowoc	Oconomowoc	WI
+1806	S Meridian	Meridian	ID
+1807	N Katy	Cypress	TX
+1808	Franklin	Franklin	WI
+1836	Lawrence KS	Lawrence	KS
+1838	Lees Summit	Lees Summit	MO

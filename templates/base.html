@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    {# Show the page that comes with an error, and never keep pages in the
+       browser's storage, where they would outlive signing out. #}
+    <meta name="htmx-config" content='{"historyCacheSize":0,"refreshOnHistoryMiss":true,"responseHandling":[{"code":"204","swap":false},{"code":"...","swap":true}]}'>
+    <title>{% block title %}{% endblock %} - Corg</title>
+    <link rel="stylesheet" href="/static/corg.css">
+    {# Not deferred: it applies the choice of light or dark before the first paint. #}
+    <script src="/static/corg.js"></script>
+    <script src="/static/htmx.min.js" defer></script>
+  </head>
+  <body hx-boost="true">
+    {% block body %}{% endblock %}
+  </body>
+</html>

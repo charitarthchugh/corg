@@ -1,0 +1,43 @@
+{
+  "kind": "warehouse_purchase",
+  "adds_up": false,
+  "receipt_number": "21099920300152611211010",
+  "warehouse": "SYNTHVILLE #999",
+  "date": "2026-11-21",
+  "time": "10:10",
+  "lines": [
+    {
+      "item_number": "9000101",
+      "name": "KS ORG EGGS",
+      "quantity": 1,
+      "unit_price_cents": 949,
+      "price_cents": 949,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "9000105",
+      "name": "KS OLIVE OIL",
+      "quantity": 1,
+      "unit_price_cents": 1899,
+      "price_cents": 1899,
+      "discount_cents": 0,
+      "taxed": false
+    },
+    {
+      "item_number": "9000202",
+      "name": "KS PAPER TWL",
+      "quantity": 1,
+      "unit_price_cents": 2199,
+      "price_cents": 2199,
+      "discount_cents": 400,
+      "taxed": true
+    }
+  ],
+  "subtotal_cents": 4847,
+  "order_discount_cents": 0,
+  "shipping_cents": 0,
+  "fees_cents": 0,
+  "tax_cents": 166,
+  "total_cents": 5013
+}

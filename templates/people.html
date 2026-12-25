@@ -1,0 +1,38 @@
+{% extends "shell.html" %}
+{% block title %}People{% endblock %}
+{% block nav_people %} aria-current="page"{% endblock %}
+{% block heading %}People{% endblock %}
+{% block content %}
+<ul class="boxed-list people">
+  {% for person in people %}
+  <li>
+    <span class="row-text">{{ person.name }} ({% if person.owner %}Owner{% else %}Member{% endif %})</span>
+    {% if !person.owner %}
+    <form method="post" action="/people/{{ person.id }}/remove" hx-confirm="Remove {{ person.name }}? This person will not be able to sign in.">
+      <button class="flat destructive">Remove {{ person.name }}</button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+<section class="group">
+  <div class="group-header">
+    <div>
+      <h2>Add a Member</h2>
+      <p>A Member can see and change purchases and returns. A Member cannot change people or settings.</p>
+    </div>
+  </div>
+  {% include "error.html" %}
+  <form class="group" method="post" action="/people">
+    <div class="rows">
+      <label>Name
+        <input name="name" value="{{ name }}" autocomplete="off" autocapitalize="none" required>
+      </label>
+      <label>Password (at least {{ min_password_length }} characters)
+        <input name="password" type="password" autocomplete="new-password" minlength="{{ min_password_length }}" required>
+      </label>
+    </div>
+    <div class="actions end"><button class="suggested">Add Member</button></div>
+  </form>
+</section>
+{% endblock %}

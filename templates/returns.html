@@ -1,0 +1,36 @@
+{% extends "shell.html" %}
+{% block title %}Returns{% endblock %}
+{% block nav_returns %} aria-current="page"{% endblock %}
+{% block heading %}Returns{% endblock %}
+{% block action %}<a class="btn suggested" href="/import">Import</a>{% endblock %}
+{% block content %}
+<div class="actions">
+  <a class="btn" href="/returns/new">Record Return</a>
+  <a class="btn" href="/returns/unmatched">Unmatched Return Lines</a>
+</div>
+{% if returns.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10"/><path d="M2.5 6.5h7a4 4 0 0 1 0 8H7"/></svg>
+  <p class="status-title">No Returns</p>
+  <p class="status-description">Import the receipt of a return, or record a return by hand</p>
+  
+</div>
+{% else %}
+<div class="table-card">
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Membership</th><th class="money">Refund total</th></tr>
+    </thead>
+    <tbody>
+      {% for a_return in returns %}
+      <tr>
+        <td><a href="/returns/{{ a_return.id }}">{{ a_return.returned_on }}</a>{% if a_return.needs_review %} <span class="review-mark">Needs Review</span>{% endif %}</td>
+        <td>{{ a_return.membership }}</td>
+        <td class="money">{{ crate::money::shown(a_return.refund_total) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

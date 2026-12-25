@@ -1,0 +1,108 @@
+{% extends "shell.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block nav_purchases %} aria-current="page"{% endblock %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block action %}{% if !memberships.is_empty() %}<button class="suggested" form="record">{{ button }}</button>{% endif %}{% endblock %}
+{% block width %} wide{% endblock %}
+{% block content %}
+{% include "error.html" %}
+{% if let Some(purchase_id) = already_recorded %}
+<p><a href="/purchases/{{ purchase_id }}">Open the purchase with this order number</a></p>
+{% endif %}
+{% if let Some(purchase_id) = in_trash %}
+<form method="post" action="/trash/purchases/{{ purchase_id }}/restore"><button>Restore Online Order</button></form>
+{% endif %}
+{% if memberships.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M1.5 6.5h13M4 10h3"/></svg>
+  <p class="status-title">Add a Membership First</p>
+  <p class="status-description">Each purchase is on a membership</p>
+  <div class="actions centred"><a class="btn suggested pill" href="/memberships">Add a Membership</a></div>
+</div>
+{% else %}
+<form id="record" class="purchase form" method="post" action="{{ action }}">
+  <div class="rows">
+    {% if online %}
+    <label>Order number
+      <input name="order_number" value="{{ entered.order_number }}" required>
+    </label>
+    {% endif %}
+    <label>Date
+      <input name="purchased_on" type="date" value="{{ entered.purchased_on }}" required>
+    </label>
+    {% if !online %}
+    <label>Warehouse
+      <input name="warehouse" value="{{ entered.warehouse }}" list="warehouses" autocomplete="off" spellcheck="false" placeholder="City, state or number" required>
+      <datalist id="warehouses">
+        {% for warehouse in warehouses %}
+        <option value="{{ warehouse }}"></option>
+        {% endfor %}
+      </datalist>
+    </label>
+    {% endif %}
+    <label>Membership
+      <select name="membership_id">
+        {% for membership in memberships %}
+        <option value="{{ membership.id }}"{% if membership.chosen %} selected{% endif %}>{{ membership.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <section class="group">
+    <div class="group-header">
+      <div>
+        <h2>Purchase Lines</h2>
+        <p>The price is for the full quantity, before discount and tax. Corg ignores an empty line.</p>
+      </div>
+    </div>
+    <div class="table-card">
+      <table class="entries">
+        <thead>
+          <tr><th>Item number</th><th>Product name</th><th>Quantity</th><th>Price</th><th>Discount</th></tr>
+        </thead>
+        <tbody>
+          {% for line in entered.lines %}
+          <tr>
+            <td>
+              <input name="line_id" type="hidden" value="{{ line.id }}">
+              <input name="item_number" value="{{ line.item_number }}" inputmode="numeric" aria-label="Item number">
+            </td>
+            <td><input name="product_name" value="{{ line.product_name }}" aria-label="Product name"></td>
+            <td><input name="quantity" value="{{ line.quantity }}" inputmode="numeric" size="4" placeholder="1" aria-label="Quantity"></td>
+            <td><input name="price" value="{{ line.price }}" inputmode="decimal" size="8" aria-label="Price"></td>
+            <td><input name="discount" value="{{ line.discount }}" inputmode="decimal" size="8" aria-label="Discount"></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="group-header">
+      <p>Corg uses a product name only the first time you record its item number</p>
+      <button name="more" value="lines" formnovalidate>More Lines</button>
+    </div>
+  </section>
+  <section class="group">
+    <div class="group-header"><h2>Amounts</h2></div>
+    <div class="rows">
+      {% if online %}
+      <label>Shipping
+        <input name="shipping" value="{{ entered.shipping }}" inputmode="decimal">
+      </label>
+      <label>Fees
+        <input name="fees" value="{{ entered.fees }}" inputmode="decimal">
+      </label>
+      {% endif %}
+      <label>Order-wide discount
+        <input name="order_discount" value="{{ entered.order_discount }}" inputmode="decimal">
+      </label>
+      <label>Tax
+        <input name="tax" value="{{ entered.tax }}" inputmode="decimal">
+      </label>
+      <label>Total
+        <input name="total" value="{{ entered.total }}" inputmode="decimal" required>
+      </label>
+    </div>
+  </section>
+</form>
+{% endif %}
+{% endblock %}

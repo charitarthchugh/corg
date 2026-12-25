@@ -1,0 +1,59 @@
+{% extends "shell.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block nav_purchases %} aria-current="page"{% endblock %}
+{% block heading %}{{ name }}{% endblock %}
+{% block action %}<button class="suggested" form="product">Save Product</button>{% endblock %}
+{% block content %}
+{% include "error.html" %}
+<dl class="properties">
+  <dt>Item number</dt> <dd>{{ item_number }}</dd>
+  <dt>Name on the receipt</dt> <dd>{{ receipt_name }}</dd>
+</dl>
+<form id="product" class="group" method="post" action="/products/{{ id }}">
+  <div class="rows">
+    <label>Name
+      <input name="name" value="{{ entered_name }}" required>
+    </label>
+    <label>Category
+      <select name="category_id">
+        <option value="">No category</option>
+        {% for category in categories %}
+        <option value="{{ category.id }}"{% if category.chosen %} selected{% endif %}>{{ category.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="tick">
+      <input type="checkbox" name="is_service"{% if is_service %} checked{% endif %}>
+      Service: the household cannot keep or return it, for example fuel, a car wash or a membership fee
+    </label>
+  </div>
+  <p><a href="/categories">Add or rename categories</a></p>
+</form>
+<section class="group">
+  <div class="group-header"><h2>Purchase Lines</h2></div>
+  {% if lines.is_empty() %}
+  <p>This product has no purchase lines</p>
+  {% else %}
+  <div class="table-card">
+    <table>
+      <caption>All purchase lines of this product</caption>
+      <thead>
+        <tr><th>Date</th><th>Warehouse or order</th><th class="numeric">Quantity</th><th class="money">Price</th><th class="money">Price Paid</th></tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+        <tr>
+          <td><a href="/purchases/{{ line.purchase_id }}">{{ line.purchased_on }}</a></td>
+          <td>{{ line.bought }}</td>
+          <td class="numeric">{{ line.quantity }}</td>
+          <td class="money">{{ crate::money::shown(line.price) }}</td>
+          <td class="money">{{ crate::money::shown(line.price_paid) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p>{% include "price_paid.html" %} Compare it between purchases to see price changes.</p>
+  {% endif %}
+</section>
+{% endblock %}

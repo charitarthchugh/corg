@@ -1,0 +1,57 @@
+{% extends "shell.html" %}
+{% block title %}Import{% endblock %}
+{% block nav_import %} aria-current="page"{% endblock %}
+{% block heading %}Import{% endblock %}
+{% block action %}{% if !memberships.is_empty() %}<button class="suggested" form="import">Import</button>{% endif %}{% endblock %}
+{% block content %}
+{% include "error.html" %}
+{% if enter_by_hand %}
+<p><a href="/purchases/new">Record the purchase by hand</a></p>
+{% endif %}
+{% if let Some(in_trash) = in_trash %}
+<section class="in-trash">
+  <p>This {{ in_trash.what }} is in Trash. Corg did not import it.</p>
+  <form method="post" action="/trash/{{ in_trash.under }}/{{ in_trash.id }}/restore"><button>Restore the {{ in_trash.what }}</button></form>
+</section>
+{% endif %}
+{% if memberships.is_empty() %}
+<div class="status-page">
+  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M1.5 6.5h13M4 10h3"/></svg>
+  <p class="status-title">Add a Membership First</p>
+  <p class="status-description">Each purchase is on a membership</p>
+  <div class="actions centred"><a class="btn suggested pill" href="/memberships">Add a Membership</a></div>
+</div>
+{% else %}
+<form id="import" class="group" method="post" action="/import" enctype="multipart/form-data">
+  <label class="dropzone">
+    <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5v8M5 6.5l3 3 3-3"/><path d="M2.5 10.5v2a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-2"/></svg>
+    <span class="dropzone-title"><span class="js-only">Drop a File Here</span><span class="no-js">Select a File</span></span>
+    <span class="dropzone-description"><span class="js-only">You can also paste a copied file on this page, or select a file.</span> A saved page, a PDF or a photo of at most {{ max_document_megabytes }} MB.</span>
+    <input type="file" name="file" accept="application/pdf,text/html,image/jpeg,image/png,.pdf,.html,.htm,.jpg,.jpeg,.png" required>
+  </label>
+  <div class="rows">
+    <label>Membership
+      <select name="membership_id">
+        {% for membership in memberships %}
+        <option value="{{ membership.id }}">{{ membership.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <p>Corg keeps the file as a document of the purchase or return. Corg removes the scripts and login tokens from a saved page.</p>
+</form>
+<section class="group">
+  <div class="group-header"><h2>What Corg Reads</h2></div>
+  <ul class="boxed-list">
+    <li><span class="row-text"><strong>A Warehouse Purchase or a return in a warehouse</strong> <small>On costco.com, open Orders and Purchases and select Warehouse. Select View Receipt. Save the page with the receipt open, or select Print Receipt and save a PDF.</small></span></li>
+    <li><span class="row-text"><strong>An Online Order</strong> <small>On costco.com, open Orders and Purchases and select Online. Select View Order Details. Save the page, or print it and save a PDF. To update the progress of the order, import it again. Corg knows the order number and does not record the order twice.</small></span></li>
+    {% if can_read_photos %}
+    <li><span class="row-text"><strong>A photo of a paper receipt</strong> <small>Use a JPEG or a PNG of the receipt of a Warehouse Purchase, a return or a Costco fuel station. Put the receipt flat and get all of it in the photo, in good light. Corg reads the photo on this server and does not send it to other servers. A purchase or return that Corg reads from a photo always Needs Review.</small></span></li>
+    {% else %}
+    <li><span class="row-text"><strong>A photo of a paper receipt</strong> <small>Corg cannot read photos until the Owner downloads the photo-reading models in Settings. Until then, record the purchase by hand and attach the photo as a document.</small></span></li>
+    {% endif %}
+  </ul>
+  <p>A purchase or return Needs Review if the sum of its lines is not the printed total, or if Corg read it from a photo. It does not count until a person approves it. The return lines of an imported return start Unmatched.</p>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "skills": {
+    "unslop": {
+      "source": "github.com/heydamir/unslop/skills/unslop",
+      "commit": "7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd",
+      "tree_hash": "04e9eedb9a4baa880798025edd0031a9a1457fba"
+    }
+  }
+}

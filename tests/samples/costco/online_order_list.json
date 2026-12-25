@@ -1,0 +1,24 @@
+{
+  "kind": "online_order_list",
+  "orders": [
+    {
+      "order_number": "1000000002",
+      "date": "2026-10-20",
+      "total_cents": 4107,
+      "progress": "delivered",
+      "item_numbers": [
+        "9100001"
+      ]
+    },
+    {
+      "order_number": "1000000001",
+      "date": "2026-10-05",
+      "total_cents": 5556,
+      "progress": "delivered",
+      "item_numbers": [
+        "9000201",
+        "9000301"
+      ]
+    }
+  ]
+}

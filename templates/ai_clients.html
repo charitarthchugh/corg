@@ -1,0 +1,55 @@
+{% extends "shell.html" %}
+{% block title %}AI Clients{% endblock %}
+{% block nav_ai_clients %} aria-current="page"{% endblock %}
+{% block heading %}AI Clients{% endblock %}
+{% block content %}
+<div class="card prose">
+  <p>An AI client that speaks MCP can work with the purchases and returns of the household. It does this through the tools of Corg. It can read and record what a Member can, and it can move a purchase or return to Trash and restore it.</p>
+  <p><strong>An AI client cannot permanently remove a purchase or return.</strong> It also cannot take a Cardholder off a membership, remove a Price Adjustment, remove a document, read a purchase or return again from its document, or do what only the Owner does.</p>
+</div>
+{% if let Some(made) = made %}
+<section class="banner info" role="status">
+  <h2>Connection code for {{ made.name }}</h2>
+  <p>Give this code to the AI client as a Bearer credential, with the address of this page up to the first single slash, followed by <code>/mcp</code>. Corg shows the code only now. If you lose it, revoke the connection and make a new one.</p>
+  <p><code class="connection-code">{{ made.code }}</code></p>
+</section>
+{% endif %}
+<section class="group">
+  <div class="group-header"><h2>Your Connections</h2></div>
+  {% if connections.is_empty() %}
+  <p>No AI client is connected</p>
+  {% else %}
+  <ul class="boxed-list people">
+    {% for connection in connections %}
+    <li>
+      <span class="row-text">{{ connection.name }}, connected on {{ connection.connected_on }}</span>
+      <form method="post" action="/ai-clients/connections/{{ connection.id }}/revoke" hx-confirm="Revoke this connection? That AI client will stop immediately.">
+        <button class="flat destructive">Revoke {{ connection.name }}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  <p>After you revoke a connection, that AI client cannot use the tools</p>
+  {% endif %}
+</section>
+<section class="group">
+  <div class="group-header"><h2>Connect an AI Client</h2></div>
+  <div class="card prose">
+    <ol>
+      <li>Enter a name for the connection below, for example the name of the AI client. Then make the connection.</li>
+      <li>In the AI client, add an MCP server over HTTP. Its address is the address of this installation, followed by <code>/mcp</code>.</li>
+      <li>Set the connection code as the Bearer credential of that server. The Corg README gives an example.</li>
+    </ol>
+    <p>The AI client works as you: what it records shows you as the person who added it. A connection code permits it to use the tools and nothing else.</p>
+  </div>
+  {% include "error.html" %}
+  <div class="rows">
+    <form method="post" action="/ai-clients/connections">
+      <label>Name
+        <input name="name" value="" maxlength="{{ max_name_length }}" required>
+      </label>
+      <button class="suggested">Make Connection</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

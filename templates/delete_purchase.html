@@ -1,0 +1,18 @@
+{% extends "shell.html" %}
+{% block title %}Delete the Purchase?{% endblock %}
+{% block nav_purchases %} aria-current="page"{% endblock %}
+{% block heading %}Delete the Purchase?{% endblock %}
+{% block width %} narrow{% endblock %}
+{% block content %}
+{% include "error.html" %}
+<div class="card">
+  <p>The purchase moves to Trash. If you restore it, Corg restores the matches that are still valid.</p>
+  <div class="actions end">
+    <a class="btn" href="/purchases/{{ id }}">Cancel</a>
+    <form method="post" action="/purchases/{{ id }}/delete">
+      <input type="hidden" name="unmatch" value="true">
+      <button class="destructive">Delete</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

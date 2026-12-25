@@ -1,0 +1,148 @@
+{% extends "shell.html" %}
+{% block title %}Return of {{ returned_on }}{% endblock %}
+{% block nav_returns %} aria-current="page"{% endblock %}
+{% block heading %}Return{% endblock %}
+{% block width %} wide{% endblock %}
+{% block content %}
+{% include "error.html" %}
+{% if needs_review %}
+<section class="review">
+  <h2>Needs Review</h2>
+  <p>This imported return does not count until a person approves it.{% if let Some(review_note) = review_note %} {{ review_note }}{% endif %}</p>
+  <p>You cannot match its return lines before that. Compare it with its document. <a href="/returns/{{ id }}/edit">Correct it</a> if it is incorrect, then approve it.</p>
+  <form method="post" action="/returns/{{ id }}/approve"><button class="suggested">Approve</button></form>
+</section>
+{% endif %}
+<dl class="properties">
+  <dt>Date</dt> <dd>{{ returned_on }}</dd>
+  <dt>Membership</dt> <dd>{{ membership }}</dd>
+  {% if let Some(added_by) = added_by %}
+  <dt>Added by</dt> <dd>{{ added_by }}</dd>
+  {% endif %}
+</dl>
+<section class="group">
+  <div class="group-header">
+    <h2>Return Lines</h2>
+    <a class="btn" href="/returns/{{ id }}/edit">Correct</a>
+  </div>
+  {% if let Some(photo) = review_photo %}
+  <div class="beside">
+  <div>
+  {% endif %}
+  <div class="table-card">
+    <table>
+      <thead>
+        <tr><th>Item number</th><th>Product</th><th class="numeric">Quantity</th><th class="money">Refund</th><th>Purchase</th></tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+        <tr>
+          <td>{{ line.item_number }}</td>
+          <td class="wrap"><a href="/products/{{ line.product_id }}">{{ line.product_name }}</a></td>
+          <td class="numeric">{{ line.quantity }}</td>
+          <td class="money">{{ crate::money::shown(line.refund) }}</td>
+          <td>
+            {% if let Some(matched) = line.matched %}
+            <a href="/purchases/{{ matched.purchase_id }}">{{ matched.purchased_on }} {{ matched.bought }}</a>
+            <form method="post" action="/returns/{{ id }}/lines/{{ line.id }}/undo-match"><button class="flat">Undo Match</button></form>
+            {% else %}
+            <span class="badge warning">Unmatched</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><th colspan="3">Refund total</th><td class="money">{{ crate::money::shown(refund_total) }}</td><td></td></tr>
+      </tfoot>
+    </table>
+  </div>
+  {% if let Some(photo) = review_photo %}
+  </div>
+  <a href="/documents/{{ photo }}/file"><img src="/documents/{{ photo }}/file" alt="The photo that Corg read"></a>
+  </div>
+  {% endif %}
+</section>
+<section class="group">
+  <div class="group-header">
+    <div>
+      <h2>Match</h2>
+      <p>For each return line, select the purchase line that the goods came from, then confirm the match. If Corg finds a probable purchase line, it shows it as the Suggested Match. A confirmed match decreases what is Kept on that purchase line by the returned quantity. An Unmatched return line changes nothing.</p>
+    </div>
+  </div>
+  {% for line in lines %}
+  {% if line.matched.is_none() %}
+  {% if line.choices.is_empty() %}
+  <p class="match card">{{ line.product_name }}, quantity {{ line.quantity }}: no purchase line of this product has that quantity Kept</p>
+  {% else %}
+  <form class="match card" method="post" action="/returns/{{ id }}/lines/{{ line.id }}/match">
+    <fieldset>
+      <legend>{{ line.product_name }}, quantity {{ line.quantity }}</legend>
+      <div class="inline-form">
+        <label>Purchase line
+          <select name="purchase_line_id">
+            {% for choice in line.choices %}
+            <option value="{{ choice.purchase_line_id }}"{% if choice.suggested %} selected{% endif %}>{{ choice.purchased_on }} {{ choice.bought }}, {{ choice.kept_quantity }} of {{ choice.quantity }} Kept</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button>Confirm Match</button>
+      </div>
+      {% if let Some(suggested) = line.suggested %}
+      <p class="suggested suggested-match">Suggested Match: {{ suggested }}</p>
+      {% endif %}
+    </fieldset>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% endfor %}
+</section>
+<section class="group">
+  <div class="group-header"><h2>Documents</h2></div>
+  {% if documents.is_empty() %}
+  <p>This return has no documents</p>
+  {% else %}
+  <ul class="boxed-list documents">
+    {% for document in documents %}
+    <li>
+      <a href="/documents/{{ document.id }}/file">{{ document.name }}</a>
+      <span>{{ document.kind }}, {{ document.size }}{% if document.read_from %}. Corg read this return from it.{% endif %}</span>
+      <a class="btn flat" href="/documents/{{ document.id }}/download" download>Download</a>
+      {% if document.can_be_removed %}
+      <form method="post" action="/documents/{{ document.id }}/remove" hx-confirm="Remove this document? You cannot restore it."><button class="flat destructive">Remove</button></form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form class="group" method="post" action="/returns/{{ id }}/documents" enctype="multipart/form-data">
+  <label class="dropzone">
+    <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5v8M5 6.5l3 3 3-3"/><path d="M2.5 10.5v2a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-2"/></svg>
+    <span class="dropzone-title"><span class="js-only">Drop an Image or PDF Here</span><span class="no-js">Select a File</span></span>
+    <span class="dropzone-description"><span class="js-only">You can also paste a copied file on this page, or select a file.</span> A PDF, a JPEG or a PNG of at most {{ max_document_megabytes }} MB.</span>
+    <input type="file" name="file" accept="application/pdf,image/jpeg,image/png" required>
+  </label>
+    <div class="actions end"><button>Attach Document</button></div>
+  </form>
+</section>
+{% if can_read_again %}
+<section class="group">
+  <div class="group-header"><h2>Read Again</h2></div>
+  <div class="rows">
+    <div>
+      <span class="row-text">Corg can read this return again from its document, for example after a newer version of Corg reads such a document better. The new reading replaces the return. Corg says what you lose before it changes anything.</span>
+      <form method="post" action="/returns/{{ id }}/read-again"><button>Read Again</button></form>
+    </div>
+  </div>
+</section>
+{% endif %}
+<section class="group">
+  <div class="group-header"><h2>Delete</h2></div>
+  <div class="rows">
+    <div>
+      <span class="row-text">A deleted return moves to <a href="/trash">Trash</a>, and its goods are Kept again. You can restore it from Trash for 30 days.</span>
+      <form method="post" action="/returns/{{ id }}/delete"><button class="destructive">Delete Return</button></form>
+    </div>
+  </div>
+</section>
+{% endblock %}

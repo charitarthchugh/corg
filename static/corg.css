@@ -1,0 +1,1555 @@
+/* Corg's one stylesheet. It follows the GNOME Human Interface Guidelines
+   (docs/adr/0006): tokens, then the shell, then the shared patterns, then
+   the little that single pages need. Colours are used by name only. */
+
+/* ---------- Tokens ---------- */
+
+:root {
+  color-scheme: light dark;
+
+  /* The Adwaita named colours, light then dark. */
+  --window-bg: light-dark(#fafafb, #222226);
+  --window-fg: light-dark(rgb(0 0 6 / 80%), #ffffff);
+  --view-bg: light-dark(#ffffff, #1d1d20);
+  --headerbar-bg: light-dark(#ffffff, #2e2e32);
+  --headerbar-shade: light-dark(rgb(0 0 6 / 12%), rgb(0 0 6 / 36%));
+  --sidebar-bg: light-dark(#ebebed, #2e2e32);
+  --sidebar-border: light-dark(rgb(0 0 6 / 7%), rgb(0 0 6 / 36%));
+  --card-bg: light-dark(#ffffff, rgb(255 255 255 / 8%));
+  --dialog-bg: light-dark(#fafafb, #36363a);
+  --accent-bg: #3584e4;
+  --accent-fg: #ffffff;
+  --accent: light-dark(#0461be, #81d0ff);
+  --destructive-bg: light-dark(#e01b24, #c01c28);
+  --destructive-fg: #ffffff;
+  --destructive: light-dark(#c30000, #ff938c);
+  --success-bg: light-dark(#2ec27e, #26a269);
+  --success: light-dark(#007c3d, #78e9ab);
+  --warning-bg: light-dark(#e5a50a, #cd9309);
+  --warning: light-dark(#905400, #ffc252);
+  --error-bg: light-dark(#e01b24, #c01c28);
+  --error: light-dark(#c30000, #ff938c);
+
+  /* What libadwaita mixes from the named colours. Those made from
+     currentColor take the colour of the text where they are used. */
+  --dim-opacity: 55%;
+  --border-opacity: 15%;
+  --focus-opacity: 50%;
+  --dim: color-mix(in srgb, var(--window-fg) var(--dim-opacity), transparent);
+  --border: color-mix(in srgb, currentColor var(--border-opacity), transparent);
+  --control-bg: color-mix(in srgb, currentColor 10%, transparent);
+  --control-hover-bg: color-mix(in srgb, currentColor 15%, transparent);
+  --control-active-bg: color-mix(in srgb, currentColor 30%, transparent);
+  --hover-bg: color-mix(in srgb, currentColor 7%, transparent);
+  --active-bg: color-mix(in srgb, currentColor 16%, transparent);
+  --selected-bg: color-mix(in srgb, currentColor 10%, transparent);
+  --row-hover-bg: color-mix(in srgb, currentColor 4%, transparent);
+  --row-active-bg: color-mix(in srgb, currentColor 8%, transparent);
+  --active-toggle-bg: light-dark(#ffffff, rgb(255 255 255 / 20%));
+  --active-toggle-fg: light-dark(rgb(0 0 6 / 80%), #ffffff);
+  --scrim: rgb(0 0 6 / 45%);
+  --focus: color-mix(in srgb, var(--accent) var(--focus-opacity), transparent);
+
+  /* Shadows are for light only. In dark, a surface is told from the one
+     under it by its colour. */
+  --shadow-faint: light-dark(rgb(0 0 6 / 3%), transparent);
+  --shadow: light-dark(rgb(0 0 6 / 7%), transparent);
+  --card-shadow: 0 0 0 1px var(--shadow-faint), 0 1px 3px 1px var(--shadow), 0 2px 6px 2px var(--shadow-faint);
+  --raised-shadow: 0 1px 3px 1px var(--shadow), 0 2px 6px 2px var(--shadow-faint);
+  --ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+  /* Spacing in steps of 6px. */
+  --s1: 6px;
+  --s2: 12px;
+  --s3: 18px;
+  --s4: 24px;
+  --s6: 36px;
+  --s8: 48px;
+  --radius-card: 12px;
+  --radius-control: 9px;
+  --radius-inner: 6px;
+  --sidebar-width: 252px;
+  --headerbar-height: 47px;
+
+  --font: "Adwaita Sans", Inter, Cantarell, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-mono: "Adwaita Mono", "Source Code Pro", ui-monospace, "DejaVu Sans Mono", monospace;
+
+  font-family: var(--font);
+  font-size: 11pt;
+  line-height: 1.4;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --dim-opacity: 90%;
+    --border-opacity: 50%;
+    --focus-opacity: 80%;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--window-bg);
+  color: var(--window-fg);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ul,
+ol,
+fieldset,
+legend {
+  margin: 0;
+  padding: 0;
+}
+
+a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* The focus ring is inside a control, as in libadwaita. It is outside
+   what has a solid fill or no room of its own. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+a:focus-visible,
+input[type="checkbox"]:focus-visible,
+.btn.suggested:focus-visible,
+button.suggested:focus-visible,
+.theme-switch button:focus-visible {
+  outline-offset: 1px;
+}
+
+a {
+  border-radius: 3px;
+}
+
+button:disabled,
+input:disabled,
+select:disabled {
+  cursor: default;
+  filter: opacity(50%);
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.93em;
+}
+
+.icon {
+  flex: none;
+  height: 16px;
+  width: 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn,
+  button,
+  .sidebar-nav a,
+  .card.activatable,
+  .boxed-list a.row {
+    transition: background-color 200ms var(--ease), box-shadow 200ms var(--ease), outline-color 200ms var(--ease);
+  }
+}
+
+/* ---------- Shell: sidebar, header bar, clamp ---------- */
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.skip {
+  background: var(--accent-bg);
+  border-radius: var(--radius-control);
+  color: var(--accent-fg);
+  left: var(--s2);
+  padding: var(--s1) var(--s2);
+  position: absolute;
+  top: -100px;
+  z-index: 30;
+}
+
+.skip:focus {
+  top: var(--s2);
+}
+
+.sidebar {
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--sidebar-border);
+}
+
+/* The sidebar's column is as tall as the page. What is in it stays in view. */
+.sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  position: sticky;
+  top: 0;
+}
+
+.sidebar-header {
+  align-items: center;
+  display: flex;
+  flex: none;
+  font-weight: 700;
+  height: var(--headerbar-height);
+  justify-content: center;
+}
+
+.sidebar-header a {
+  border-radius: var(--radius-control);
+  color: inherit;
+  padding: 3px var(--s2);
+  text-decoration: none;
+}
+
+.sidebar-nav {
+  flex: 1;
+  padding: var(--s1) var(--s1) var(--s2);
+}
+
+.sidebar-nav ul {
+  list-style: none;
+}
+
+.sidebar-nav ul + ul {
+  border-top: 1px solid var(--border);
+  margin-top: var(--s1);
+  padding-top: var(--s1);
+}
+
+.sidebar-nav a {
+  align-items: center;
+  border-radius: var(--radius-control);
+  color: inherit;
+  display: flex;
+  gap: var(--s2);
+  margin: 0 0 2px;
+  min-height: 36px;
+  padding: 3px 14px;
+  text-decoration: none;
+}
+
+.sidebar-nav a:hover {
+  background: var(--hover-bg);
+}
+
+.sidebar-nav a:active {
+  background: var(--active-bg);
+}
+
+.sidebar-nav a[aria-current="page"] {
+  background: var(--selected-bg);
+}
+
+.sidebar-nav a:focus-visible,
+.sidebar-header a:focus-visible {
+  outline-offset: -2px;
+}
+
+.sidebar-footer {
+  border-top: 1px solid var(--border);
+  display: grid;
+  flex: none;
+  gap: var(--s2);
+  padding: var(--s2);
+}
+
+.sidebar-footer .person {
+  align-items: center;
+  display: flex;
+  gap: var(--s1);
+  justify-content: space-between;
+}
+
+.sidebar-footer .person span {
+  color: var(--dim);
+  font-size: 0.82rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The three-way switch between following the system, light and dark. */
+.theme-switch {
+  background: var(--control-bg);
+  border: 0;
+  border-radius: var(--radius-control);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+}
+
+.theme-switch button {
+  background: none;
+  border-radius: var(--radius-inner);
+  min-height: 28px;
+  padding: 0 8px;
+}
+
+.theme-switch button:hover {
+  background: var(--hover-bg);
+}
+
+.theme-switch button:active {
+  background: var(--active-bg);
+}
+
+.theme-switch button[aria-pressed="true"] {
+  background: var(--active-toggle-bg);
+  box-shadow: var(--raised-shadow);
+  color: var(--active-toggle-fg);
+}
+
+/* Without the script nothing is remembered, so the switch is not shown.
+   The same holds for a note about what only the script does. */
+html:not(.js) .theme-switch,
+html:not(.js) .sidebar-toggle,
+html:not(.js) .js-only {
+  display: none;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.headerbar {
+  align-items: center;
+  background: var(--headerbar-bg);
+  box-shadow: 0 1px color-mix(in srgb, var(--headerbar-shade) 50%, transparent), 0 2px 4px light-dark(rgb(0 0 6 / 6%), transparent);
+  display: grid;
+  gap: var(--s1);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  min-height: var(--headerbar-height);
+  padding: var(--s1);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.headerbar h1 {
+  font-size: 1rem;
+  font-weight: 700;
+  grid-column: 2;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headerbar-start {
+  display: flex;
+}
+
+.headerbar-end .btn,
+.headerbar-end button {
+  white-space: nowrap;
+}
+
+.headerbar-end {
+  display: flex;
+  gap: var(--s1);
+  grid-column: 3;
+  justify-content: flex-end;
+}
+
+.sidebar-toggle {
+  display: none;
+}
+
+.scrim {
+  display: none;
+}
+
+main {
+  flex: 1;
+  padding: var(--s4) var(--s2) var(--s8);
+}
+
+.clamp {
+  display: grid;
+  gap: var(--s4);
+  margin: 0 auto;
+  max-width: 720px;
+}
+
+.clamp > * {
+  min-width: 0;
+}
+
+.clamp.wide {
+  max-width: 1080px;
+}
+
+.clamp.narrow {
+  max-width: 540px;
+}
+
+@media (max-width: 700px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html.js .sidebar {
+    bottom: 0;
+    box-shadow: 0 0 24px light-dark(rgb(0 0 6 / 30%), transparent);
+    left: 0;
+    max-width: 85vw;
+    position: fixed;
+    transform: translateX(-105%);
+    visibility: hidden;
+    width: 288px;
+    z-index: 21;
+  }
+
+  html.js .shell[data-sidebar="open"] .sidebar {
+    transform: none;
+    visibility: visible;
+  }
+
+  html.js .shell[data-sidebar="open"] .scrim {
+    background: var(--scrim);
+    display: block;
+    inset: 0;
+    position: fixed;
+    z-index: 20;
+  }
+
+  html.js .sidebar-toggle {
+    display: inline-flex;
+  }
+
+  /* Without the script the destinations come first on the page. */
+  html:not(.js) .sidebar-inner {
+    height: auto;
+    position: static;
+  }
+
+  /* A long title takes two lines beside its button, not the button's room. */
+  .headerbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .headerbar h1 {
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    display: -webkit-box;
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  .headerbar-start:has(.sidebar-toggle) {
+    min-width: 34px;
+  }
+}
+
+@media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+  html.js .sidebar {
+    transition: transform 200ms var(--ease), visibility 200ms;
+  }
+}
+
+/* ---------- Signed-out pages: one centred card ---------- */
+
+.lone {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--s4) var(--s2);
+}
+
+.lone main {
+  flex: none;
+  padding: 0;
+  width: 100%;
+}
+
+.lone .clamp {
+  max-width: 420px;
+}
+
+.lone-header {
+  display: grid;
+  gap: var(--s1);
+  justify-items: center;
+  text-align: center;
+}
+
+.lone-header .mark {
+  color: var(--accent);
+  height: 72px;
+  margin-bottom: var(--s1);
+  width: 72px;
+}
+
+.lone-header h1 {
+  font-size: 1.81rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.lone-header p,
+.lone-footer {
+  color: var(--dim);
+}
+
+.lone-footer {
+  text-align: center;
+}
+
+/* ---------- Text ---------- */
+
+h2 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+h3 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.title-1 {
+  font-size: 1.81rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.dim,
+.caption {
+  color: var(--dim);
+}
+
+.caption {
+  font-size: 0.82rem;
+}
+
+.numeric,
+.money {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A group: a heading, an optional description and what belongs to them. */
+.group {
+  display: grid;
+  gap: var(--s2);
+}
+
+.group {
+  align-content: start;
+}
+
+.group > * {
+  min-width: 0;
+}
+
+.group-header {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  justify-content: space-between;
+  padding: 0 var(--s1);
+}
+
+.group-header p {
+  color: var(--dim);
+  font-size: 0.82rem;
+}
+
+.group-header > div {
+  display: grid;
+  gap: 3px;
+}
+
+.group > p,
+.note {
+  color: var(--dim);
+  font-size: 0.82rem;
+  padding: 0 var(--s1);
+}
+
+.prose {
+  display: grid;
+  gap: var(--s2);
+}
+
+.prose ol,
+.prose ul {
+  display: grid;
+  gap: var(--s1);
+  padding-left: var(--s4);
+}
+
+/* ---------- Buttons ---------- */
+
+button,
+.btn {
+  align-items: center;
+  background: var(--control-bg);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-weight: 700;
+  gap: var(--s1);
+  justify-content: center;
+  min-height: 34px;
+  padding: 5px 17px;
+  text-align: center;
+  text-decoration: none;
+}
+
+button:hover,
+.btn:hover {
+  background: var(--control-hover-bg);
+}
+
+button:active,
+.btn:active {
+  background: var(--control-active-bg);
+}
+
+.btn.suggested,
+button.suggested {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.btn.suggested:hover,
+button.suggested:hover {
+  background-image: linear-gradient(rgb(255 255 255 / 10%), rgb(255 255 255 / 10%));
+}
+
+.btn.suggested:active,
+button.suggested:active {
+  background-image: linear-gradient(rgb(0 0 6 / 20%), rgb(0 0 6 / 20%));
+}
+
+/* A destructive button is the destructive colour on a tint of itself. */
+.btn.destructive,
+button.destructive {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+  color: var(--destructive);
+}
+
+.btn.destructive:hover,
+button.destructive:hover {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.btn.destructive:active,
+button.destructive:active {
+  background: color-mix(in srgb, currentColor 35%, transparent);
+}
+
+.btn.flat,
+button.flat {
+  background: none;
+}
+
+.btn.flat:hover,
+button.flat:hover {
+  background: var(--hover-bg);
+}
+
+.btn.flat:active,
+button.flat:active {
+  background: var(--active-bg);
+}
+
+.btn.pill,
+button.pill {
+  border-radius: 9999px;
+  min-height: 44px;
+  padding: 10px 32px;
+}
+
+.btn.icon-only,
+button.icon-only {
+  min-width: 34px;
+  padding: 5px;
+}
+
+.actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.actions.centred {
+  justify-content: center;
+}
+
+.actions.end {
+  justify-content: flex-end;
+}
+
+/* ---------- Entries ---------- */
+
+input,
+select,
+textarea {
+  background: var(--control-bg);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: inherit;
+  font: inherit;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 0 9px;
+}
+
+input::placeholder {
+  color: var(--dim);
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent-bg);
+  flex: none;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  width: 18px;
+}
+
+input[type="file"] {
+  background: none;
+  padding: 0;
+}
+
+input[type="file"]::file-selector-button {
+  background: var(--control-bg);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  margin-right: var(--s2);
+  min-height: 34px;
+  padding: 5px 17px;
+}
+
+/* The box that a file is dropped on, pasted into or selected in. While a
+   file is held over the page, the box shows that the file goes there. */
+.dropzone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+  display: grid;
+  gap: var(--s1);
+  justify-items: center;
+  padding: var(--s6) var(--s3);
+  text-align: center;
+}
+
+.dropzone:hover {
+  background: var(--row-hover-bg);
+}
+
+.dropzone > .icon {
+  color: var(--dim);
+  height: 48px;
+  margin-bottom: var(--s1);
+  width: 48px;
+}
+
+.dropzone-title {
+  font-size: 1.36rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.dropzone-description {
+  color: var(--dim);
+  max-width: 46ch;
+}
+
+.dropzone input[type="file"] {
+  margin-top: var(--s2);
+}
+
+html.dropping .dropzone {
+  background: color-mix(in srgb, var(--accent-bg) 10%, transparent);
+  border-color: var(--accent-bg);
+  border-style: solid;
+}
+
+html.js .no-js {
+  display: none;
+}
+
+progress {
+  appearance: none;
+  background: var(--border);
+  border: 0;
+  border-radius: 99px;
+  height: 8px;
+  overflow: hidden;
+  width: 100%;
+}
+
+progress::-webkit-progress-bar {
+  background: none;
+}
+
+progress::-webkit-progress-value {
+  background: var(--accent-bg);
+  border-radius: 99px;
+}
+
+progress::-moz-progress-bar {
+  background: var(--accent-bg);
+  border-radius: 99px;
+}
+
+/* ---------- Cards, boxed lists and rows ---------- */
+
+.card,
+.rows,
+.boxed-list,
+.table-card {
+  background: var(--card-bg);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+}
+
+.card {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+}
+
+.card.activatable {
+  color: inherit;
+  text-decoration: none;
+}
+
+.card.activatable:hover {
+  background-image: linear-gradient(color-mix(in srgb, currentColor 3%, transparent), color-mix(in srgb, currentColor 3%, transparent));
+}
+
+.card.activatable:active {
+  background-image: linear-gradient(var(--row-active-bg), var(--row-active-bg));
+}
+
+.card.activatable:focus-visible {
+  outline-offset: -1px;
+}
+
+.boxed-list {
+  list-style: none;
+  overflow: hidden;
+}
+
+.rows > *,
+.boxed-list > li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  min-height: 50px;
+  padding: 9px var(--s2);
+}
+
+.rows > * + *,
+.boxed-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* A row that is a link takes the whole row. */
+.boxed-list > li:has(> a.row) {
+  display: block;
+  padding: 0;
+}
+
+.boxed-list a.row {
+  align-items: center;
+  color: inherit;
+  display: flex;
+  gap: var(--s2);
+  min-height: 50px;
+  padding: 9px var(--s2);
+  text-decoration: none;
+}
+
+.boxed-list a.row:hover {
+  background: var(--row-hover-bg);
+}
+
+.boxed-list a.row:active {
+  background: var(--row-active-bg);
+}
+
+.boxed-list a.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.row-text {
+  flex: 1 1 12ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row-text > small {
+  color: var(--dim);
+  display: block;
+  font-size: 0.82rem;
+  margin-top: 1px;
+}
+
+.row-end {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: var(--s1);
+  margin-left: auto;
+}
+
+.chevron {
+  color: var(--dim);
+}
+
+/* The choices of an entry are shown by the browser, not as part of the page. */
+datalist {
+  display: none;
+}
+
+/* A form row: the label on one side and its entry on the other. */
+.rows > label {
+  justify-content: space-between;
+}
+
+.rows > label:not(.tick) > input,
+.rows > label > select {
+  flex: 0 1 300px;
+  min-width: 0;
+}
+
+.rows > label.tick {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+
+.rows > form {
+  flex-wrap: nowrap;
+}
+
+/* Rows with the label above its entry, where there is little width. */
+.rows.stacked > label {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rows.stacked > label > input {
+  flex: none;
+  width: 100%;
+}
+
+.rows > form > label {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  gap: var(--s2);
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.rows > form > label > input,
+.rows > form > label > select {
+  flex: 0 1 300px;
+  min-width: 0;
+}
+
+.rows > p {
+  color: var(--dim);
+  font-size: 0.82rem;
+  min-height: 0;
+}
+
+.form {
+  display: grid;
+  gap: var(--s4);
+}
+
+.form > * {
+  min-width: 0;
+}
+
+/* A short form in one line: a few entries and their button. */
+.inline-form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.inline-form label {
+  color: var(--dim);
+  display: grid;
+  font-size: 0.82rem;
+  gap: 3px;
+}
+
+.inline-form label input,
+.inline-form label select {
+  color: var(--window-fg);
+  font-size: 1rem;
+}
+
+.inline-form input[type="number"] {
+  width: 6.5em;
+}
+
+.inline-form input[inputmode="decimal"] {
+  width: 8em;
+}
+
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+
+legend {
+  font-weight: 700;
+  padding-bottom: var(--s2);
+}
+
+@media (max-width: 480px) {
+  .rows > label:not(.tick),
+  .rows > form > label {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .rows > label:not(.tick) > input,
+  .rows > label > select,
+  .rows > form > label > input,
+  .rows > form > label > select {
+    flex: none;
+    width: 100%;
+  }
+
+  .rows > form {
+    align-items: end;
+  }
+}
+
+/* Details of one record, as rows of a name and its value. */
+dl.properties {
+  background: var(--card-bg);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+}
+
+dl.properties dt,
+dl.properties dd {
+  align-content: center;
+  min-height: 44px;
+  padding: var(--s1) var(--s2);
+}
+
+dl.properties dt {
+  color: var(--dim);
+}
+
+dl.properties dd {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+dl.properties dt:not(:first-of-type),
+dl.properties dd:not(:first-of-type) {
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Tables ---------- */
+
+.table-card {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
+
+caption {
+  color: var(--dim);
+  font-size: 0.82rem;
+  padding: var(--s2) var(--s2) var(--s1);
+  text-align: left;
+}
+
+th,
+td {
+  padding: 9px var(--s2);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* A cell of words, such as a product's name, may take several lines. */
+td.wrap {
+  min-width: 16ch;
+  white-space: normal;
+}
+
+td.wrap.long {
+  min-width: 30ch;
+}
+
+thead th {
+  color: var(--dim);
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+tbody tr,
+tfoot tr {
+  border-top: 1px solid var(--border);
+}
+
+tbody tr:hover {
+  background: var(--row-hover-bg);
+}
+
+tfoot th {
+  color: var(--dim);
+  font-weight: 400;
+  text-align: right;
+}
+
+tfoot tr:last-child th,
+tfoot tr:last-child td {
+  color: inherit;
+  font-weight: 700;
+}
+
+th.money,
+td.money,
+th.numeric,
+td.numeric {
+  text-align: right;
+}
+
+td form {
+  display: inline-flex;
+}
+
+td .btn,
+td button {
+  min-height: 28px;
+  padding: 0 var(--s2);
+}
+
+/* A table whose cells are entries. */
+table.entries {
+  min-width: 620px;
+}
+
+table.entries th,
+table.entries td {
+  padding: var(--s1);
+}
+
+table.entries th:first-child,
+table.entries td:first-child {
+  padding-left: var(--s2);
+}
+
+table.entries th:last-child,
+table.entries td:last-child {
+  padding-right: var(--s2);
+}
+
+table.entries input {
+  width: 100%;
+}
+
+table.entries tbody tr:hover {
+  background: none;
+}
+
+/* ---------- Badges ---------- */
+
+.badge,
+.service,
+.review-mark {
+  background: var(--control-bg);
+  border-radius: 999px;
+  display: inline-block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.5;
+  padding: 0 9px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.badge.warning,
+.review-mark {
+  background: color-mix(in srgb, var(--warning-bg) 22%, transparent);
+  color: var(--warning);
+}
+
+.badge.accent {
+  background: color-mix(in srgb, var(--accent-bg) 18%, transparent);
+  color: var(--accent);
+}
+
+.badge.success {
+  background: color-mix(in srgb, var(--success-bg) 20%, transparent);
+  color: var(--success);
+}
+
+.badge.danger {
+  background: color-mix(in srgb, var(--error-bg) 15%, transparent);
+  color: var(--error);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+/* ---------- Banners ---------- */
+
+.error,
+.banner {
+  background: color-mix(in srgb, var(--error-bg) 14%, var(--view-bg));
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error-bg) 45%, transparent);
+  font-weight: 700;
+  padding: var(--s2) var(--s3);
+}
+
+.banner.info {
+  background: color-mix(in srgb, var(--accent-bg) 14%, var(--view-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg) 45%, transparent);
+  font-weight: 400;
+}
+
+.banner.info,
+.review,
+.in-trash,
+.not-restored {
+  display: grid;
+  gap: var(--s2);
+}
+
+.review,
+.in-trash,
+.not-restored {
+  background: color-mix(in srgb, var(--warning-bg) 16%, var(--view-bg));
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning-bg) 55%, transparent);
+  padding: var(--s3);
+}
+
+.review form,
+.in-trash form {
+  justify-self: start;
+}
+
+.not-restored ul,
+ul.changed,
+ul.left-alone {
+  display: grid;
+  gap: var(--s1);
+  padding-left: var(--s4);
+}
+
+/* ---------- Status pages ---------- */
+
+.status-page {
+  display: grid;
+  gap: var(--s2);
+  justify-items: center;
+  padding: var(--s6) var(--s2);
+  text-align: center;
+}
+
+.status-page > .icon {
+  color: var(--dim);
+  height: 128px;
+  margin-bottom: var(--s4);
+  width: 128px;
+}
+
+.status-page .status-title {
+  font-size: 1.81rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.status-page .status-description {
+  color: var(--dim);
+  max-width: 46ch;
+}
+
+.status-page .actions {
+  margin-top: var(--s4);
+}
+
+/* The compact status page, where there is little room. */
+@media (max-width: 700px) {
+  .status-page {
+    padding: var(--s4) var(--s2);
+  }
+
+  .status-page > .icon {
+    height: 96px;
+    margin-bottom: var(--s2);
+    width: 96px;
+  }
+
+  .status-page .status-title {
+    font-size: 1.36rem;
+  }
+
+  .status-page .actions {
+    margin-top: var(--s2);
+  }
+}
+
+/* ---------- Touch ---------- */
+
+/* A phone-sized screen is a first-class target (docs/adr/0006): there, and
+   wherever the pointer is a finger, every control is about 44px tall. */
+@media (max-width: 700px), (pointer: coarse) {
+  :root {
+    --headerbar-height: 56px;
+  }
+
+  button,
+  .btn,
+  input,
+  select,
+  input[type="file"]::file-selector-button,
+  .sidebar-nav a,
+  .theme-switch button {
+    min-height: 44px;
+  }
+
+  .btn.icon-only,
+  button.icon-only {
+    min-width: 44px;
+  }
+
+  td .btn,
+  td button {
+    min-height: 44px;
+  }
+
+  input[type="checkbox"] {
+    height: 24px;
+    min-height: 0;
+    width: 24px;
+  }
+
+  /* A link alone in a cell or a heading is as tall as a control too. */
+  td > a,
+  .documents li > a,
+  .sidebar-header a,
+  .group-header h2 > a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+
+  .headerbar-start:has(.sidebar-toggle) {
+    min-width: 44px;
+  }
+
+  .rows > *,
+  .boxed-list > li,
+  .boxed-list a.row {
+    min-height: 56px;
+  }
+}
+
+/* ---------- Pages ---------- */
+
+/* Dashboard. */
+.tiles {
+  display: grid;
+  gap: var(--s2);
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+/* Six tiles: three to a row, and fewer where three do not fit. */
+.tiles.thirds {
+  grid-template-columns: repeat(auto-fit, minmax(max(190px, 30%), 1fr));
+}
+
+.tile {
+  align-content: start;
+  gap: 3px;
+  padding: var(--s2) var(--s3) var(--s3);
+}
+
+.tile .tile-label {
+  align-items: center;
+  color: var(--dim);
+  display: flex;
+  font-size: 0.82rem;
+  font-weight: 700;
+  gap: var(--s1);
+  justify-content: space-between;
+}
+
+.tile .tile-figure {
+  font-size: 1.81rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.tile .tile-note {
+  color: var(--dim);
+  font-size: 0.82rem;
+}
+
+.tile.attention .tile-figure {
+  color: var(--warning);
+}
+
+.columns {
+  align-items: start;
+  display: grid;
+  gap: var(--s4) var(--s2);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+
+.steps {
+  counter-reset: step;
+}
+
+.steps > li {
+  counter-increment: step;
+}
+
+.steps .step-number {
+  align-items: center;
+  background: var(--control-bg);
+  border-radius: 50%;
+  display: flex;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  height: 30px;
+  justify-content: center;
+  width: 30px;
+}
+
+.steps .step-number::before {
+  content: counter(step);
+}
+
+.steps .done .step-number {
+  background: color-mix(in srgb, var(--success-bg) 22%, transparent);
+  color: var(--success);
+}
+
+/* The photo an import was read from, beside the lines read from it. */
+.beside {
+  align-items: start;
+  display: grid;
+  gap: var(--s2);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.beside img {
+  border-radius: var(--radius-card);
+  display: block;
+  max-width: 100%;
+}
+
+@media (max-width: 900px) {
+  .beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.documents li > a:first-child {
+  flex: 1 1 12ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.documents li > span {
+  color: var(--dim);
+  font-size: 0.82rem;
+}
+
+.connection-code {
+  background: var(--control-bg);
+  border-radius: var(--radius-control);
+  display: block;
+  overflow-wrap: anywhere;
+  padding: var(--s2);
+  user-select: all;
+}
+
+.suggested-match {
+  color: var(--dim);
+  font-size: 0.82rem;
+}

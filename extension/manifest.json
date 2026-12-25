@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Corg",
+  "version": "0.1.0",
+  "description": "Saves the Costco receipt or order you are viewing, or several purchases from a list, to your own Corg installation.",
+  "action": {
+    "default_title": "Save this Costco page to Corg",
+    "default_popup": "popup.html"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
+}

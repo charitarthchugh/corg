@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/runkids/skillshare/main/schemas/project-config.schema.json
+
+targets:
+  - claude
+skills:
+  - name: unslop
+    source: github.com/heydamir/unslop/skills/unslop
+ignore:
+  - .DS_Store
+  - .git/
+  - __pycache__/
+audit:
+  block_threshold: CRITICAL
+plugins:
+  version: 2
+  packages:
+    pstack:
+      source: https://github.com/cursor/plugins.git
+      plugin: pstack
+      bindings:
+        claude:
+          source: https://github.com/cursor/plugins.git
+          plugin: pstack

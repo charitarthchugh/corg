@@ -1,0 +1,54 @@
+{% extends "shell.html" %}
+{% block title %}Settings{% endblock %}
+{% block nav_settings %} aria-current="page"{% endblock %}
+{% block heading %}Settings{% endblock %}
+{% block content %}
+{% include "error.html" %}
+<section class="group">
+  <div class="group-header"><h2>Household</h2></div>
+  <div class="rows">
+    <form method="post" action="/settings">
+      <label>Household name
+        <input name="household_name" value="{{ household_name }}" maxlength="{{ max_household_name_length }}">
+      </label>
+      <button class="suggested">Save Settings</button>
+    </form>
+  </div>
+</section>
+{% include "photo_models.html" %}
+{% if !documents.documents_without_file.is_empty() || !documents.files_without_document.is_empty() %}
+<section id="documents" class="group">
+  <div class="group-header"><h2>Documents</h2></div>
+  <p class="banner" role="status">When Corg started, the files in the documents folder and the records did not agree. Corg changed nothing.</p>
+  {% if !documents.documents_without_file.is_empty() %}
+  <div class="card prose">
+    <p>These documents have no file. To repair one, put its file back in the documents folder, from a copy of the data folder, and start Corg again.</p>
+    <ul>
+      {% for document in documents.documents_without_file %}
+      <li>{{ document.name }}, a document of {% if document.in_trash %}a purchase or return in <a href="/trash">Trash</a>{% else if let Some(purchase) = document.purchase_id %}<a href="/purchases/{{ purchase }}">a purchase</a>{% else if let Some(a_return) = document.return_id %}<a href="/returns/{{ a_return }}">a return</a>{% endif %}. Its file is <code>{{ document.stored_as }}</code>.</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  {% if !documents.files_without_document.is_empty() %}
+  <div class="card prose">
+    <p>These files in the documents folder belong to no document. Corg does not use them and does not delete them.</p>
+    <ul>
+      {% for file in documents.files_without_document %}
+      <li><code>{{ file }}</code></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+<section id="backup" class="group">
+  <div class="group-header"><h2>Backup</h2></div>
+  <div class="card prose">
+    <p>A backup is one file that contains all the records and documents of the household. To restore it, start a new, empty Corg installation and restore the backup from its setup page. Use the same steps to move between SQLite and Postgres.</p>
+    <p>A backup contains private data: each purchase, return and document, and the names and password hashes of the people. Keep it in a safe place.</p>
+    <p>A backup does not contain the photo-reading models. After you restore a backup, download them again here.</p>
+    <div class="actions"><a class="btn" href="/backup" download>Download Backup</a></div>
+  </div>
+</section>
+{% endblock %}
