@@ -453,3 +453,7 @@ scripts/test-image.sh corg photo-models
 ```
 
 Every push runs `scripts/check.sh --postgres`, the photo reader's tests and the test of the Docker image.
+
+## License
+
+Corg is under the [MIT License](LICENSE).
