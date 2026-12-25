@@ -354,6 +354,15 @@ async fn an_older_ai_client_opens_with_a_handshake() {
     assert_eq!(initialized["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(initialized["result"]["serverInfo"]["name"], "corg");
     assert!(initialized["result"]["capabilities"]["tools"].is_object());
+    // Corg tells the AI client what it is not permitted to do.
+    let instructions = initialized["result"]["instructions"].as_str().unwrap();
+    for not_permitted in [
+        "You are not permitted to take a Cardholder off a membership",
+        "or to take a Price Adjustment off a purchase line",
+        "Do not get the same result in a different way",
+    ] {
+        assert!(instructions.contains(not_permitted), "{instructions}");
+    }
 
     let noted = post(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
     assert_eq!(noted.send().await.unwrap().status(), 202);
@@ -441,7 +450,7 @@ const READERS: [&str; 14] = [
 
 /// The tools that change something. With [`READERS`] and
 /// `list_warehouses` they are every tool there is.
-const WRITERS: [&str; 28] = [
+const WRITERS: [&str; 26] = [
     "add_cardholder",
     "add_category",
     "add_membership",
@@ -463,8 +472,6 @@ const WRITERS: [&str; 28] = [
     "record_price_adjustment",
     "record_return",
     "record_warehouse_purchase",
-    "remove_cardholder",
-    "remove_price_adjustment",
     "rename_category",
     "rename_membership",
     "restore_purchase",
@@ -957,10 +964,11 @@ async fn tools_manage_memberships_cardholders_categories_and_products() {
         json!([with_sam, executive]),
         sam.get_json("/api/memberships").await
     );
-    assert_eq!(client.done("remove_cardholder", on).await, json!({}));
+    // No tool takes a Cardholder off: a person does that in Corg.
+    assert!(is_refused(client, "remove_cardholder", on).await);
     assert_eq!(
         sam.get_json("/api/memberships").await[0]["cardholders"],
-        json!([])
+        json!([{ "id": sam_id, "name": "Sam" }])
     );
 
     let food = client.done("add_category", json!({ "name": "Food" })).await;
@@ -1049,7 +1057,7 @@ async fn tools_record_returns_and_confirm_and_undo_matches() {
 }
 
 #[tokio::test]
-async fn tools_record_correct_and_remove_price_adjustments() {
+async fn tools_record_and_correct_price_adjustments_and_do_not_remove_them() {
     let household = Household::new().await;
     let Household { sam, client, .. } = &household;
     let purchase = household.oil_and_towels().await;
@@ -1084,9 +1092,12 @@ async fn tools_record_correct_and_remove_price_adjustments() {
         sam.get_json(&format!("/api/purchases/{id}")).await
     );
 
-    let removed = client.done("remove_price_adjustment", this).await;
-    assert_eq!(removed["lines"][0]["price_adjustments"], json!([]));
-    assert_eq!(removed, sam.get_json(&format!("/api/purchases/{id}")).await);
+    // No tool takes a Price Adjustment off: a person does that in Corg.
+    assert!(is_refused(client, "remove_price_adjustment", this).await);
+    assert_eq!(
+        corrected,
+        sam.get_json(&format!("/api/purchases/{id}")).await
+    );
 }
 
 #[tokio::test]
@@ -1737,10 +1748,7 @@ async fn nothing_with_a_connection_code_permanently_removes_from_trash_or_emptie
     assert_eq!(named("trash"), ["list_trash"]);
     assert_eq!(named("restore"), ["restore_purchase", "restore_return"]);
     assert_eq!(named("delete"), ["delete_purchase", "delete_return"]);
-    assert_eq!(
-        named("remove"),
-        ["remove_cardholder", "remove_price_adjustment"]
-    );
+    assert!(named("remove").is_empty());
     assert!(named("empty").is_empty() && named("permanent").is_empty());
     assert_eq!(client.done("list_trash", json!({})).await, trash);
     for guess in [

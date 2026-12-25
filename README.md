@@ -205,11 +205,11 @@ To revoke access, open AI Clients in Corg and revoke the connection. The AI clie
 ### What the tools do
 
 - Show the dashboard, what is Kept, and the Costco warehouses.
-- List the memberships with their Cardholders, add and rename a membership, and put a Cardholder on one or take one off.
+- List the memberships with their Cardholders, add and rename a membership, and put a Cardholder on one.
 - List and show purchases, record and correct a Warehouse Purchase or an Online Order, and set the progress of a line of an Online Order.
 - Show a product and change its name, category or service mark. List, add and rename categories.
 - List and show returns, record and correct one, list the Unmatched return lines with their Suggested Matches, and confirm or undo a match.
-- Record, correct and remove a Price Adjustment.
+- Record and correct a Price Adjustment.
 - List the documents of a purchase or return, and attach a PDF, a JPEG or a PNG to one.
 - Import a saved page, a PDF or a photo, as under Import.
 - List what Needs Review, and approve a purchase or a return.
@@ -221,11 +221,12 @@ Each tool has a description and a schema of its arguments, which the AI client r
 
 - Nothing that only the Owner does: people, settings, backup and restore, the photo-reading models.
 - Permanently remove a purchase or a return, or empty Trash. Nothing that signs in with a connection code can, the browser extension included. What is in Trash is permanently removed only by Corg, 30 days after it was deleted.
+- Take a Cardholder off a membership, or remove a Price Adjustment. Neither goes to Trash, so a person does these in Corg.
 - Remove a document, or read the content of one.
 - Read a purchase or return again from its document.
 - Make, see or revoke connections.
 
-There is no tool for any of these, and no argument of another tool reaches them. An AI client can still record something wrong, correct a purchase to the wrong values or approve what it should not. Deleting goes to Trash, and a backup holds the rest: see [Back up and restore](#back-up-and-restore).
+There is no tool for any of these, and no argument of another tool reaches them. Corg also tells the AI client, when it connects, that it is not permitted to do them. An AI client can still record something wrong, correct a purchase to the wrong values or approve what it should not. Deleting goes to Trash, and a backup holds the rest: see [Back up and restore](#back-up-and-restore).
 
 Corg speaks revision 2026-07-28 of MCP and also answers clients of the earlier revisions, which open with a handshake. It keeps no session and never sends a client anything it did not ask for. Corg refuses a request to `/mcp` that a page of another site sent. See [ADR 0008](docs/adr/0008-serve-mcp-with-the-official-rust-sdk.md).
 

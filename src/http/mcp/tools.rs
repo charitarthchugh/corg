@@ -179,16 +179,6 @@ struct RecordPriceAdjustment {
 }
 
 #[derive(Deserialize, JsonSchema)]
-struct PriceAdjustmentOnLine {
-    /// The id of the purchase.
-    purchase_id: i32,
-    /// The id of the purchase line.
-    purchase_line_id: i32,
-    /// The id of the Price Adjustment.
-    price_adjustment_id: i32,
-}
-
-#[derive(Deserialize, JsonSchema)]
 struct CorrectPriceAdjustment {
     /// The id of the purchase.
     purchase_id: i32,
@@ -339,25 +329,6 @@ impl Tools {
         }): Parameters<CardholderOnMembership>,
     ) -> CallToolResult {
         answer(self.corg.add_cardholder(membership_id, person_id).await)
-    }
-
-    #[tool(
-        description = "Takes a Cardholder off a membership. The person stays in the household.",
-        annotations(
-            read_only_hint = false,
-            destructive_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn remove_cardholder(
-        &self,
-        Parameters(CardholderOnMembership {
-            membership_id,
-            person_id,
-        }): Parameters<CardholderOnMembership>,
-    ) -> CallToolResult {
-        let removed = self.corg.remove_cardholder(membership_id, person_id).await;
-        answer(removed.map(|()| json!({})))
     }
 
     #[tool(
@@ -699,28 +670,6 @@ impl Tools {
     }
 
     #[tool(
-        description = "Takes a Price Adjustment off its purchase line, for one that was recorded by mistake.",
-        annotations(
-            read_only_hint = false,
-            destructive_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn remove_price_adjustment(
-        &self,
-        Parameters(PriceAdjustmentOnLine {
-            purchase_id,
-            purchase_line_id,
-            price_adjustment_id,
-        }): Parameters<PriceAdjustmentOnLine>,
-    ) -> CallToolResult {
-        let removed =
-            self.corg
-                .remove_price_adjustment(purchase_id, purchase_line_id, price_adjustment_id);
-        answer(removed.await)
-    }
-
-    #[tool(
         description = "Lists the documents of a purchase: the receipt, order page or photo it was read from, and evidence added later. It gives their names and sizes, not their content.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
@@ -934,6 +883,6 @@ impl Tools {
 }
 
 #[tool_handler(
-    instructions = "Corg is a household's record of what it bought from Costco US, in a warehouse or online, and what it took back. These tools read and record its purchases, returns, Price Adjustments and documents as the person who connected this AI client. Amounts are whole cents and dates are like 2026-01-15. Deleting a purchase or return moves it to Trash, from where it can be restored for 30 days. No tool permanently removes a purchase or return, removes a document, reads a purchase or return again from its document, or does what only the Owner does: a person does those in Corg, in a browser."
+    instructions = "Corg is a household's record of what it bought from Costco US, in a warehouse or online, and what it took back. These tools read and record its purchases, returns, Price Adjustments and documents as the person who connected this AI client. Amounts are whole cents and dates are like 2026-01-15. Deleting a purchase or return moves it to Trash, from where it can be restored for 30 days. No tool permanently removes a purchase or return, removes a document, reads a purchase or return again from its document, or does what only the Owner does: a person does those in Corg, in a browser. You are not permitted to take a Cardholder off a membership, or to take a Price Adjustment off a purchase line. No tool does these. Do not get the same result in a different way, such as a correction that makes a Price Adjustment worth nothing. If the person asks for one of these, tell them to do it in Corg, in a browser."
 )]
 impl ServerHandler for Tools {}
