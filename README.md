@@ -54,16 +54,87 @@ A purchase line can be suggested when all of these hold:
 
 When several purchase lines qualify, Corg suggests the one from the newest purchase. If two purchases have the same date, it takes the one recorded later, and on one purchase the line that comes first. The suggestion is worked out each time it is shown, so the same records always give the same suggestion, and it changes when the records do. Two Unmatched return lines can be offered the same purchase line; once one is confirmed, the other gets a new suggestion or none.
 
-## Run it with Docker
+## Install it
+
+Corg runs in Docker, on SQLite or on Postgres. SQLite needs nothing else and is the one to use if you have no reason for Postgres. Both keep the same records, and a backup moves an installation from one to the other: see [Back up and restore](#back-up-and-restore).
+
+There is no published image yet, so Docker builds Corg from this repository. Get the repository first, and run the commands in its folder:
+
+```sh
+git clone https://github.com/charitarthchugh/corg.git
+cd corg
+```
+
+The first build takes some minutes.
+
+### With SQLite
+
+With Docker Compose, which uses [`compose.yaml`](compose.yaml):
+
+```sh
+docker compose up --detach --build
+```
+
+Or with Docker alone:
 
 ```sh
 docker build --tag corg .
-docker run --detach --name corg --publish 127.0.0.1:3000:3000 --volume corg-data:/data corg
+docker run --detach --name corg --restart unless-stopped --publish 127.0.0.1:3000:3000 --volume corg-data:/data corg
 ```
+
+The database and the documents are in the `corg-data` volume.
+
+### With Postgres
+
+With Docker Compose, which uses [`compose.postgres.yaml`](compose.postgres.yaml). It starts Corg and a Postgres 18 server. First choose a password for the database and put it in a file named `.env` in this folder. Use letters and digits only, because the password becomes part of a URL:
+
+```sh
+echo "POSTGRES_PASSWORD=<your password>" > .env
+docker compose --file compose.postgres.yaml up --detach --build
+```
+
+The records are in the `corg-postgres` volume. The documents and the photo-reading models are not in the database: they are in the `corg-data` volume. Keep both volumes.
+
+Or with Docker alone, when you have a Postgres server already. Make an empty database on it and give Corg its URL:
+
+```sh
+docker build --tag corg .
+docker run --detach --name corg --restart unless-stopped --publish 127.0.0.1:3000:3000 --volume corg-data:/data \
+  --env CORG_DATABASE_URL=postgres://user:password@host/database corg
+```
+
+`host` is the address of the Postgres server as the container sees it, which is not `localhost`.
+
+### Set it up
 
 Open <http://localhost:3000> and create your sign-in. The first person to do this becomes the Owner, and setup then closes for good, so do it before letting anyone else reach the installation.
 
 Once signed in, the Owner adds everyone else under People. A Member signs in with the name and password the Owner chose for them. Removing a person signs them out everywhere at once.
+
+To use another port on your machine, set `CORG_PORT` for Docker Compose, for example `CORG_PORT=8080 docker compose up --detach`, or change the first number after `--publish`.
+
+As installed here, only the machine that runs Docker reaches Corg. To reach it from other devices, put a reverse proxy that provides HTTPS in front of it and set `CORG_SECURE_COOKIES=true`: add it under `environment` in the compose file, or as `--env CORG_SECURE_COOKIES=true`. The other settings are under [Settings](#settings).
+
+### Upgrade it
+
+Create a backup under Settings first and download it. Then get the new version and build it again:
+
+```sh
+git pull
+docker compose up --detach --build
+```
+
+With Postgres, add `--file compose.postgres.yaml` after `docker compose`, and dump the database before you upgrade, because Corg cannot copy a Postgres database before it changes it:
+
+```sh
+docker compose --file compose.postgres.yaml exec postgres pg_dump --username corg corg > corg-before-upgrade.sql
+```
+
+On SQLite, Corg copies the database itself before it changes it: see [Where the data is](#where-the-data-is).
+
+### Stop it
+
+`docker compose down` stops Corg and keeps the volumes. Do not add `--volumes`: that deletes the database and the documents.
 
 ## Import a receipt
 
@@ -266,7 +337,7 @@ Corg cannot copy a Postgres database. Before you upgrade Corg on Postgres, dump 
 
 When Corg starts, it looks for each document whose file is missing from the `documents` folder, and for each file there that no document has. It lists them in the log and, for the Owner, under Settings. It repairs and deletes nothing. To repair a document, put its file back under its name and start Corg again.
 
-In Docker, the data, documents included, is in the `corg-data` volume. It survives restarts and replacing the container.
+In Docker, the documents are in the `corg-data` volume, and so is a SQLite database. A Postgres database from `compose.postgres.yaml` is in the `corg-postgres` volume. The volumes survive restarts and replacing the containers.
 
 To reach Corg from other devices, put it behind a reverse proxy that provides HTTPS and set `CORG_SECURE_COOKIES=true`.
 

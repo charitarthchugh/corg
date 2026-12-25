@@ -1,0 +1,42 @@
+# Corg with Postgres: Corg, a Postgres server, and a volume for each.
+#
+#   echo "POSTGRES_PASSWORD=<letters and digits only>" > .env
+#   docker compose --file compose.postgres.yaml up --detach --build
+#
+# Then open http://localhost:3000. See "Install it" in README.md.
+services:
+  corg:
+    build: .
+    image: corg
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CORG_DATABASE_URL: postgres://corg:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the .env file}@postgres/corg
+    ports:
+      # Only this machine reaches Corg. Put a reverse proxy with HTTPS in front
+      # of it before other devices do.
+      - "127.0.0.1:${CORG_PORT:-3000}:3000"
+    volumes:
+      # The documents and the photo-reading models are not in the database.
+      - corg-data:/data
+
+  postgres:
+    image: docker.io/library/postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: corg
+      POSTGRES_DB: corg
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the .env file}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username corg --dbname corg"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - corg-postgres:/var/lib/postgresql
+
+volumes:
+  corg-data:
+  corg-postgres:

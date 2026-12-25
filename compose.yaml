@@ -1,0 +1,19 @@
+# Corg with SQLite: one container, and one volume for the database and the documents.
+#
+#   docker compose up --detach --build
+#
+# Then open http://localhost:3000. See "Install it" in README.md.
+services:
+  corg:
+    build: .
+    image: corg
+    restart: unless-stopped
+    ports:
+      # Only this machine reaches Corg. Put a reverse proxy with HTTPS in front
+      # of it before other devices do.
+      - "127.0.0.1:${CORG_PORT:-3000}:3000"
+    volumes:
+      - corg-data:/data
+
+volumes:
+  corg-data:
