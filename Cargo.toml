@@ -1,6 +1,6 @@
 [package]
 name = "corg"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 description = "A household's record of what it bought from Costco US and what it took back"
 publish = false
