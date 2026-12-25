@@ -1,0 +1,57 @@
+name: Release
+
+# Publishes the Docker image of a release to the GitHub Container Registry,
+# as ghcr.io/<owner>/corg:<version>. A release that is not a pre-release also
+# becomes "latest".
+on:
+  release:
+    types: [published]
+  # To publish the image of a tag that exists already.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to publish, such as v0.1.0
+        required: true
+      latest:
+        description: Also publish it as "latest"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      LATEST: ${{ github.event_name == 'release' && !github.event.release.prerelease || inputs.latest == true }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - name: Build the image
+        run: |
+          docker build --tag corg \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --label "org.opencontainers.image.version=${TAG#v}" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.licenses=MIT" \
+            .
+      # The same test as in CI: an image that fails it is not published.
+      - run: scripts/download-photo-models.sh photo-models
+      - run: scripts/test-image.sh corg photo-models
+      - name: Publish the image
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          repository=${{ github.repository }}
+          image=ghcr.io/${repository,,}
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          docker tag corg "$image:${TAG#v}"
+          docker push "$image:${TAG#v}"
+          if [[ $LATEST == true ]]; then
+            docker tag corg "$image:latest"
+            docker push "$image:latest"
+          fi

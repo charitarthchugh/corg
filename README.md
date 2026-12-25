@@ -58,7 +58,7 @@ When several purchase lines qualify, Corg suggests the one from the newest purch
 
 Corg runs in Docker, on SQLite or on Postgres. SQLite needs nothing else and is the one to use if you have no reason for Postgres. Both keep the same records, and a backup moves an installation from one to the other: see [Back up and restore](#back-up-and-restore).
 
-There is no published image yet, so Docker builds Corg from this repository. Get the repository first, and run the commands in its folder:
+The commands here build Corg from this repository. Get the repository first, and run the commands in its folder:
 
 ```sh
 git clone https://github.com/charitarthchugh/corg.git
@@ -66,6 +66,8 @@ cd corg
 ```
 
 The first build takes some minutes.
+
+Each release also publishes an image, `ghcr.io/charitarthchugh/corg`, with the version as its tag, such as `ghcr.io/charitarthchugh/corg:0.1.0`. A release that is not a pre-release is also `latest`. To use the image and not build one, leave out `docker build` and `--build`, and put the name of the image in place of `corg` at the end of `docker run`, or after `image:` in the compose file, where you also remove the line `build: .`. While the repository is private, sign in first with `docker login ghcr.io`.
 
 ### With SQLite
 
@@ -452,7 +454,7 @@ docker build --tag corg .
 scripts/test-image.sh corg photo-models
 ```
 
-Every push runs `scripts/check.sh --postgres`, the photo reader's tests and the test of the Docker image.
+Every push runs `scripts/check.sh --postgres`, the photo reader's tests and the test of the Docker image. Publishing a release on GitHub runs the same test of the image and then pushes the image to `ghcr.io`: see `.github/workflows/release.yml`.
 
 ## License
 
